@@ -561,7 +561,7 @@
             <span class="broker-form-status">● Draft</span>
           </div>
 
-          <form action="/admin/<%= editing ? 'edit-broker' : 'add-broker' %>" method="post">
+          <form action="<%= basePath %>/<%= editing ? 'edit-broker' : 'add-broker' %>" method="post">
             <input type="hidden" name="brokerId" value="<%= editing ? editAddBroker.id : '' %>">
 
             <!-- Step 1: Identity -->
@@ -794,7 +794,7 @@
             </div>
             <div class="form-actions">
               <span class="form-actions-hint">Changes are saved only after you click Save Broker.</span>
-              <a href="/admin" class="btn-secondary">Back to Admin</a>
+              <a href="<%= basePath %>/" class="btn-secondary">Back to Admin</a>
               <button type="submit" class="btn-primary">Save Broker</button>
             </div>
           </form>

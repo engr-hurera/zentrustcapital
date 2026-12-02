@@ -53,7 +53,7 @@ display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;
 <div class="page-wrapper">
   <div class="page-header">
     <div class="container">
-      <div class="breadcrumb"><a href="/">Home</a><span>/</span><span>Cookie Policy</span></div>
+      <div class="breadcrumb"><a href="<%= basePath %>/">Home</a><span>/</span><span>Cookie Policy</span></div>
       <h1>Cookie <span class="text-gold">Policy</span></h1>
     </div>
   </div>
@@ -127,7 +127,7 @@ display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;
 
 <!-- Cookie Banner (demo) -->
 <div class="cookie-banner" id="cookie-banner">
-  <p>🍪 We use cookies to improve your experience. <a href="/cookies" style="color:var(--pages-gold);">Cookie Policy</a></p>
+  <p>🍪 We use cookies to improve your experience. <a href="<%= basePath %>/cookies" style="color:var(--pages-gold);">Cookie Policy</a></p>
   <div>
     <button class="btn-secondary" onclick="closeBanner()">Manage</button>
     <button class="btn-primary" onclick="closeBanner()">Accept All ✓</button>

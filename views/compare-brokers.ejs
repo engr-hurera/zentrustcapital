@@ -100,8 +100,8 @@
   <div class="page-wrapper">
     <div class="page-header">
       <div class="container">
-        <div class="breadcrumb"><a href="/">Home</a><span>/</span><a
-            href="/brokers">Brokers</a><span>/</span><span>Compare</span></div>
+        <div class="breadcrumb"><a href="<%= basePath %>/">Home</a><span>/</span><a
+            href="<%= basePath %>/brokers">Brokers</a><span>/</span><span>Compare</span></div>
         <span class="section-label">
           <div class="ld">✦</div>
           Side-by-Side
@@ -249,7 +249,7 @@
             <tr>
               <td></td>
               <% editAddBroker.forEach(broker => { %>
-              <td class="<%= broker.brokerPick ? 'highlight-col' : '' %>"><a href="/open-account"
+              <td class="<%= broker.brokerPick ? 'highlight-col' : '' %>"><a href="<%= basePath %>/open-account"
                   class="<%= broker.brokerPick ? 'btn-primary' : 'btn-secondary' %> btn-compare">Open Account</a>
               </td>
 

@@ -354,7 +354,7 @@
             <div class="step-dot" id="dot-2"></div>
             <div class="step-dot" id="dot-3"></div>
           </div>
-<form action="/open-account" method="post">
+<form action="<%= basePath %>/open-account" method="post">
           <!-- Step 1 -->
           <div class="step-panel active" id="step-1">
             <div class="step-title">Step 1 — Personal Info</div>
@@ -482,9 +482,9 @@
 
               <label for="agree" class="agreement-label">
                 I agree to the
-                <a href="/terms" class="text-gold">Terms of Service</a>
+                <a href="<%= basePath %>/terms" class="text-gold">Terms of Service</a>
                 and
-                <a href="/privacy" class="text-gold">Privacy Policy</a>.
+                <a href="<%= basePath %>/privacy" class="text-gold">Privacy Policy</a>.
                 I understand trading involves risk.
               </label>
             </div>

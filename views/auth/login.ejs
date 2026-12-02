@@ -156,7 +156,7 @@
 <body>
   
   <%- include('../partials/header') %>
-<form action="/login" method="post" class="auth-container">
+<form action="<%= basePath %>/login" method="post" class="auth-container">
   <div class="auth-card">
     <div class="auth-title">Welcome Back</div>
     <div class="auth-sub">Sign in to your ZTC account</div>
@@ -178,7 +178,7 @@
 
     <!-- 2. Password Field with Visibility Eye Toggle -->
     <div class="form-group">
-      <label class="form-label">Password <a href="/forgot-password" class="forgot">
+      <label class="form-label">Password <a href="<%= basePath %>/forgot-password" class="forgot">
   Forgot password?
 </a></label>
       <div class="password-wrapper" style="position: relative; display: flex; align-items: center;">
@@ -206,15 +206,15 @@
     <button type="submit" class="btn-primary w-full">Sign In →</button>
 
     <div class="divider-text"><span>or continue with</span></div>
-<a href="/auth/google" class="social-btn">
+<a href="<%= basePath %>/auth/google" class="social-btn">
   🌐 Continue with Google
 </a>
     <div class="auth-footer">
-      Don't have an account? <a href="/sign-up">Open Free Account →</a>
+      Don't have an account? <a href="<%= basePath %>/sign-up">Open Free Account →</a>
     </div>
   </div>
 
-  <p class="privacy-text">Protected by 256-bit SSL encryption. <a class="privacy-link" href="/privacy">Privacy Policy</a></p>
+  <p class="privacy-text">Protected by 256-bit SSL encryption. <a class="privacy-link" href="<%= basePath %>/privacy">Privacy Policy</a></p>
 </form>
 
 

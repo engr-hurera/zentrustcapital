@@ -8,7 +8,8 @@ exports.isAuthenticated = (req, res, next) => {
 
 exports.isGuest = (req, res, next) => {
   if (req.session && req.session.isLoggedIn) {
-    return res.redirect("/");
+    const isAdmin = req.session.user?.role === "admin";
+    return res.redirect(isAdmin ? "/admin/" : "/");
   }
   next();
 };
@@ -25,3 +26,12 @@ exports.isRole = (...roles) => {
     res.status(403).send("Forbidden – insufficient permissions");
   };
 };
+
+
+
+
+
+
+
+
+

@@ -168,7 +168,7 @@
   <div class="page-wrapper">
     <div class="page-header">
       <div class="container">
-        <div class="breadcrumb"><a href="/">Home</a><span>/</span><span>Brokers</span></div>
+        <div class="breadcrumb"><a href="<%= basePath %>/">Home</a><span>/</span><span>Brokers</span></div>
 
         <span class="section-label">
           <div class="ld">✦</div>
@@ -245,14 +245,14 @@
             <div class="broker-stat"><strong>$<%= broker.brokerMinDeposit %></strong><span>Min Deposit</span> </div> 
             <div class="broker-stat"><strong class="text-green"><%= broker.brokerMinSpread %></strong><span>Min Spread</span></div> 
             <div class="pages-openAccount"> 
-              <a href="/broker-review/<%= broker.id %>" class="btn-secondary">Read Review</a> 
-              <a href="/open-account" class="btn-primary">Open Account</a> 
+              <a href="<%= basePath %>/broker-review/<%= broker.id %>" class="btn-secondary">Read Review</a> 
+              <a href="<%= basePath %>/open-account" class="btn-primary">Open Account</a> 
               <% if (isAuthenticated && currentUser) { %>
         <% if (currentUser.role === 'admin') { %>
-              <form class="btn-primary-delete btn-primary" action="/admin/delete-broker/<%= broker.id %>" method="POST"> 
+              <form class="btn-primary-delete btn-primary" action="<%= basePath %>/delete-broker/<%= broker.id %>" method="POST"> 
                 <button type="submit" onclick="return confirm('Are you sure you want to delete this broker?')"> Delete Broker </button> 
               </form> 
-              <a href="/admin/edit-broker/<%= broker.id %>?editing=true" class="btn-primary-edit btn-primary">Edit Broker</a> 
+              <a href="<%= basePath %>/edit-broker/<%= broker.id %>?editing=true" class="btn-primary-edit btn-primary">Edit Broker</a> 
               <% } %>
               <% } %>
             </div> 
@@ -260,7 +260,7 @@
         <% }) %> 
 
         <div class="compare-brokers"> 
-          <a href="/compare-brokers" class="btn-primary">📊 Compare All Brokers Side-by-Side</a> 
+          <a href="<%= basePath %>/compare-brokers" class="btn-primary">📊 Compare All Brokers Side-by-Side</a> 
         </div> 
       </div> 
   </div>

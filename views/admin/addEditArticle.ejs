@@ -1,0 +1,736 @@
+<%- include('../partials/head') %>
+
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/header.css">
+
+<style>
+  .article-admin-wrap {
+    margin: 108px auto 84px;
+    max-width: 1060px;
+    padding: 0 20px;
+  }
+
+  .article-admin-card {
+    position: relative;
+    background: var(--pages-card-bg);
+    border: 1px solid var(--border-card);
+    border-radius: var(--pages-radius-lg);
+    padding: 38px 40px 36px;
+    box-shadow: var(--shadow-perf);
+    overflow: hidden;
+  }
+
+  .article-admin-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 4px;
+    background: linear-gradient(90deg, var(--darkBlue-to-teal12), var(--gold2), var(--darkBlue-to-teal12));
+  }
+
+  .article-admin-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    padding-bottom: 24px;
+    margin-bottom: 30px;
+    border-bottom: 1px solid var(--border-divider);
+  }
+
+  .article-admin-head h2 {
+    font-family: var(--pages-font-display);
+    font-size: clamp(1.7rem, 2.5vw, 2.2rem);
+    color: var(--cream);
+    margin-bottom: 6px;
+  }
+
+  .article-admin-head p {
+    color: var(--mist2);
+    font-size: 0.92rem;
+    line-height: 1.65;
+    max-width: 540px;
+  }
+
+  .article-mode-pill {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--darkBlue-to-teal12);
+    background: var(--hero-label-bg);
+    border: 1px solid var(--hero-label-border);
+    white-space: nowrap;
+  }
+
+  .article-section-block {
+    margin-bottom: 32px;
+  }
+
+  .article-section-block:last-of-type {
+    margin-bottom: 0;
+  }
+
+  .section-step-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--mist);
+    margin-bottom: 18px;
+  }
+
+  .section-step-badge {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: var(--ink);
+    background: var(--darkBlue-to-teal12);
+    flex-shrink: 0;
+  }
+
+  .section-step-bar::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border-divider);
+  }
+
+  .form-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .form-grid-3 {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  @media (min-width: 768px) {
+    .form-grid-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .form-grid-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  .col-span-full {
+    grid-column: 1 / -1;
+  }
+
+  .field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .field-group label {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--cream);
+  }
+
+  .field-hint {
+    font-weight: 400;
+    font-size: 0.76rem;
+    color: var(--mist2);
+  }
+
+  .field-control {
+    width: 100%;
+    padding: 12px 15px;
+    border-radius: var(--r10);
+    border: 1px solid var(--border-card);
+    background: var(--pages-input-bg);
+    color: var(--cream);
+    font-family: inherit;
+    font-size: 0.92rem;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  }
+
+  .field-control:focus {
+    outline: none;
+    border-color: var(--darkBlue-to-teal12);
+    box-shadow: 0 0 0 3px var(--surface-hover);
+  }
+
+  textarea.field-control {
+    resize: vertical;
+    line-height: 1.65;
+  }
+
+  .excerpt-textarea {
+    min-height: 88px;
+  }
+
+  .section-body-textarea {
+    min-height: 110px;
+  }
+
+  .bullets-textarea {
+    min-height: 84px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.84rem;
+  }
+
+  /* Cover Visual & Live Preview */
+  .cover-preview-layout {
+    display: grid;
+    grid-template-columns: 112px 1fr;
+    gap: 20px;
+    align-items: center;
+  }
+
+  @media (max-width: 600px) {
+    .cover-preview-layout {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .cover-live-box {
+    width: 100%;
+    height: 92px;
+    border-radius: var(--r10);
+    border: 1px dashed var(--border-medium);
+    background: linear-gradient(135deg, var(--pages-bg4), var(--pages-bg3));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.5rem;
+    overflow: hidden;
+  }
+
+  .cover-live-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* Takeaway Callout Box */
+  .takeaway-callout {
+    padding: 18px 20px;
+    border-left: 4px solid var(--blue-to-teal12);
+    background: var(--pages-bg3);
+    border-radius: 0 var(--r10) var(--r10) 0;
+    border-top: 1px solid var(--pages-border);
+    border-right: 1px solid var(--pages-border);
+    border-bottom: 1px solid var(--pages-border);
+  }
+
+  /* Repeatable Content Sections */
+  .sections-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .content-section-box {
+    background: var(--pages-bg2);
+    border: 1px solid var(--pages-border);
+    border-radius: var(--r14);
+    padding: 20px;
+    transition: border-color 0.25s ease;
+  }
+
+  .content-section-box:focus-within {
+    border-color: var(--border-strong);
+  }
+
+  .content-section-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--pages-border);
+  }
+
+  .content-section-label {
+    font-family: var(--pages-font-display);
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--cream);
+  }
+
+  .section-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .sec-mini-btn {
+    padding: 5px 10px;
+    border-radius: 7px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: var(--pages-bg3);
+    border: 1px solid var(--pages-border);
+    color: var(--pages-text2);
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .sec-mini-btn:hover {
+    border-color: var(--darkBlue-to-teal12);
+    color: var(--darkBlue-to-teal12);
+  }
+
+  .sec-mini-btn.remove-sec:hover {
+    border-color: var(--pages-red);
+    color: var(--pages-red);
+    background: rgba(239, 68, 68, 0.08);
+  }
+
+  .add-section-row {
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  /* Publishing Toggles */
+  .publish-toggles {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  @media (min-width: 768px) {
+    .publish-toggles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .publish-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px;
+    border-radius: var(--r10);
+    border: 1px solid var(--border-card);
+    background: var(--surface-card);
+    cursor: pointer;
+    transition: all 0.25s ease;
+  }
+
+  .publish-option:has(input:checked) {
+    border-color: var(--darkBlue-to-teal12);
+    background: var(--surface-hover-strong);
+  }
+
+  .publish-option input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+    accent-color: var(--darkBlue-to-teal12);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .publish-option strong {
+    display: block;
+    font-size: 0.9rem;
+    color: var(--cream);
+    margin-bottom: 3px;
+  }
+
+  .publish-option span {
+    display: block;
+    font-size: 0.78rem;
+    color: var(--mist2);
+    line-height: 1.5;
+  }
+
+  /* Submit Bar */
+  .article-submit-bar {
+    margin-top: 34px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border-divider);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .article-submit-note {
+    margin-right: auto;
+    font-size: 0.82rem;
+    color: var(--mist2);
+  }
+
+  @media (max-width: 768px) {
+    .article-admin-wrap {
+      margin: 90px auto 56px;
+      padding: 0 14px;
+    }
+
+    .article-admin-card {
+      padding: 24px 18px;
+    }
+
+    .article-admin-head {
+      flex-direction: column;
+    }
+
+    .article-submit-bar button,
+    .article-submit-bar a {
+      width: 100%;
+      justify-content: center;
+    }
+  }
+</style>
+</head>
+
+<body>
+  <%- include('../partials/header') %>
+
+  
+
+  <div class="page-wrapper">
+    <div class="container">
+      <div class="article-admin-wrap">
+
+        <span class="section-label">
+          <div class="ld">✦</div>
+          Admin · Insights &amp; Editorial CMS 
+        </span>
+
+        <div class="article-admin-card">
+          <div class="article-admin-head">
+            <div>
+              <h2><%= isEditing ? 'Edit Article' : 'Create New Article' %></h2>
+              <p>
+                Configure every block shown on the public reading page—headline, lead summary, key takeaway callout, structured sections, topic tags, and cover media.
+              </p>
+            </div>
+            <span class="article-mode-pill">
+              ● <%= isEditing ? (formData.articleStatus === 'draft' ? 'Editing Draft' : 'Editing Published') : 'New Entry' %>
+            </span>
+          </div>
+
+          <form id="articleEditorForm" action="<%= basePath %>/<%= isEditing ? 'edit-article' : 'add-article' %>" method="POST">
+
+            <% if (isEditing) { %>
+              <input type="hidden" name="articleId" value="<%= formData._id %>">
+            <% } %>                                                                       
+
+            <!-- 1. Headline, Category & Metadata -->
+            <div class="article-section-block">
+              <div class="section-step-bar">
+                <span class="section-step-badge">1</span>
+                Headline &amp; Article Metadata
+              </div>
+
+              <div class="form-grid-3">
+                <div class="field-group col-span-full">
+                  <label for="articleTitle">Article Title</label>
+                  <input
+                    id="articleTitle"
+                    name="articleTitle"
+                    type="text"
+                    class="field-control"
+                    value="<%= formData ? formData.articleTitle : '' %>"
+                    placeholder="e.g. EUR/USD Outlook 2026: Key Levels Every Trader Must Watch"
+                    required
+                  >
+                </div>
+
+                <div class="field-group">
+  <label for="articleCategory">Category <span class="field-hint">(Pick existing)</span></label>
+  <select id="articleCategory" name="articleCategory" class="field-control">
+    <option value="">-- Select existing category --</option>
+    <% if (Array.isArray(categories)) { %>
+      <% categories.forEach(cat => { %>
+        <option
+          value="<%= cat._id %>"
+          <%= formData && formData.category && String(formData.category._id || formData.category) === String(cat._id) ? 'selected' : '' %>
+        >
+          <%= cat.name %>
+        </option>
+      <% }) %>
+    <% } %>
+  </select>
+</div>
+
+<div class="field-group">
+  <label for="newCategoryName">Or Create New Category <span class="field-hint">(Overrides dropdown)</span></label>
+  <input
+    id="newCategoryName"
+    name="newCategoryName"
+    type="text"
+    class="field-control"
+    placeholder="e.g. Commodities"
+  >
+</div>
+
+                <div class="field-group">
+                  <label for="articleReadTime">Read Time <span class="field-hint">(minutes)</span></label>
+                  <input
+                    id="articleReadTime"
+                    name="articleReadTime"
+                    type="number"
+                    min="1"
+                    max="90"
+                    class="field-control"
+                    value="<%= formData && formData.articleReadTime ? formData.articleReadTime : 5 %>"
+                    required
+                  >
+                </div>
+
+                <div class="field-group">
+                  <label for="articleAuthor">Author Name</label>
+                  <input
+                    id="articleAuthor"
+                    name="articleAuthorName"
+                    type="text"
+                    class="field-control"
+                    value="<%= formData && formData.articleAuthorName ? formData.articleAuthorName : (currentUser && currentUser.fullName ? currentUser.fullName : 'Zain Ahmed') %>"
+                    placeholder="e.g. Zain Ahmed"
+                    required
+                  >
+                </div>
+
+                <div class="field-group col-span-full">
+                  <label for="articleTags">
+                    Topic Tags <span class="field-hint">— Comma-separated (rendered as #tags at bottom of reading page)</span>
+                  </label>
+                  <input
+                    id="articleTags"
+                    name="articleTags"
+                    type="text"
+                    class="field-control"
+                    value="<%= formData && Array.isArray(formData.articleTags) ? formData.articleTags.join(', ') : '' %>"
+                    placeholder="EURUSD, Forex Forecast, Technical Analysis, Price Action"
+                  >
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. Cover Visual -->
+            <div class="article-section-block">
+              <div class="section-step-bar">
+                <span class="section-step-badge">2</span>
+                Cover Banner &amp; Visual Preview
+              </div>
+
+              <div class="cover-preview-layout">
+                <div class="cover-live-box" id="articleCoverPreview">
+                  <% if (formData && formData.articleCoverImage) { %>
+                    <img src="<%= formData.articleCoverImage %>" alt="<%= formData.articleTitle %>">
+                  <% } else { %>
+                    <span><%= formData && formData.articleEmoji ? formData.articleEmoji : '📊' %></span>
+                  <% } %>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="field-group">
+                    <label for="articleEmoji">Emoji Icon <span class="field-hint">(Used when no cover image URL is set)</span></label>
+                    <input
+                      id="articleEmoji"
+                      name="articleEmoji"
+                      type="text"
+                      maxlength="6"
+                      class="field-control"
+                      value="<%= formData && formData.articleEmoji ? formData.articleEmoji : '📊' %>"
+                      placeholder="📊"
+                    >
+                  </div>
+
+                  <div class="field-group">
+                    <label for="articleCoverImage">Cover Image URL <span class="field-hint">(Optional landscape image)</span></label>
+                    <input
+                      id="articleCoverImage"
+                      name="articleCoverImage"
+                      type="url"
+                      class="field-control"
+                      value="<%= formData && formData.articleCoverImage ? formData.articleCoverImage : '' %>"
+                      placeholder="https://example.com/images/eurusd-setup.jpg"
+                    >
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. Lead Excerpt & Key Takeaway -->
+            <div class="article-section-block">
+              <div class="section-step-bar">
+                <span class="section-step-badge">3</span>
+                Lead Summary &amp; Key Takeaway Callout
+              </div>
+
+              <div class="form-grid-2">
+                <div class="field-group col-span-full">
+                  <label for="articleExcerpt">
+                    Lead Excerpt <span class="field-hint">— Appears as the highlighted intro paragraph under the banner &amp; on card previews</span>
+                  </label>
+                  <textarea
+                    id="articleExcerpt"
+                    name="articleExcerpt"
+                    class="field-control excerpt-textarea"
+                    maxlength="320"
+                    placeholder="Summarize the market thesis, key zones, or main lesson of this article..."
+                    required
+                  ><%= formData ? formData.articleExcerpt : '' %></textarea>
+                </div>
+
+                <div class="field-group col-span-full">
+                  <label for="articleKeyTakeaway">
+                    Key Takeaway <span class="field-hint">— Plain text rendered inside the left-bordered highlight quote on the reading page</span>
+                  </label>
+                  <div class="takeaway-callout">
+                    <input
+                      id="articleKeyTakeaway"
+                      name="articleKeyTakeaway"
+                      type="text"
+                      class="field-control"
+                      value="<%= formData && formData.articleKeyTakeaway ? formData.articleKeyTakeaway : '' %>"
+                      placeholder="e.g. Wait for a confirmed H4 candle close outside the weekly range before entering."
+                    >
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. Structured Article Sections -->
+            <div class="article-section-block">
+              <div class="section-step-bar">
+                <span class="section-step-badge">4</span>
+                Article Sections <span class="field-hint">(Plain text only — HTML headings, paragraphs, and lists are applied automatically)</span>
+              </div>
+
+              <div class="sections-stack" id="articleSectionsList">
+                <% formData.sections.forEach((sec, idx) => { %>
+                  <div class="content-section-box">
+                    <div class="content-section-top">
+                      <span class="content-section-label">Section #<span class="section-index-num"><%= idx + 1 %></span></span>
+                      <div class="section-toolbar">
+                        <button type="button" class="sec-mini-btn move-up" title="Move Up">↑</button>
+                        <button type="button" class="sec-mini-btn move-down" title="Move Down">↓</button>
+                        <button type="button" class="sec-mini-btn remove-sec" title="Remove Section">Remove</button>
+                      </div>
+                    </div>
+
+                    <div class="form-grid-2">
+                      <div class="field-group col-span-full">
+                        <label>Section Heading <span class="field-hint">(Rendered as &lt;h3&gt;)</span></label>
+                        <input
+                          name="articleSectionHeadings[]"
+                          type="text"
+                          class="field-control"
+                          value="<%= sec.heading || '' %>"
+                          placeholder="e.g. 1. Macro Backdrop & Central Bank Divergence"
+                        >
+                      </div>
+
+                      <div class="field-group col-span-full">
+                        <label>Paragraph Text <span class="field-hint">(Rendered as &lt;p&gt;)</span></label>
+                        <textarea
+                          name="articleSectionBodies[]"
+                          class="field-control section-body-textarea"
+                          placeholder="Write the main analysis or explanation for this section..."
+                        ><%= sec.body || '' %></textarea>
+                      </div>
+
+                      <div class="field-group col-span-full">
+                        <label>Bullet Points <span class="field-hint">— Optional; enter one point per line (rendered as &lt;ul&gt;&lt;li&gt;)</span></label>
+                        <textarea
+                          name="articleSectionBullets[]"
+                          class="field-control bullets-textarea"
+                          placeholder="Major Resistance: 1.0940 – 1.0985&#10;Pivot Support: 1.0810 (H4 200 EMA)"
+                        ><%= Array.isArray(sec.bullets) ? sec.bullets.join('\n') : '' %></textarea>
+                      </div>
+                    </div>
+                  </div>
+                <% }) %>
+              </div>
+
+              <div class="add-section-row">
+                <span class="field-hint">Tip: Break long analysis into 2–4 clear sections so readers can scan easily.</span>
+                <button type="button" id="addArticleSectionBtn" class="btn-secondary" style="padding: 10px 18px; font-size: 0.85rem;">
+                  + Add Section
+                </button>
+              </div>
+            </div>
+
+            <!-- 5. Publishing & Spotlight Options -->
+            <div class="article-section-block">
+              <div class="section-step-bar">
+                <span class="section-step-badge">5</span>
+                Publishing &amp; Visibility
+              </div>
+
+              <div class="publish-toggles">
+                <label class="publish-option">
+                  <input
+                    type="checkbox"
+                    name="articleIsFeatured"
+                    value="true"
+                    <%= formData && formData.articleIsFeatured ? 'checked' : '' %>
+                  >
+                  <div>
+                    <strong>📌 Feature at Top of Insights</strong>
+                    <span>Highlights this article in the main featured spotlight card on /articles.</span>
+                  </div>
+                </label>
+
+                <label class="publish-option">
+                  <input
+                    type="checkbox"
+                    name="articleStatus"
+                    value="draft"
+                    <%= formData && formData.articleStatus === 'draft' ? 'checked' : '' %>
+                  >
+                  <div>
+                    <strong>📝 Save as Draft</strong>
+                    <span>Keeps the article hidden from public readers until you uncheck this and save.</span>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Action Footer -->
+            <div class="article-submit-bar">
+              <span class="article-submit-note">
+                <%= isEditing ? 'Changes update the live article detail view immediately upon saving.' : 'Published articles appear automatically on the Insights feed.' %>
+              </span>
+              <a href="<%= basePath %>/articles" class="btn-secondary" style="padding: 12px 22px;">Back to Insights</a>
+              <button type="submit" class="btn-primary" style="padding: 12px 26px;">
+                <%= isEditing ? 'Save Changes ✓' : 'Publish Article →' %>
+              </button>
+            </div>
+          </form>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <%- include('../partials/footer') %>
+
+  <script src="/js/theme.js"></script>
+  <script src="/js/script.js"></script>
+  <script src="/js/addEditArticle.js"></script>
+</body>
+</html>

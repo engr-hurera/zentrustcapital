@@ -215,7 +215,7 @@
     <!-- VERIFY OTP -->
 
     <form
-      action="/verify-email"
+      action="<%= basePath %>/verify-email"
       method="POST"
     >
 
@@ -257,7 +257,7 @@
 
     <form
       id="resendForm"
-      action="/resend-otp"
+      action="<%= basePath %>/resend-otp"
       method="POST"
       class="resend-form"
     >
@@ -305,7 +305,7 @@
 
     <a
       class="privacy-link"
-      href="/privacy"
+      href="<%= basePath %>/privacy"
     >
 
       Privacy Policy

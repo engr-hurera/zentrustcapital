@@ -16,7 +16,6 @@ exports.getAddBrokerController = (req, res, next) => {
     next(error);
   }
 };
-
 // ============================================================
 // ADD BROKER - POST
 // ============================================================
@@ -27,7 +26,7 @@ exports.postAddBrokerController = async (req, res, next) => {
       brokerDataTags,
       brokerName,
       brokerPick,
-      brokerLogo,
+      brokerLogo,                                                 
       brokerHeading,
       DeatiledBrokerDescription,
       brokerRating,

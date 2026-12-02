@@ -35,6 +35,7 @@ const aboutReviewRouter = require("./routes/about.js");
 const dashboardPageRouter = require("./routes/dashboard.js");
 const signalsPageRouter = require("./routes/signals.js");
 const addEditBroker = require("./routes/admin/addEditBroker.js");
+const addEditArticle = require("./routes/admin/addEditArticle.js");
 
 // Error Controller
 const pageNotFoundRouter = require("./controllers/error404.js");
@@ -78,106 +79,99 @@ app.use(
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
     },
-  }),
+  })
 );
 
-// Make session values available everywhere
+// Make session values & basePath available everywhere
 app.use((req, res, next) => {
   req.isLoggedIn = !!req.session.isLoggedIn;
 
   res.locals.isAuthenticated = !!req.session.isLoggedIn;
   res.locals.currentUser = req.session.user || null;
 
+  const isAdmin =
+    res.locals.isAuthenticated &&
+    (res.locals.currentUser === "admin" || res.locals.currentUser?.role === "admin");
+
+  res.locals.basePath = isAdmin ? "/admin" : "";
+
+  // Automatically keep /admin in the URL for logged-in admins only
+  if (
+    isAdmin &&
+    req.method === "GET" &&
+    !req.path.startsWith("/admin") &&
+    !req.path.startsWith("/logout")
+  ) {
+    return res.redirect("/admin" + req.originalUrl);
+  }
+
   next();
 });
 
 /* ============================================================
-   PUBLIC ROUTES
+   PUBLIC ROUTES (Accessible via both / and /admin)
 ============================================================ */
+app.use("/admin", authRouterPageRouter);
+app.use("/", authRouterPageRouter);
 
-app.use("/", homePageRouter);
+const publicPageRouters = [
+  homePageRouter,
+  brokerPageRouter,
+  ibProgramPageRouter,
+  marketsPageRouter,
+  educationPageRouter,
+  articlesPageRouter,
+  faqPageRouter,
+  openAccountPageRouter,
+  privacyPageRouter,
+  termsPageRouter,
+  cookiesPageRouter,
+  contactPageRouter,
+  compareBrokersPageRouter,
+  brokerReviewRouter,
+  aboutReviewRouter,
+  signalsPageRouter,
+];
 
-app.use(authRouterPageRouter);
-
-app.use(brokerPageRouter);
-
-app.use(ibProgramPageRouter);
-
-app.use(marketsPageRouter);
-
-app.use(educationPageRouter);
-
-app.use(articlesPageRouter);
-
-app.use(faqPageRouter);
-
-app.use(openAccountPageRouter);
-
-app.use(privacyPageRouter);
-
-app.use(termsPageRouter);
-
-app.use(cookiesPageRouter);
-
-app.use(contactPageRouter);
-
-app.use(compareBrokersPageRouter);
-
-app.use(brokerReviewRouter);
-
-app.use(aboutReviewRouter);
-
-app.use(signalsPageRouter);
+app.use("/admin", publicPageRouters);
+app.use("/", publicPageRouters);
 
 /* ============================================================
-   PROTECTED USER ROUTES
+   PROTECTED USER ROUTES (Middleware is scoped to dashboard paths)
 ============================================================ */
-
-app.use(authMiddleware.isAuthenticated);
-
-app.use(dashboardPageRouter);
+app.use("/admin", dashboardPageRouter);
+app.use("/", dashboardPageRouter);
 
 /* ============================================================
-   ADMIN ROUTES
+   ADMIN ROUTES (Middleware is scoped to each admin endpoint)
 ============================================================ */
-
-app.use(authMiddleware.isRole("admin"));
-
 app.use(addEditBroker);
+app.use(addEditArticle);
 
 /* ============================================================
-   404
+   404 HANDLER
 ============================================================ */
-
 app.use(pageNotFoundRouter.pageNotFoundController);
 
-// ============================================================
-// GLOBAL ERROR HANDLING MIDDLEWARE (Hides stack traces in production)
-// ============================================================
+/* ============================================================
+   GLOBAL ERROR HANDLING MIDDLEWARE
+============================================================ */
 app.use((err, req, res, next) => {
-  // 1. Log the full error to your private server terminal (onRender logs) so you can fix it
   console.error("=== PRODUCTION SERVER ERROR LOG ===");
-  console.error(err.stack); 
+  console.error(err.stack);
   console.error("===================================");
 
-  // 2. Hide everything from the user. Send a clean, generic message.
   const statusCode = err.status || 500;
-  
-  // If you use standard JSON APIs:
+
   return res.status(statusCode).json({
     success: false,
-    message: "Something went wrong on our servers. Please try again later."
+    message: "Something went wrong on our servers. Please try again later.",
   });
-
-  // OR if you render an HTML error view template:
-  // return res.status(statusCode).render("errors/500", { title: "Server Error" });
 });
-
 
 /* ============================================================
    START SERVER
 ============================================================ */
-
 connectMongo()
   .then(() => {
     console.log("✅ MongoDB Connected");

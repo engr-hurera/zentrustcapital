@@ -165,7 +165,7 @@
 <%- include('../partials/header') %>
 
 <form
-  action="/google-signup"
+  action="<%= basePath %>/google-signup"
   method="post"
   class="auth-container"
 >
@@ -310,7 +310,7 @@
 
         I agree to the
         <a
-          href="/terms"
+          href="<%= basePath %>/terms"
           class="privacy-link"
           target="_blank"
         >
@@ -320,7 +320,7 @@
         and
 
         <a
-          href="/privacy"
+          href="<%= basePath %>/privacy"
           class="privacy-link"
           target="_blank"
         >
@@ -357,7 +357,7 @@
 
       Already have a ZTC account?
 
-      <a href="/login">
+      <a href="<%= basePath %>/login">
         Sign in
       </a>
 

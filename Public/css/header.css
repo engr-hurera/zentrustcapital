@@ -781,3 +781,29 @@ nav.main .drop-parent span::after {
     justify-content: center;
   }
 }
+
+
+
+.btn-primary-delete {
+    background: red;
+    cursor: pointer;
+    padding: 11.4px 18px 11.4px 18px;
+}
+.btn-primary-delete>button {
+    background: transparent;
+    border: none;
+    color: white;
+    font-size: 0.84rem;
+    font-weight: 700;
+    box-sizing: content-box;
+}
+.btn-primary-edit {
+    background: blue;
+    padding: 11.4px 18px 11.4px 18px;
+}
+.edit-delete-div{
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-self: flex-end;
+}

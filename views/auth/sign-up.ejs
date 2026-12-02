@@ -350,7 +350,7 @@
           </p>
 
          
-<form action="/sign-up" method="post"> 
+<form action="<%= basePath %>/sign-up" method="post"> 
   <div class="step-panel active" id="step-1"> 
     <div class="step-title">Personal Info</div> 
     
@@ -474,7 +474,7 @@
       <%= locals.oldInput && oldInput.agree === '1' ? 'checked' : '' %>
     > 
     <label for="agree" class="agreement-label"> 
-      I agree to the <a href="/terms" class="text-gold">Terms of Service</a> and <a href="/privacy" class="text-gold">Privacy Policy</a>. I understand trading involves risk. 
+      I agree to the <a href="<%= basePath %>/terms" class="text-gold">Terms of Service</a> and <a href="<%= basePath %>/privacy" class="text-gold">Privacy Policy</a>. I understand trading involves risk. 
     </label>
     <% if (locals.errors && errors.agree) { %>
       <div class="error-text" style="display: block; margin-top: 5px;"><%= errors.agree.msg %></div>

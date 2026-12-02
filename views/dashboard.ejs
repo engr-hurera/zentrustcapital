@@ -433,7 +433,7 @@
     <% } else { %>
       <a href="#ibs" class="dash-nav-link">👥 IB Partners</a>
       <a href="#withdrawals" class="dash-nav-link">🏦 Payout Requests</a>
-      <a href="/admin/add-broker" class="dash-nav-link">🏢 Manage Brokers</a>
+      <a href="<%= basePath %>/add-broker" class="dash-nav-link">🏢 Manage Brokers</a>
     <% } %>
     <a href="#settings" class="dash-nav-link">⚙️ Settings</a>
 
@@ -441,9 +441,9 @@
 
     <div class="dash-switch-role">
       <% if (role === 'client') { %>
-        Viewing as IB partner · <a href="/dashboard/admin">Switch to admin view</a>
+        Viewing as IB partner · <a href="<%= basePath %>/dashboard/admin">Switch to admin view</a>
       <% } else { %>
-        Viewing as admin · <a href="/dashboard">Switch to partner view</a>
+        Viewing as admin · <a href="<%= basePath %>/dashboard">Switch to partner view</a>
       <% } %>
     </div>
   </aside>
@@ -635,7 +635,7 @@
       <div class="dash-panel" id="ibs">
         <div class="dash-panel-head">
           <h3>IB Partners</h3>
-          <a href="/admin/add-broker" class="btn-secondary" style="padding:9px 18px; font-size:0.82rem;">🏢 Manage Brokers</a>
+          <a href="<%= basePath %>/add-broker" class="btn-secondary" style="padding:9px 18px; font-size:0.82rem;">🏢 Manage Brokers</a>
         </div>
         <div class="dash-table-wrap">
           <table class="dash-table">
