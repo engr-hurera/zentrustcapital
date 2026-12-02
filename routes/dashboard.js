@@ -6,6 +6,9 @@ const rootdir = require("../utils/pathutils");
 const dashboardController = require(
   path.join(rootdir, "controllers", "dashboard"),
 );
+const authMiddleware = require(
+  path.join(rootdir, "middleware", "authMiddleware"),
+);
 
 const dashboardRouter = express.Router();
 
@@ -13,12 +16,13 @@ const dashboardRouter = express.Router();
 |--------------------------------------------------------------------------
 | User Dashboard
 |--------------------------------------------------------------------------
-| Authentication is already handled globally in app.js
+| Authentication and role checks are scoped to these routes.
 |--------------------------------------------------------------------------
 */
 
 dashboardRouter.get(
   "/dashboard",
+  authMiddleware.isAuthenticated,
   dashboardController.clientDashboardController,
 );
 
@@ -26,13 +30,14 @@ dashboardRouter.get(
 |--------------------------------------------------------------------------
 | Admin Dashboard
 |--------------------------------------------------------------------------
-| The controller should verify that the user is an admin before rendering.
-| If you later separate admin routes into their own router, move this there.
+| Admin dashboard access is restricted to admin users.
 |--------------------------------------------------------------------------
 */
 
 dashboardRouter.get(
   "/dashboard/admin",
+  authMiddleware.isAuthenticated,
+  authMiddleware.isRole("admin"),
   dashboardController.adminDashboardController,
 );
 
