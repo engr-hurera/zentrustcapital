@@ -592,6 +592,12 @@ portalRouter.post(
   portalController.postRejectKyc
 );
 portalRouter.post(
+  "/admin/kyc-requests/:id/reapprove",
+  isAuthenticated,
+  isRole("admin"),
+  portalController.postReapproveKyc
+);
+portalRouter.post(
   "/admin/kyc-requests/:id/revoke",
   isAuthenticated,
   isRole("admin"),

@@ -568,6 +568,58 @@ function buildMt5AccountSyncedEmail({
   });
 }
 
+/**
+ * Returns a complete HTML string confirming a withdrawal request has been received (pending review).
+ * Contains zero sensitive IP or fraud diagnostics.
+ */
+function buildWithdrawalSubmittedEmail({
+  fullName = "Trader",
+  referenceId = "",
+  loginNumber = "",
+  method = "",
+  amount = 0,
+  maskedDestination = "",
+  submittedAtPkt = "",
+  baseUrl = "",
+} = {}) {
+  const safeRef = String(referenceId || "—").trim();
+  const safeLogin = String(loginNumber || "—").trim();
+  const safeMethod = String(method || "—").replace(/_/g, " ").trim();
+  const safeAmount = `$${Number(amount || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+  const safeDest = String(maskedDestination || "—").trim();
+  const safeTime = String(submittedAtPkt || "").trim() || getSafeTimestampPkt();
+  const ctaUrl = safeRef && safeRef !== "—"
+    ? `/portal/history#item-${encodeURIComponent(safeRef)}`
+    : "/portal/history";
+
+  return buildInstitutionalEmail({
+    eyebrow: "Withdrawal Receipt",
+    heading: "Withdrawal Request Received (Pending)",
+    greeting: `Hello ${fullName},`,
+    intro: `We have received your withdrawal request (${safeRef}). The requested amount has been temporarily reserved from your MT5 available balance while our finance team reviews and processes it.`,
+    highlightLabel: "Requested Amount",
+    highlightValue: safeAmount,
+    highlightSubtext: `Reference ${safeRef} · Pending Admin Review`,
+    highlightTone: "gold",
+    rows: [
+      { label: "Reference ID", value: safeRef, mono: true },
+      { label: "MT5 Account", value: safeLogin, mono: true },
+      { label: "Method", value: safeMethod },
+      { label: "Amount (USD)", value: safeAmount, mono: true },
+      { label: "Destination (Masked)", value: safeDest, mono: true },
+      { label: "Submitted (PKT)", value: safeTime, mono: true },
+      { label: "Status", value: "Pending Review" },
+    ],
+    ctaLabel: "Track in Transaction History",
+    ctaUrl,
+    baseUrl,
+    note: "You will receive another email as soon as your withdrawal is approved or updated. If you did not authorize this request, please contact support immediately.",
+  });
+}
+
 module.exports = {
   setBrandConfig,
   getSiteName,
@@ -583,6 +635,7 @@ module.exports = {
   buildInstitutionalEmail,
   buildMt5PasswordResetAlertEmail,
   buildMt5AccountSyncedEmail,
+  buildWithdrawalSubmittedEmail,
   sendEmail,
   sendAdminAlertEmail,
 };

@@ -88,7 +88,7 @@
                 const accEq = Number(acc.equity || 0);
               %>
               <option value="<%= acc.loginNumber %>" <%= fd.sourceMt5Login === acc.loginNumber ? 'selected' : '' %>>
-                <%= acc.loginNumber %> (<%= acc.accountType %>) — Avail: <%= fmtUsd(accAvail) %> | Bal: <%= fmtUsd(accBal) %> | Held: <%= fmtUsd(accRes) %> | Eq: <%= fmtUsd(accEq) %>
+                <%= acc.loginNumber %> (<%= acc.accountType %>) — Available: $<%= Number(acc.availableBalance || 0).toFixed(2) %>
               </option>
             <% }) %>
           </select>

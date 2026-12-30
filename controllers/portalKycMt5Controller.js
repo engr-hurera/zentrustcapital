@@ -7,6 +7,7 @@ const Withdrawal = require("../models/Withdrawal");
 const Notification = require("../models/Notification");
 const AuditLog = require("../models/AuditLog");
 const AppSetting = require("../models/AppSetting");
+const SecurityAlert = require("../models/SecurityAlert");
 const countries = require("../helpers/countries");
 const { formatPortalDateTime } = require("../middleware/portalContext");
 const {
@@ -1482,6 +1483,201 @@ exports.postRejectKyc = async (req, res, next) => {
 
     return res.redirect("/admin/kyc-requests?rejected=1");
   } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postReapproveKyc = async (req, res, next) => {
+  let claimedAccounts = [];
+
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    const rawReturnTo =
+      typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
+    const safeBaseRedirect = /^\/admin\/clients\/[a-f0-9]{24}$/i.test(rawReturnTo)
+      ? rawReturnTo
+      : "/admin/kyc-requests";
+
+    if (!idCheck.valid) {
+      return res.redirect(`${safeBaseRedirect}?error=Invalid+submission+ID`);
+    }
+    const id = idCheck.value;
+
+    const submission = await KycSubmission.findById(id);
+    if (!submission) {
+      return res.redirect(`${safeBaseRedirect}?error=KYC+submission+not+found`);
+    }
+    if (submission.status !== "rejected") {
+      return res.redirect(
+        `${safeBaseRedirect}?error=Only+rejected+KYC+submissions+can+be+re-approved`
+      );
+    }
+
+    const clientUser = await User.findById(submission.user).select(
+      "fullName email clientUid"
+    );
+    if (!clientUser) {
+      return res.redirect(`${safeBaseRedirect}?error=Client+account+not+found`);
+    }
+
+    const existingAssignedCount = await Mt5Account.countDocuments({
+      assignedTo: clientUser._id,
+      status: "assigned",
+    });
+
+    if (existingAssignedCount === 0) {
+      const assignedAccount = await assignSingleAccountToUser(clientUser._id);
+      claimedAccounts = [assignedAccount];
+    }
+
+    const updatedSubmission = await KycSubmission.findOneAndUpdate(
+      { _id: submission._id, status: "rejected" },
+      {
+        $set: {
+          status: "approved",
+          rejectionReason: "",
+          reviewedBy: req.user._id,
+          reviewedAt: new Date(),
+        },
+      },
+      { new: true }
+    );
+
+    if (!updatedSubmission) {
+      if (claimedAccounts.length > 0) {
+        await rollbackClaimedAccounts(claimedAccounts.map((acc) => acc._id));
+        claimedAccounts = [];
+      }
+      return res.redirect(
+        `${safeBaseRedirect}?error=Submission+was+already+processed`
+      );
+    }
+
+    await User.findByIdAndUpdate(clientUser._id, {
+      $set: { kycStatus: "approved", kycRejectionReason: "" },
+    });
+
+    const newlyAssigned = claimedAccounts[0] || null;
+    const notifMessage = newlyAssigned
+      ? `Your identity verification has been re-approved. MT5 trading account (${newlyAssigned.loginNumber}) has been assigned and is ready in your portal.`
+      : "Your identity verification has been re-approved. Full trading portal access is restored and your existing MT5 account(s) remain active.";
+
+    await Promise.all([
+      createSafeNotification({
+        user: clientUser._id,
+        title: "KYC Re-Approved & Access Restored",
+        message: notifMessage,
+        type: "kyc",
+        link: "/portal/accounts",
+      }),
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "ADMIN_KYC_REAPPROVED",
+        targetType: "KycSubmission",
+        targetId: updatedSubmission._id,
+        details: newlyAssigned
+          ? `Re-approved rejected KYC for ${clientUser.clientUid || clientUser.email} and assigned 1 MT5 account: ${newlyAssigned.loginNumber}.`
+          : `Re-approved rejected KYC for ${clientUser.clientUid || clientUser.email}; kept ${existingAssignedCount} existing assigned MT5 account(s).`,
+      }),
+      SecurityAlert.updateMany(
+        {
+          user: clientUser._id,
+          category: "kyc_revoked",
+          status: "open",
+        },
+        {
+          $set: {
+            status: "resolved",
+            resolvedBy: req.user._id,
+            resolvedAt: new Date(),
+            resolutionNote: "Auto-resolved on KYC re-approval.",
+          },
+        }
+      ).catch((alertErr) => {
+        console.error("[KYC Re-Approve Alert Resolve Failed]", alertErr.message);
+      }),
+    ]);
+
+    const accountsHtml = newlyAssigned
+      ? `
+        <div style="margin: 14px 0; padding: 14px; border: 1px solid #e5e7eb; border-radius: 8px; background: #f9fafb;">
+          <h3 style="margin: 0 0 8px; color: #0f3d6e;">MT5 Trading Account</h3>
+          <p style="margin: 4px 0;"><strong>Login:</strong> ${escapeHtml(newlyAssigned.loginNumber)}</p>
+          <p style="margin: 4px 0;"><strong>Master Password:</strong> ${escapeHtml(newlyAssigned.masterPassword)}</p>
+          <p style="margin: 4px 0;"><strong>Investor Password:</strong> ${escapeHtml(newlyAssigned.investorPassword)}</p>
+          <p style="margin: 4px 0;"><strong>Server:</strong> ${escapeHtml(newlyAssigned.serverName)}</p>
+          <p style="margin: 4px 0;"><strong>Type / Leverage / Currency:</strong> ${escapeHtml(newlyAssigned.accountType)} · ${escapeHtml(newlyAssigned.leverage)} · ${escapeHtml(newlyAssigned.currency)}</p>
+        </div>`
+      : "";
+
+    let emailWarning = false;
+    try {
+      const forwardedProto = String(req.headers?.["x-forwarded-proto"] || "")
+        .split(",")[0]
+        .trim();
+      const requestProto =
+        forwardedProto === "https" || forwardedProto === "http"
+          ? forwardedProto
+          : req.protocol || "https";
+      const appOrigin =
+        String(process.env.APP_URL || "").trim().replace(/\/+$/, "") ||
+        `${requestProto}://${req.get("host")}`;
+
+      await sendEmail({
+        to: clientUser.email,
+        subject: newlyAssigned
+          ? "KYC Approved — Your MT5 Trading Account Is Ready"
+          : `KYC Re-Approved — Trading Portal Access Restored (${getSiteName()})`,
+        html: buildInstitutionalEmail({
+          eyebrow: "Verification Complete",
+          heading: `Welcome Back to ${getSiteName()}`,
+          greeting: `Hello ${clientUser.fullName},`,
+          intro: newlyAssigned
+            ? "Your KYC verification has been re-approved. Below is your assigned MetaTrader 5 trading account (you may hold up to 3 total live accounts inside your portal)."
+            : "Your KYC verification has been re-approved and full trading portal access has been restored. Your existing assigned MT5 account(s) remain active.",
+          highlightLabel: "Verification Status",
+          highlightValue: "KYC Approved",
+          highlightTone: "success",
+          bodyHtml: accountsHtml,
+          rows: [
+            { label: "Client UID", value: clientUser.clientUid || "Assigned", mono: true },
+            {
+              label: "MT5 Accounts",
+              value: newlyAssigned
+                ? "1 New Account Assigned"
+                : `${existingAssignedCount} Existing Account(s) Active`,
+            },
+            { label: "Status", value: "Verified & Active" },
+          ],
+          ctaLabel: "Open Client Portal →",
+          ctaUrl: "/portal/accounts",
+          baseUrl: appOrigin,
+          note: "For security, store your passwords safely and update them after your first login.",
+        }),
+      });
+    } catch (emailErr) {
+      emailWarning = true;
+      console.error("[KYC Re-Approve Email Failed]", emailErr.message);
+    }
+
+    const redirectParams = emailWarning
+      ? "success=KYC+re-approved+successfully&emailWarning=1"
+      : "success=KYC+re-approved+successfully";
+    return res.redirect(`${safeBaseRedirect}?${redirectParams}`);
+  } catch (error) {
+    if (claimedAccounts.length > 0 && !error.status) {
+      await rollbackClaimedAccounts(claimedAccounts.map((acc) => acc._id));
+    }
+    const rawReturnTo =
+      typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
+    const safeBaseRedirect = /^\/admin\/clients\/[a-f0-9]{24}$/i.test(rawReturnTo)
+      ? rawReturnTo
+      : "/admin/kyc-requests";
+    if (error && error.status === 409) {
+      return res.redirect(
+        `${safeBaseRedirect}?error=${encodeURIComponent(error.message)}`
+      );
+    }
     return next(error);
   }
 };

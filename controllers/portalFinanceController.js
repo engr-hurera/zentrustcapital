@@ -22,6 +22,7 @@ const {
 const {
   getSiteName,
   buildInstitutionalEmail,
+  buildWithdrawalSubmittedEmail,
   sendEmail,
   sendAdminAlertEmail,
 } = require("../services/emailServices");
@@ -1369,6 +1370,39 @@ exports.postWithdrawRequest = async (req, res, next) => {
     void enrichWithdrawalIpIntel(withdrawal._id, clientIp);
     void checkAndAlertWithdrawalFraud(withdrawal._id);
 
+    const appOrigin =
+      String(process.env.APP_URL || "").trim().replace(/\/+$/, "") ||
+      `${req.protocol}://${req.get("host")}`;
+    const submittedAtPkt = formatPortalDateTime(withdrawal.createdAt || new Date());
+    const clientEmail = String(req.user.email || "").trim().toLowerCase();
+    if (clientEmail) {
+      Promise.resolve()
+        .then(() => {
+          const siteNameLabel = getSiteName() || "Portal";
+          const pendingHtml = buildWithdrawalSubmittedEmail({
+            fullName: String(req.user.fullName || "").trim() || "Trader",
+            referenceId: withdrawal.referenceId,
+            loginNumber: withdrawal.sourceMt5Login,
+            method: formData.method,
+            amount,
+            maskedDestination: maskDestination(destCheck.value),
+            submittedAtPkt,
+            baseUrl: appOrigin,
+          });
+          return sendEmail({
+            to: clientEmail,
+            subject: `Withdrawal Request Received — ${withdrawal.referenceId} (${siteNameLabel})`,
+            html: pendingHtml,
+          });
+        })
+        .catch((emailErr) => {
+          console.error(
+            "[Withdrawal Pending Email Failed]",
+            emailErr && emailErr.message ? emailErr.message : emailErr
+          );
+        });
+    }
+
     const clientLabel = req.user.clientUid || req.user.fullName || req.user.email || "Client";
     await Promise.all([
       createSafeNotification({
@@ -1393,7 +1427,6 @@ exports.postWithdrawRequest = async (req, res, next) => {
       }),
     ]);
 
-    const appOrigin = process.env.APP_URL || `${req.protocol}://${req.get("host")}`;
     void sendAdminAlertEmail({
       subject: `New Withdrawal Request — ${withdrawal.referenceId} ($${amount.toFixed(2)})`,
       heading: "New Client Withdrawal Requested",
