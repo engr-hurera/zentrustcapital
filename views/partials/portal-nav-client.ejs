@@ -8,10 +8,10 @@
   <a href="/portal/deposit" class="<%= currentPage === 'portal-deposit' ? 'active' : '' %>">Deposit</a>
   <a href="/portal/withdraw" class="<%= currentPage === 'portal-withdraw' ? 'active' : '' %>">Withdraw</a>
   <a href="/portal/transfer" class="<%= currentPage === 'portal-transfer' ? 'active' : '' %>">Transfer</a>
-  <a href="/portal/signals" class="<%= currentPage === 'portal-signals' ? 'active' : '' %>">Signals <span class="ps-nav-badge" data-badge-key="activeSignalsCount"<%= _navClientBadges.activeSignalsCount > 0 ? '' : ' hidden' %>><%= _navClientBadges.activeSignalsCount > 99 ? '99+' : (_navClientBadges.activeSignalsCount || '') %></span></a>
+  <a href="/portal/signals" class="<%= currentPage === 'portal-signals' ? 'active' : '' %>">Signals <span class="ps-nav-badge" data-badge-key="activeSignalsCount" data-live-badge="activeSignalsCount"<%= _navClientBadges.activeSignalsCount > 0 ? '' : ' hidden' %>><%= _navClientBadges.activeSignalsCount > 99 ? '99+' : (_navClientBadges.activeSignalsCount || '') %></span></a>
   <a href="/portal/copy-trading" class="<%= currentPage === 'portal-copy-trading' ? 'active' : '' %>">Copy Trading</a>
-  <a href="/portal/security-alerts" class="<%= currentPage === 'portal-security-alerts' ? 'active' : '' %>">Security Alerts <span class="ps-nav-badge ps-nav-badge--danger" data-badge-key="unreadSecurityEvents"<%= _navClientBadges.unreadSecurityEvents > 0 ? '' : ' hidden' %>><%= _navClientBadges.unreadSecurityEvents > 99 ? '99+' : (_navClientBadges.unreadSecurityEvents || '') %></span></a>
-  <a href="/portal/support" class="<%= currentPage === 'portal-support' ? 'active' : '' %>">Support Desk <span class="ps-nav-badge" data-badge-key="unreadTickets"<%= _navClientBadges.unreadTickets > 0 ? '' : ' hidden' %>><%= _navClientBadges.unreadTickets > 99 ? '99+' : (_navClientBadges.unreadTickets || '') %></span></a>
+  <a href="/portal/security-alerts" class="<%= currentPage === 'portal-security-alerts' ? 'active' : '' %>">Security Alerts <span class="ps-nav-badge ps-nav-badge--danger" data-badge-key="unreadSecurityEvents" data-live-badge="unreadSecurityEvents"<%= _navClientBadges.unreadSecurityEvents > 0 ? '' : ' hidden' %>><%= _navClientBadges.unreadSecurityEvents > 99 ? '99+' : (_navClientBadges.unreadSecurityEvents || '') %></span></a>
+  <a href="/portal/support" class="<%= currentPage === 'portal-support' ? 'active' : '' %>">Support Desk <span class="ps-nav-badge" data-badge-key="unreadTickets" data-live-badge="unreadTickets"<%= _navClientBadges.unreadTickets > 0 ? '' : ' hidden' %>><%= _navClientBadges.unreadTickets > 99 ? '99+' : (_navClientBadges.unreadTickets || '') %></span></a>
 </nav>
 <style>
   .portal-subnav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }

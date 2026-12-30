@@ -1574,7 +1574,7 @@
 
   function isUserBusy() {
     const activeModal = document.querySelector(
-      ".ps-modal.open, #syncBalanceModal.open, #syncBalanceModal.is-open, #assignMt5Modal.open, #assignMt5Modal.is-open, #portalConfirmModal.open, #proofViewerModal.open, #liveSignalAlertModal.open"
+      ".ps-modal.open, .ps-modal.is-open, .ps-modal-backdrop.open, .ps-modal-backdrop.is-open, dialog[open], #syncBalanceModal.open, #syncBalanceModal.is-open, #assignMt5Modal.open, #assignMt5Modal.is-open, #portalConfirmModal.open, #proofViewerModal.open, #liveSignalAlertModal.open"
     );
     if (activeModal) return true;
     const active = document.activeElement;
@@ -1587,6 +1587,23 @@
     if (active.isContentEditable) return true;
     return false;
   }
+
+  let pendingAutoReload = false;
+  let previousBadgeCounts = null;
+
+  const BADGE_INCREASE_LABELS = {
+    deposits: { text: "New Deposit Request", variant: "info" },
+    withdrawals: { text: "New Withdrawal Request", variant: "info" },
+    transfers: { text: "New Internal Transfer", variant: "info" },
+    kyc: { text: "New KYC Verification Request", variant: "info" },
+    mt5Syncs: { text: "MT5 Password Sync Required", variant: "info" },
+    changeRequests: { text: "New Profile Change Request", variant: "info" },
+    securityAlerts: { text: "New Security Alert", variant: "error" },
+    openTickets: { text: "New Support Message", variant: "info" },
+    unreadSecurityEvents: { text: "New Security Alert", variant: "error" },
+    unreadTickets: { text: "New Support Message", variant: "success" },
+    activeSignalsCount: { text: "New Trading Signal Posted", variant: "success" },
+  };
 
   function showLiveSyncBanner(text, autoReload) {
     let banner = document.getElementById("psLiveSyncBanner");
@@ -1623,15 +1640,26 @@
     if (!shouldAutoSyncPage) return;
     if (liveReloadTimer) return;
     if (isUserBusy()) {
+      pendingAutoReload = true;
       pendingReloadReason = reason || "Status updated";
-      showLiveSyncBanner(`${pendingReloadReason} — click to refresh when ready`, false);
+      showLiveSyncBanner(`${pendingReloadReason} — will refresh automatically when done`, false);
       return;
     }
+    pendingAutoReload = false;
     pendingReloadReason = "";
-    showLiveSyncBanner(`${reason || "Status updated"} — Refreshing...`, true);
+    showLiveSyncBanner(`${reason || "Status updated"} — Syncing...`, true);
     liveReloadTimer = setTimeout(() => {
       window.location.reload();
-    }, 1100);
+    }, 350);
+  }
+
+  function flushPendingReloadIfIdle() {
+    if (!pendingAutoReload || !shouldAutoSyncPage || liveReloadTimer) return;
+    setTimeout(() => {
+      if (pendingAutoReload && !isUserBusy() && !liveReloadTimer) {
+        triggerLivePageRefresh(pendingReloadReason || "Status updated");
+      }
+    }, 120);
   }
 
   function updateBellFromLiveState(unreadCount, notifications) {
@@ -1703,18 +1731,20 @@
 
   function updateAdminSidebarBadges(badges) {
     if (!badges || typeof badges !== "object") return;
-    document.querySelectorAll(".ps-nav-badge[data-badge-key]").forEach((el) => {
-      const key = el.getAttribute("data-badge-key");
-      if (!key || !Object.prototype.hasOwnProperty.call(badges, key)) return;
-      const num = Math.max(0, Number(badges[key] || 0));
-      if (num > 0) {
-        el.textContent = num > 99 ? "99+" : String(num);
-        el.hidden = false;
-      } else {
-        el.textContent = "";
-        el.hidden = true;
-      }
-    });
+    document
+      .querySelectorAll(".ps-nav-badge[data-live-badge], .ps-nav-badge[data-badge-key]")
+      .forEach((el) => {
+        const key = el.getAttribute("data-live-badge") || el.getAttribute("data-badge-key");
+        if (!key || !Object.prototype.hasOwnProperty.call(badges, key)) return;
+        const num = Math.max(0, Number(badges[key] || 0));
+        if (num > 0) {
+          el.textContent = num > 99 ? "99+" : String(num);
+          el.hidden = false;
+        } else {
+          el.textContent = "";
+          el.hidden = true;
+        }
+      });
   }
 
   function classifyNotificationToastVariant(note) {
@@ -1732,10 +1762,13 @@
     if (!isPortalArea || document.hidden || liveStateInFlight) return;
     liveStateInFlight = true;
     try {
-      const res = await fetch("/portal/api/live-state", {
+      const res = await fetch(`/portal/api/live-state?_t=${Date.now()}`, {
         method: "GET",
         credentials: "same-origin",
-        headers: { Accept: "application/json" },
+        headers: {
+          Accept: "application/json",
+          "Cache-Control": "no-cache",
+        },
         cache: "no-store",
       });
       if (!res.ok) return;
@@ -1747,22 +1780,17 @@
         : [];
       updateBellFromLiveState(data.unreadNotificationsCount, notifications);
 
-      if (data.role === "admin" && data.adminBadges) {
-        updateAdminSidebarBadges(data.adminBadges);
-      } else if (data.clientBadges) {
-        updateAdminSidebarBadges(data.clientBadges);
+      const activeBadges =
+        data.role === "admin" && data.adminBadges
+          ? data.adminBadges
+          : data.clientBadges || null;
+      if (activeBadges) {
+        updateAdminSidebarBadges(activeBadges);
       }
 
       const assignedLoginsSig = Array.isArray(data.assignedLogins)
         ? data.assignedLogins.join(",")
         : "";
-      const accountStatusesSig =
-        data.accountStatuses && typeof data.accountStatuses === "object"
-          ? Object.keys(data.accountStatuses)
-              .sort()
-              .map((k) => `${k}:${data.accountStatuses[k]}`)
-              .join(",")
-          : "";
 
       const nextSignature =
         typeof data.stateSignature === "string" && data.stateSignature.length > 0
@@ -1799,6 +1827,7 @@
         notifications.forEach((n) => {
           if (n && n.id) knownNotifIds.add(String(n.id));
         });
+        if (activeBadges) previousBadgeCounts = { ...activeBadges };
         lastPageSignature = nextSignature;
         liveStateInitialized = true;
         return;
@@ -1814,16 +1843,30 @@
         knownNotifIds = new Set(Array.from(knownNotifIds).slice(-60));
       }
 
+      let toasted = false;
       brandNewUnread.slice(0, 3).reverse().forEach((n) => {
         const label = n.title ? `${n.title}` : "New notification received";
         showCornerToast(label, classifyNotificationToastVariant(n));
+        toasted = true;
       });
+
+      if (!toasted && activeBadges && previousBadgeCounts) {
+        for (const [k, meta] of Object.entries(BADGE_INCREASE_LABELS)) {
+          const prev = Number(previousBadgeCounts[k] || 0);
+          const curr = Number(activeBadges[k] || 0);
+          if (curr > prev) {
+            showCornerToast(meta.text, meta.variant);
+            break;
+          }
+        }
+      }
+      if (activeBadges) previousBadgeCounts = { ...activeBadges };
 
       if (lastPageSignature !== null && nextSignature !== lastPageSignature) {
         lastPageSignature = nextSignature;
-        triggerLivePageRefresh("Status updated");
-      } else if (pendingReloadReason && !isUserBusy()) {
-        triggerLivePageRefresh(pendingReloadReason);
+        triggerLivePageRefresh("Live update detected");
+      } else if (pendingAutoReload && !isUserBusy()) {
+        triggerLivePageRefresh(pendingReloadReason || "Live update detected");
       }
     } catch (_err) {
       // Transient network errors are ignored until next poll cycle
@@ -1840,6 +1883,11 @@
     });
     window.addEventListener("focus", () => {
       if (!document.hidden) pollLiveState();
+    });
+    document.addEventListener("focusout", flushPendingReloadIfIdle);
+    document.addEventListener("click", flushPendingReloadIfIdle);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") flushPendingReloadIfIdle();
     });
   }
 })();

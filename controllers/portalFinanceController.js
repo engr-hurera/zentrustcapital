@@ -17,6 +17,9 @@ const CopySubscription = require("../models/CopySubscription");
 const SecurityAlert = require("../models/SecurityAlert");
 const SupportTicket = require("../models/SupportTicket");
 const ClientSecurityEvent = require("../models/ClientSecurityEvent");
+const EducationLesson = require("../models/EducationLesson");
+const Broker = require("../models/Admin/broker");
+const Article = require("../models/Admin/Article");
 const {
   createSafeSecurityAlert,
   sanitizeInternalActionUrl,
@@ -1858,11 +1861,21 @@ exports.getLiveSignalsApi = async (req, res, next) => {
 
 exports.getLiveStateApi = async (req, res, next) => {
   try {
-    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    res.set("Pragma", "no-cache");
+    res.set("Expires", "0");
+
     const userId = req.user && req.user._id;
     if (!userId) {
       return res.status(401).json({ success: false, message: "Authentication required." });
     }
+
+    const toTs = (doc) => {
+      const val = doc && (doc.updatedAt || doc.createdAt || doc.assignedAt);
+      if (!val) return 0;
+      const t = new Date(val).getTime();
+      return Number.isFinite(t) ? t : 0;
+    };
 
     const isAdmin = req.user.role === "admin";
     const [unreadNotificationsCount, rawNotifications] = await Promise.all([
@@ -1890,17 +1903,56 @@ exports.getLiveStateApi = async (req, res, next) => {
     });
 
     if (isAdmin) {
-      const [adminBadges, latestAssignedDoc] = await Promise.all([
+      const [
+        adminBadges,
+        latestAssignedDoc,
+        mt5AssignedCount,
+        mt5AvailableCount,
+        totalUsersCount,
+        latestDep,
+        latestWd,
+        latestTr,
+        latestKyc,
+        latestMt5,
+        latestUser,
+        latestCr,
+        latestSecAlert,
+        latestTicket,
+        latestSignal,
+        latestCopyMaster,
+        latestBroker,
+        latestArticle,
+        latestLesson,
+      ] = await Promise.all([
         getAdminPendingBadges(),
         Mt5Account.findOne({ status: "assigned" })
           .sort({ assignedAt: -1, updatedAt: -1 })
           .select("loginNumber assignedAt")
           .lean(),
+        Mt5Account.countDocuments({ status: "assigned" }),
+        Mt5Account.countDocuments({ status: "available" }),
+        User.countDocuments({}),
+        Deposit.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+        Withdrawal.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+        InternalTransfer.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+        KycSubmission.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+        Mt5Account.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+        User.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+        ProfileChangeRequest.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+        SecurityAlert.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+        SupportTicket.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+        Signal.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+        MasterTrader.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+        Broker.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+        Article.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+        EducationLesson.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
       ]);
+
       const latestAssignedLogin = latestAssignedDoc
         ? String(latestAssignedDoc.loginNumber || "")
         : "";
       const stateSignature = [
+        // Queue counts
         adminBadges.deposits,
         adminBadges.withdrawals,
         adminBadges.transfers,
@@ -1909,7 +1961,25 @@ exports.getLiveStateApi = async (req, res, next) => {
         adminBadges.changeRequests,
         adminBadges.securityAlerts,
         adminBadges.openTickets,
+        // Collection counts & latest timestamps
+        mt5AssignedCount,
+        mt5AvailableCount,
         latestAssignedLogin,
+        totalUsersCount,
+        toTs(latestDep),
+        toTs(latestWd),
+        toTs(latestTr),
+        toTs(latestKyc),
+        toTs(latestMt5),
+        toTs(latestUser),
+        toTs(latestCr),
+        toTs(latestSecAlert),
+        toTs(latestTicket),
+        toTs(latestSignal),
+        toTs(latestCopyMaster),
+        toTs(latestBroker),
+        toTs(latestArticle),
+        toTs(latestLesson),
       ].join("|");
 
       return res.json({
@@ -1926,30 +1996,50 @@ exports.getLiveStateApi = async (req, res, next) => {
 
     const [
       freshUser,
+      depCount,
       pendingDeposits,
+      latestDep,
+      wdCount,
       pendingWithdrawals,
+      latestWd,
+      trCount,
       pendingTransfers,
+      latestTr,
       accounts,
       unreadTickets,
       unreadSecurityEvents,
       activeSignalsCount,
       latestSignalDoc,
+      latestCopySub,
     ] = await Promise.all([
-      User.findById(userId).select("kycStatus status").lean(),
+      User.findById(userId)
+        .select("kycStatus status fullName email phone country tradingPreferences")
+        .lean(),
+      Deposit.countDocuments({ user: userId }),
       Deposit.countDocuments({ user: userId, status: "pending" }),
+      Deposit.findOne({ user: userId }).sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+      Withdrawal.countDocuments({ user: userId }),
       Withdrawal.countDocuments({ user: userId, status: "pending" }),
+      Withdrawal.findOne({ user: userId }).sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+      InternalTransfer.countDocuments({ user: userId }),
       InternalTransfer.countDocuments({ user: userId, status: "pending" }),
+      InternalTransfer.findOne({ user: userId }).sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
       Mt5Account.find({ assignedTo: userId, status: "assigned" })
         .select(
           "loginNumber status balance reservedBalance equity masterSyncPending investorSyncPending passwordResetRequested"
         )
+        .sort({ loginNumber: 1 })
         .lean(),
       SupportTicket.countDocuments({ user: userId, unreadByClient: true }),
       ClientSecurityEvent.countDocuments({ user: userId, isRead: false }),
       Signal.countDocuments({ status: "active" }),
       Signal.findOne({ status: "active" })
         .sort({ createdAt: -1 })
-        .select("_id")
+        .select("_id updatedAt createdAt")
+        .lean(),
+      CopySubscription.findOne({ user: userId })
+        .sort({ updatedAt: -1 })
+        .select("status updatedAt createdAt")
         .lean(),
     ]);
 
@@ -1962,21 +2052,56 @@ exports.getLiveStateApi = async (req, res, next) => {
       .filter(Boolean)
       .sort();
     const accountStatuses = {};
+    const mt5Parts = [];
     const syncParts = [];
     for (const a of accounts) {
       const loginKey = String(a.loginNumber || "").trim();
       if (loginKey) {
         accountStatuses[loginKey] = String(a.status || "assigned");
-        syncParts.push(
-          `${loginKey}:${a.masterSyncPending ? 1 : 0}${a.investorSyncPending ? 1 : 0}${a.passwordResetRequested ? 1 : 0}`
-        );
+        const mSync = a.masterSyncPending ? 1 : 0;
+        const iSync = a.investorSyncPending ? 1 : 0;
+        const balStr = Number(a.balance || 0).toFixed(2);
+        const eqStr = Number(a.equity || 0).toFixed(2);
+        const resStr = Number(a.reservedBalance || 0).toFixed(2);
+        mt5Parts.push(`${loginKey}:${balStr}:${eqStr}:${resStr}:${mSync}:${iSync}`);
+        syncParts.push(`${loginKey}:${mSync}${iSync}${a.passwordResetRequested ? 1 : 0}`);
       }
     }
+    mt5Parts.sort();
     syncParts.sort();
+    const mt5State = mt5Parts.join(",");
     const mt5SyncSignature = syncParts.join(",");
+
     const kycStatus = String(freshUser?.kycStatus || req.user.kycStatus || "unverified");
     const accountStatus = String(freshUser?.status || req.user.status || "active");
+    const prefs = freshUser?.tradingPreferences || {};
+    const userState = [
+      kycStatus,
+      accountStatus,
+      String(freshUser?.fullName || ""),
+      String(freshUser?.email || ""),
+      String(freshUser?.phone || ""),
+      String(freshUser?.country || ""),
+      String(prefs.accountType || ""),
+      String(prefs.leverage || ""),
+    ].join(":");
+
+    const financeState = [
+      depCount,
+      pendingDeposits,
+      toTs(latestDep),
+      wdCount,
+      pendingWithdrawals,
+      toTs(latestWd),
+      trCount,
+      pendingTransfers,
+      toTs(latestTr),
+    ].join(":");
+
     const latestSignalId = latestSignalDoc ? String(latestSignalDoc._id) : "";
+    const copySubState = latestCopySub
+      ? `${String(latestCopySub.status || "")}:${toTs(latestCopySub)}`
+      : "none";
 
     const clientBadges = {
       unreadNotificationsCount: Number(unreadNotificationsCount || 0),
@@ -1985,18 +2110,20 @@ exports.getLiveStateApi = async (req, res, next) => {
       activeSignalsCount: Number(activeSignalsCount || 0),
     };
 
-    const stateSignature = [
-      kycStatus,
-      accountStatus,
-      assignedLogins.join(","),
-      mt5SyncSignature,
-      totalAvailableBalance.toFixed(2),
-      Number(pendingDeposits || 0),
-      Number(pendingWithdrawals || 0),
-      Number(pendingTransfers || 0),
-      clientBadges.unreadTickets,
+    const alertsAndSocialState = [
+      clientBadges.unreadNotificationsCount,
       clientBadges.unreadSecurityEvents,
+      clientBadges.unreadTickets,
+      clientBadges.activeSignalsCount,
       latestSignalId,
+      copySubState,
+    ].join(":");
+
+    const stateSignature = [
+      userState,
+      mt5State,
+      financeState,
+      alertsAndSocialState,
     ].join("|");
 
     return res.json({
