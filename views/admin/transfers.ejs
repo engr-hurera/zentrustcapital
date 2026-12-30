@@ -1,0 +1,75 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .action-stack { display: flex; flex-direction: column; gap: 6px; min-width: 190px; }
+  .inline-form { display: flex; gap: 6px; }
+  .mini-input { padding: 5px 8px; font-size: 0.78rem; flex: 1; min-width: 100px; }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Approval Queues',
+  portalHeading: 'Internal Transfers',
+  portalSubtitle: 'Audit MT5-to-MT5 internal transfer requests and approve or block execution.'
+}) %>
+
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<div class="admin-card">
+  <% if (!transfers || transfers.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No internal transfers yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Ref</th><th>Client</th><th>From → To</th><th>Amount</th><th>Date &amp; Time</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>
+          <% const _fmtDt = (v) => (typeof formatPortalDateTime === 'function' ? formatPortalDateTime(v) : (v ? new Date(v).toLocaleString('en-US') : '—')); %>
+          <% transfers.forEach((t) => { %>
+            <tr id="item-<%= t.referenceId %>">
+              <td class="ps-mono" data-label="Ref"><strong><%= t.referenceId %></strong></td>
+              <td data-label="Client">
+                <div class="ps-cell-val"><%= t.user?.fullName || 'N/A' %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= t.user?.clientUid || t.user?.email || '' %></span></div>
+              </td>
+              <td class="ps-mono" data-label="From → To">
+                <div class="ps-cell-val"><strong><%= t.fromMt5Login %></strong> → <strong><%= t.toMt5Login %></strong></div>
+              </td>
+              <td class="ps-mono" data-label="Amount"><strong>$<%= Number(t.amount).toFixed(2) %></strong></td>
+              <td class="ps-mono ps-time-cell" data-label="Date &amp; Time"><%= _fmtDt(t.createdAt) %></td>
+              <td data-label="Status">
+                <div class="ps-cell-val">
+                  <span class="status-pill status-<%= t.status %>"><%= t.status %></span>
+                  <% if (t.adminNote) { %><div style="font-size:0.76rem; color:var(--pages-text2); margin-top:4px;"><%= t.adminNote %></div><% } %>
+                </div>
+              </td>
+              <td class="actions-cell" data-label="Action">
+                <% if (t.status === 'pending') { %>
+                  <div class="action-stack">
+                    <form action="/admin/transfers/<%= t._id %>/approve" method="POST" class="inline-form">
+                      <input type="text" name="adminNote" class="form-input mini-input" placeholder="Note (opt)">
+                      <button type="submit" class="mini-btn ok">Approve</button>
+                    </form>
+                    <form action="/admin/transfers/<%= t._id %>/block" method="POST" class="inline-form">
+                      <input type="text" name="adminNote" class="form-input mini-input" placeholder="Block reason">
+                      <button type="submit" class="mini-btn bad">Block</button>
+                    </form>
+                  </div>
+                <% } else { %>
+                  <span style="font-size:0.78rem; color:var(--pages-text3);"><%= t.processedBy?.fullName || 'Processed' %></span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

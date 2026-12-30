@@ -1,0 +1,21 @@
+<nav class="portal-subnav" aria-label="Client portal navigation">
+  <a href="/portal/dashboard" class="<%= currentPage === 'portal-dashboard' ? 'active' : '' %>">Dashboard</a>
+  <a href="/portal/kyc" class="<%= currentPage === 'portal-kyc' ? 'active' : '' %>">KYC</a>
+  <a href="/portal/accounts" class="<%= currentPage === 'portal-accounts' ? 'active' : '' %>">MT5 Accounts</a>
+  <a href="/portal/deposit" class="<%= currentPage === 'portal-deposit' ? 'active' : '' %>">Deposit</a>
+  <a href="/portal/withdraw" class="<%= currentPage === 'portal-withdraw' ? 'active' : '' %>">Withdraw</a>
+  <a href="/portal/transfer" class="<%= currentPage === 'portal-transfer' ? 'active' : '' %>">Transfer</a>
+  <a href="/portal/signals" class="<%= currentPage === 'portal-signals' ? 'active' : '' %>">Signals</a>
+  <a href="/portal/copy-trading" class="<%= currentPage === 'portal-copy-trading' ? 'active' : '' %>">Copy Trading</a>
+</nav>
+<style>
+  .portal-subnav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+  .portal-subnav a {
+    padding: 8px 14px; border-radius: 10px; font-size: 0.84rem; font-weight: 600;
+    background: var(--pages-card-bg); border: 1px solid var(--pages-border); color: var(--pages-text2);
+    text-decoration: none;
+  }
+  .portal-subnav a:hover, .portal-subnav a.active {
+    border-color: var(--darkBlue-to-teal12); color: var(--darkBlue-to-teal12);
+  }
+</style>

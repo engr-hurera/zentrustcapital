@@ -1,0 +1,473 @@
+<%
+  const _isAdminSettings = portalRole === 'admin';
+  const _prefs = user?.tradingPreferences || {};
+  const _memberSince = user?.createdAt
+    ? (typeof formatPortalDateTime === 'function' ? formatPortalDateTime(user.createdAt) : 'N/A')
+    : 'N/A';
+  const _kycStatus = user?.kycStatus || 'not_submitted';
+  const _fe = (typeof fieldErrors !== 'undefined' && fieldErrors && typeof fieldErrors === 'object') ? fieldErrors : {};
+  const _oi = (typeof oldInput !== 'undefined' && oldInput && typeof oldInput === 'object') ? oldInput : {};
+  const _af = (typeof activeForm !== 'undefined' && activeForm) ? String(activeForm) : '';
+  const _hasFe = Object.keys(_fe).length > 0;
+  const _err = (form, key) => (_af === form && _fe[key]) ? _fe[key] : '';
+  const _val = (form, key, fallback) => (_af === form && Object.prototype.hasOwnProperty.call(_oi, key)) ? _oi[key] : fallback;
+%>
+
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage && !_hasFe) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<!-- Read-Only Account Summary Card -->
+<div class="portal-card">
+  <h2>Account Summary</h2>
+  <p class="portal-sub">Read-only identity, verification, and membership overview.</p>
+  <div class="ps-summary-grid">
+    <div class="ps-kv">
+      <div class="ps-kv-label">Full Name</div>
+      <div class="ps-kv-value"><%= user.fullName %></div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Email Address</div>
+      <div class="ps-kv-value">
+        <span><%= user.email %></span>
+        <span class="status-pill <%= user.emailVerified ? 'status-verified' : 'status-unverified' %>">
+          <%= user.emailVerified ? 'Verified' : 'Unverified' %>
+        </span>
+      </div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Client UID</div>
+      <div class="ps-kv-value ps-mono"><%= user.clientUid || 'Pending' %></div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Role</div>
+      <div class="ps-kv-value" style="text-transform:uppercase;"><%= user.role %></div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Account Status</div>
+      <div class="ps-kv-value">
+        <span class="status-pill status-<%= user.status || 'active' %>"><%= user.status || 'active' %></span>
+      </div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">KYC Status</div>
+      <div class="ps-kv-value">
+        <span class="status-pill status-<%= _kycStatus %>"><%= _kycStatus.replace('_', ' ') %></span>
+      </div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Sign-In Method</div>
+      <div class="ps-kv-value" style="text-transform:capitalize;">
+        <%= user.authProvider || 'local' %><%= hasLocalPassword ? ' + Password' : ' (Google Only)' %>
+      </div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Member Since</div>
+      <div class="ps-kv-value"><%= _memberSince %></div>
+    </div>
+  </div>
+</div>
+
+<!-- Profile Card (Locked for Clients, Editable for Admins) -->
+<% if (_isAdminSettings) { %>
+  <div class="portal-card">
+    <h2>Profile Details</h2>
+    <p class="portal-sub">Update your administrator contact information.</p>
+    <form action="<%= settingsPath %>/profile" method="POST" novalidate>
+      <div class="ps-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="settingsFullName">Full Name *</label>
+          <input
+            type="text"
+            id="settingsFullName"
+            name="fullName"
+            class="form-input js-name-input <%= _err('profile', 'fullName') ? 'is-invalid' : '' %>"
+            aria-invalid="<%= _err('profile', 'fullName') ? 'true' : 'false' %>"
+            minlength="2"
+            maxlength="120"
+            value="<%= _val('profile', 'fullName', user.fullName || '') %>"
+            required
+          >
+          <% if (_err('profile', 'fullName')) { %><small class="field-error" data-field="fullName"><%= _err('profile', 'fullName') %></small><% } %>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="settingsPhone">Phone / WhatsApp *</label>
+          <input
+            type="text"
+            id="settingsPhone"
+            name="phone"
+            inputmode="tel"
+            class="form-input js-phone-input <%= _err('profile', 'phone') ? 'is-invalid' : '' %>"
+            aria-invalid="<%= _err('profile', 'phone') ? 'true' : 'false' %>"
+            minlength="6"
+            maxlength="32"
+            value="<%= _val('profile', 'phone', user.phone || '') %>"
+            required
+          >
+          <% if (_err('profile', 'phone')) { %><small class="field-error" data-field="phone"><%= _err('profile', 'phone') %></small><% } %>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="settingsCountry">Country *</label>
+          <% const _selectedCountry = _val('profile', 'country', user.country || ''); %>
+          <select id="settingsCountry" name="country" class="form-input <%= _err('profile', 'country') ? 'is-invalid' : '' %>" aria-invalid="<%= _err('profile', 'country') ? 'true' : 'false' %>" required>
+            <option value="">Select country...</option>
+            <% countries.forEach((c) => { %>
+              <option value="<%= c.name %>" <%= _selectedCountry === c.name ? 'selected' : '' %>><%= c.name %></option>
+            <% }) %>
+          </select>
+          <% if (_err('profile', 'country')) { %><small class="field-error" data-field="country"><%= _err('profile', 'country') %></small><% } %>
+        </div>
+      </div>
+      <button type="submit" class="btn-primary">Save Profile Changes</button>
+    </form>
+  </div>
+<% } else { %>
+  <div class="portal-card">
+    <h2>Verified Identity Details (Locked)</h2>
+    <p class="portal-sub">
+      For AML/KYC compliance, your core identity fields are locked after registration. Submit a Detail Change Request below if you need support to update them.
+    </p>
+    <div class="ps-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="lockedFullName">Full Name</label>
+        <input type="text" id="lockedFullName" class="form-input ps-locked-field" value="<%= user.fullName || '' %>" readonly disabled>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="lockedPhone">Phone / WhatsApp</label>
+        <input type="text" id="lockedPhone" class="form-input ps-locked-field" value="<%= user.phone || '' %>" readonly disabled>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="lockedCountry">Country</label>
+        <input type="text" id="lockedCountry" class="form-input ps-locked-field" value="<%= user.country || '' %>" readonly disabled>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="lockedEmail">Email Address</label>
+        <input type="email" id="lockedEmail" class="form-input ps-locked-field" value="<%= user.email || '' %>" readonly disabled>
+      </div>
+    </div>
+    <div class="portal-status-callout portal-status-callout--info">
+      Trading Preferences: <strong><%= _prefs.accountType || 'Standard' %></strong> ·
+      Leverage: <strong><%= _prefs.leverage || '1:100' %></strong> ·
+      Currency: <strong><%= _prefs.currency || 'USD' %></strong>
+    </div>
+  </div>
+<% } %>
+
+<!-- Two-Column Security Section -->
+<div class="ps-grid-2">
+  <!-- Change / Set Password -->
+  <div class="portal-card">
+    <h2><%= hasLocalPassword ? 'Change Password' : 'Set Local Password' %></h2>
+    <p class="portal-sub">
+      <% if (hasLocalPassword) { %>
+        Use at least 8 characters with uppercase, lowercase, and a number.
+      <% } else { %>
+        Your account currently uses Google Sign-In only. Set a password below to enable password login.
+      <% } %>
+    </p>
+
+    <form action="<%= settingsPath %>/password" method="POST" novalidate>
+      <% if (hasLocalPassword) { %>
+        <div class="form-group">
+          <label class="form-label" for="currentPasswordPw">Current Password *</label>
+          <input
+            type="password"
+            id="currentPasswordPw"
+            name="currentPassword"
+            class="form-input <%= _err('password', 'currentPassword') ? 'is-invalid' : '' %>"
+            aria-invalid="<%= _err('password', 'currentPassword') ? 'true' : 'false' %>"
+            autocomplete="current-password"
+            required
+          >
+          <% if (_err('password', 'currentPassword')) { %><small class="field-error" data-field="currentPassword"><%= _err('password', 'currentPassword') %></small><% } %>
+        </div>
+      <% } %>
+      <div class="form-group">
+        <label class="form-label" for="newPassword">New Password *</label>
+        <input
+          type="password"
+          id="newPassword"
+          name="newPassword"
+          class="form-input <%= _err('password', 'newPassword') ? 'is-invalid' : '' %>"
+          aria-invalid="<%= _err('password', 'newPassword') ? 'true' : 'false' %>"
+          minlength="8"
+          autocomplete="new-password"
+          placeholder="Min 8 chars, upper, lower, number"
+          required
+        >
+        <% if (_err('password', 'newPassword')) { %><small class="field-error" data-field="newPassword"><%= _err('password', 'newPassword') %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="confirmPassword">Confirm New Password *</label>
+        <input
+          type="password"
+          id="confirmPassword"
+          name="confirmPassword"
+          class="form-input <%= _err('password', 'confirmPassword') ? 'is-invalid' : '' %>"
+          aria-invalid="<%= _err('password', 'confirmPassword') ? 'true' : 'false' %>"
+          minlength="8"
+          autocomplete="new-password"
+          required
+        >
+        <% if (_err('password', 'confirmPassword')) { %><small class="field-error" data-field="confirmPassword"><%= _err('password', 'confirmPassword') %></small><% } %>
+      </div>
+      <button type="submit" class="btn-primary">
+        <%= hasLocalPassword ? 'Update Password' : 'Set Password' %>
+      </button>
+    </form>
+
+    <a href="<%= forgotPasswordHref %>" class="ps-helper-link">
+      Forgot current password? Reset via Email OTP →
+    </a>
+  </div>
+
+  <% if (_isAdminSettings) { %>
+    <!-- Admin 2-Step OTP-Verified Change Email -->
+    <div class="portal-card">
+      <h2>Change Email Address</h2>
+      <p class="portal-sub">
+        Protected by 2-step email OTP verification. Confirmations are sent to both your old and new email addresses.
+      </p>
+
+      <span class="ps-step-tag">Step 1 · Request 6-Digit Code</span>
+      <form action="<%= settingsPath %>/email-request" method="POST" novalidate>
+        <% if (hasLocalPassword) { %>
+          <div class="form-group">
+            <label class="form-label" for="currentPasswordEmail">Current Password *</label>
+            <input
+              type="password"
+              id="currentPasswordEmail"
+              name="currentPassword"
+              class="form-input <%= _err('emailRequest', 'currentPassword') ? 'is-invalid' : '' %>"
+              aria-invalid="<%= _err('emailRequest', 'currentPassword') ? 'true' : 'false' %>"
+              autocomplete="current-password"
+              required
+            >
+            <% if (_err('emailRequest', 'currentPassword')) { %><small class="field-error" data-field="currentPassword"><%= _err('emailRequest', 'currentPassword') %></small><% } %>
+          </div>
+        <% } %>
+        <div class="form-group">
+          <label class="form-label" for="newEmail">New Email Address *</label>
+          <input
+            type="email"
+            id="newEmail"
+            name="newEmail"
+            class="form-input <%= _err('emailRequest', 'newEmail') ? 'is-invalid' : '' %>"
+            aria-invalid="<%= _err('emailRequest', 'newEmail') ? 'true' : 'false' %>"
+            autocomplete="email"
+            placeholder="new.email@example.com"
+            value="<%= _val('emailRequest', 'newEmail', pendingEmailChange ? pendingEmailChange.newEmail : '') %>"
+            required
+          >
+          <% if (_err('emailRequest', 'newEmail')) { %><small class="field-error" data-field="newEmail"><%= _err('emailRequest', 'newEmail') %></small><% } %>
+        </div>
+        <button type="submit" class="btn-secondary">Send Verification Code</button>
+      </form>
+
+      <hr class="ps-divider">
+
+      <span class="ps-step-tag">Step 2 · Verify &amp; Update Email</span>
+      <% if (pendingEmailChange) { %>
+        <div class="portal-status-callout portal-status-callout--info" style="margin-top:0; margin-bottom:14px;">
+          Code sent to <strong><%= pendingEmailChange.newEmail %></strong> ·
+          Expires in ~<%= Math.max(1, Math.ceil((pendingEmailChange.expiresAt - Date.now()) / 60000)) %> min ·
+          <%= pendingEmailChange.attemptsLeft %> attempt(s) left.
+        </div>
+      <% } %>
+
+      <form action="<%= settingsPath %>/email-verify" method="POST" novalidate>
+        <div class="form-group">
+          <label class="form-label" for="emailChangeOtp">6-Digit Verification Code *</label>
+          <input
+            type="text"
+            id="emailChangeOtp"
+            name="otp"
+            class="form-input ps-mono js-digits-only <%= _err('emailVerify', 'otp') ? 'is-invalid' : '' %>"
+            aria-invalid="<%= _err('emailVerify', 'otp') ? 'true' : 'false' %>"
+            inputmode="numeric"
+            pattern="\d{6}"
+            maxlength="6"
+            placeholder="000000"
+            value="<%= _val('emailVerify', 'otp', '') %>"
+            autocomplete="one-time-code"
+            required
+          >
+          <% if (_err('emailVerify', 'otp')) { %><small class="field-error" data-field="otp"><%= _err('emailVerify', 'otp') %></small><% } %>
+        </div>
+        <button type="submit" class="btn-primary">Verify &amp; Update Email</button>
+      </form>
+    </div>
+  <% } else { %>
+    <!-- Client Request Profile / Detail Change -->
+    <div class="portal-card">
+      <h2>Request Profile / Detail Change</h2>
+      <p class="portal-sub">
+        Need to update your legal name, phone number, country, or email address? Our compliance desk reviews every request manually.
+      </p>
+
+      <%
+        const _crField = _val('changeRequest', 'field', '');
+        const _crIsPrefs = _crField === 'tradingPreferences';
+        const _crAcctType = _val('changeRequest', 'accountType', _prefs.accountType || 'Standard');
+        const _crLeverage = _val('changeRequest', 'leverage', _prefs.leverage || '1:100');
+        const _crCurrency = _val('changeRequest', 'currency', _prefs.currency || 'USD');
+      %>
+      <form action="/portal/settings/change-request" method="POST" novalidate>
+        <div class="form-group">
+          <label class="form-label" for="changeReqField">Field to Update *</label>
+          <select id="changeReqField" name="field" class="form-input <%= _err('changeRequest', 'field') ? 'is-invalid' : '' %>" aria-invalid="<%= _err('changeRequest', 'field') ? 'true' : 'false' %>" required>
+            <option value="">Select field...</option>
+            <option value="fullName" <%= _crField === 'fullName' ? 'selected' : '' %>>Full Name</option>
+            <option value="phone" <%= _crField === 'phone' ? 'selected' : '' %>>Phone Number</option>
+            <option value="country" <%= _crField === 'country' ? 'selected' : '' %>>Country</option>
+            <option value="email" <%= _crField === 'email' ? 'selected' : '' %>>Email Address</option>
+            <option value="tradingPreferences" <%= _crField === 'tradingPreferences' ? 'selected' : '' %>>Trading Preferences</option>
+          </select>
+          <% if (_err('changeRequest', 'field')) { %><small class="field-error" data-field="field"><%= _err('changeRequest', 'field') %></small><% } %>
+        </div>
+
+        <div class="form-group" id="changeReqTextGroup" <%= _crIsPrefs ? 'hidden' : '' %>>
+          <label class="form-label" for="changeReqValue">Requested New Value *</label>
+          <input
+            type="text"
+            id="changeReqValue"
+            name="requestedValue"
+            class="form-input <%= _err('changeRequest', 'requestedValue') ? 'is-invalid' : '' %>"
+            aria-invalid="<%= _err('changeRequest', 'requestedValue') ? 'true' : 'false' %>"
+            minlength="2"
+            maxlength="120"
+            value="<%= _val('changeRequest', 'requestedValue', '') %>"
+            placeholder="Enter the exact new detail"
+            <%= _crIsPrefs ? 'disabled' : 'required' %>
+          >
+          <% if (_err('changeRequest', 'requestedValue')) { %><small class="field-error" data-field="requestedValue"><%= _err('changeRequest', 'requestedValue') %></small><% } %>
+        </div>
+
+        <div class="ps-pref-group" id="changeReqPrefsGroup" <%= _crIsPrefs ? '' : 'hidden' %>>
+          <div class="ps-pref-grid">
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="changeReqAccountType">Account Type *</label>
+              <select id="changeReqAccountType" name="accountType" class="form-input <%= _err('changeRequest', 'accountType') ? 'is-invalid' : '' %>" aria-invalid="<%= _err('changeRequest', 'accountType') ? 'true' : 'false' %>" <%= _crIsPrefs ? 'required' : 'disabled' %>>
+                <% ['Standard', 'Pro', 'ECN', 'Raw Spread'].forEach((t) => { %>
+                  <option value="<%= t %>" <%= _crAcctType === t ? 'selected' : '' %>><%= t %></option>
+                <% }) %>
+              </select>
+              <% if (_err('changeRequest', 'accountType')) { %><small class="field-error" data-field="accountType"><%= _err('changeRequest', 'accountType') %></small><% } %>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="changeReqLeverage">Preferred Leverage *</label>
+              <select id="changeReqLeverage" name="leverage" class="form-input <%= _err('changeRequest', 'leverage') ? 'is-invalid' : '' %>" aria-invalid="<%= _err('changeRequest', 'leverage') ? 'true' : 'false' %>" <%= _crIsPrefs ? 'required' : 'disabled' %>>
+                <% ['1:50', '1:100', '1:200', '1:500', '1:1000'].forEach((lv) => { %>
+                  <option value="<%= lv %>" <%= _crLeverage === lv ? 'selected' : '' %>><%= lv %></option>
+                <% }) %>
+              </select>
+              <% if (_err('changeRequest', 'leverage')) { %><small class="field-error" data-field="leverage"><%= _err('changeRequest', 'leverage') %></small><% } %>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="changeReqCurrency">Base Currency *</label>
+              <select id="changeReqCurrency" name="currency" class="form-input <%= _err('changeRequest', 'currency') ? 'is-invalid' : '' %>" aria-invalid="<%= _err('changeRequest', 'currency') ? 'true' : 'false' %>" <%= _crIsPrefs ? 'required' : 'disabled' %>>
+                <% ['USD', 'EUR', 'GBP'].forEach((cur) => { %>
+                  <option value="<%= cur %>" <%= _crCurrency === cur ? 'selected' : '' %>><%= cur %></option>
+                <% }) %>
+              </select>
+              <% if (_err('changeRequest', 'currency')) { %><small class="field-error" data-field="currency"><%= _err('changeRequest', 'currency') %></small><% } %>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="changeReqReason">Reason for Update *</label>
+          <textarea
+            id="changeReqReason"
+            name="reason"
+            class="form-input <%= _err('changeRequest', 'reason') ? 'is-invalid' : '' %>"
+            aria-invalid="<%= _err('changeRequest', 'reason') ? 'true' : 'false' %>"
+            rows="3"
+            minlength="3"
+            maxlength="300"
+            placeholder="Briefly explain why this change is required..."
+            required
+          ><%= _val('changeRequest', 'reason', '') %></textarea>
+          <% if (_err('changeRequest', 'reason')) { %><small class="field-error" data-field="reason"><%= _err('changeRequest', 'reason') %></small><% } %>
+        </div>
+
+        <button type="submit" class="btn-primary">Submit Change Request</button>
+      </form>
+    </div>
+  <% } %>
+</div>
+
+<% if (_isAdminSettings && typeof marketSettings !== 'undefined' && marketSettings) { %>
+  <div class="portal-card" style="margin-top:20px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:6px;">
+      <h2 style="margin:0;">Live Market Data API Key</h2>
+      <span class="status-pill <%= marketSettings.hasApiKey ? 'status-verified' : 'status-unverified' %>">
+        <%= marketSettings.hasApiKey ? 'Configured (encrypted)' : 'Not configured' %>
+      </span>
+    </div>
+    <p class="portal-sub">
+      Optionally connect a server-side market data feed for live quote enrichment on the Signals board. Keys are encrypted at rest and never sent to browsers.
+    </p>
+    <%
+      const _mktProv = _val('marketApi', 'marketApiProvider', marketSettings.provider);
+      const _mktUrl = _val('marketApi', 'marketApiBaseUrl', marketSettings.baseUrl || '');
+      const _mktClear = _af === 'marketApi' ? Boolean(_oi.clearMarketApiKey) : false;
+    %>
+    <form action="/admin/settings/market-api" method="POST" novalidate>
+      <div class="ps-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="marketApiProvider">Provider</label>
+          <select id="marketApiProvider" name="marketApiProvider" class="form-input <%= _err('marketApi', 'marketApiProvider') ? 'is-invalid' : '' %>" aria-invalid="<%= _err('marketApi', 'marketApiProvider') ? 'true' : 'false' %>">
+            <% (typeof marketProviders !== 'undefined' ? marketProviders : ['none', 'twelvedata', 'finnhub', 'custom']).forEach((prov) => { %>
+              <option value="<%= prov %>" <%= _mktProv === prov ? 'selected' : '' %>>
+                <%= prov === 'none' ? 'Disabled (Signals DB only)' : prov === 'twelvedata' ? 'Twelve Data' : prov === 'finnhub' ? 'Finnhub' : 'Custom HTTPS Feed' %>
+              </option>
+            <% }) %>
+          </select>
+          <% if (_err('marketApi', 'marketApiProvider')) { %><small class="field-error" data-field="marketApiProvider"><%= _err('marketApi', 'marketApiProvider') %></small><% } %>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="marketApiBaseUrl">Custom HTTPS Endpoint (Custom provider only)</label>
+          <input
+            type="url"
+            id="marketApiBaseUrl"
+            name="marketApiBaseUrl"
+            class="form-input <%= _err('marketApi', 'marketApiBaseUrl') ? 'is-invalid' : '' %>"
+            aria-invalid="<%= _err('marketApi', 'marketApiBaseUrl') ? 'true' : 'false' %>"
+            maxlength="400"
+            placeholder="https://api.example.com/quotes"
+            value="<%= _mktUrl %>"
+          >
+          <% if (_err('marketApi', 'marketApiBaseUrl')) { %><small class="field-error" data-field="marketApiBaseUrl"><%= _err('marketApi', 'marketApiBaseUrl') %></small><% } %>
+        </div>
+      </div>
+
+      <div class="ps-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="marketApiKey">API Key (leave blank to keep existing key)</label>
+          <input
+            type="password"
+            id="marketApiKey"
+            name="marketApiKey"
+            class="form-input <%= _err('marketApi', 'marketApiKey') ? 'is-invalid' : '' %>"
+            aria-invalid="<%= _err('marketApi', 'marketApiKey') ? 'true' : 'false' %>"
+            maxlength="300"
+            autocomplete="new-password"
+            placeholder="<%= marketSettings.hasApiKey ? '•••••••••••••••• (stored securely)' : 'Paste provider API key' %>"
+          >
+          <% if (_err('marketApi', 'marketApiKey')) { %><small class="field-error" data-field="marketApiKey"><%= _err('marketApi', 'marketApiKey') %></small><% } %>
+        </div>
+        <div class="form-group" style="display:flex; align-items:center; gap:10px; padding-top:26px;">
+          <input type="checkbox" id="clearMarketApiKey" name="clearMarketApiKey" <%= _mktClear ? 'checked' : '' %>>
+          <label for="clearMarketApiKey" style="font-size:0.9rem; color:var(--pages-text);">Remove stored API key</label>
+        </div>
+      </div>
+
+      <button type="submit" class="btn-primary">Save Market API Settings</button>
+    </form>
+  </div>
+<% } %>
+

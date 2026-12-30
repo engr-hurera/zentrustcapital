@@ -1,0 +1,203 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .kyc-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--pages-border); }
+  .doc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .doc-tile { border: 1px solid var(--ps-border); border-radius: 8px; padding: 10px; background: var(--ps-tile); text-align: center; }
+  .doc-tile img { width: 100%; height: 120px; object-fit: cover; border-radius: 6px; margin-bottom: 8px; display: block; }
+  .doc-label { font-size: 0.78rem; font-weight: 600; color: var(--ps-text-2); display: block; margin-bottom: 6px; }
+  .doc-link { font-size: 0.8rem; color: var(--ps-gold); font-weight: 600; text-decoration: none; }
+  .review-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+  .reject-form { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; justify-content: flex-end; }
+  .reject-input { max-width: 340px; min-width: 200px; padding: 9px 12px; }
+  @media (max-width: 820px) { .doc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .reject-form { justify-content: flex-start; } }
+  @media (max-width: 480px) { .doc-grid { grid-template-columns: 1fr; } .reject-form { width: 100%; flex-direction: column; align-items: stretch; } .reject-input { width: 100%; min-width: 0; max-width: none; } }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Approval Queues',
+  portalHeading: 'KYC Verification Requests',
+  portalSubtitle: `Available MT5 accounts in pool: ${availableMt5Count}`
+}) %>
+
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+<% if (availableMt5Count < 1) { %>
+  <div class="portal-alert portal-alert--info" role="status">
+    Warning: No MT5 accounts are currently available. Upload more accounts in <a href="/admin/mt5-pool" class="ps-helper-link" style="margin-top:0;">MT5 Pool</a> before approving new KYC requests.
+  </div>
+<% } %>
+
+<% const _fmtDt = (v) => (typeof formatPortalDateTime === 'function' ? formatPortalDateTime(v) : (v ? new Date(v).toLocaleString('en-US') : '—')); %>
+<h2 style="font-size:1.05rem; margin:0 0 14px; color:var(--pages-text);">Pending Queue (<%= pendingSubmissions.length %>)</h2>
+
+<% if (pendingSubmissions.length === 0) { %>
+  <div class="kyc-card" style="color:var(--pages-text2);">No pending KYC submissions.</div>
+<% } else { %>
+  <% pendingSubmissions.forEach((sub) => { %>
+    <% const u = sub.user || {}; %>
+    <% const prefs = u.tradingPreferences || {}; %>
+    <% const docs = [
+      { label: 'ID Front', file: sub.frontImageFile },
+      { label: 'ID Back', file: sub.backImageFile },
+      { label: 'Selfie with ID', file: sub.selfieImageFile },
+      { label: 'Address Proof', file: sub.addressProofFile },
+    ]; %>
+
+    <div class="kyc-card" id="item-<%= sub._id %>">
+      <div class="kyc-head">
+        <div>
+          <h3 style="margin:0 0 4px; font-size:1.05rem;">
+            <% if (u._id) { %>
+              <a href="/admin/clients/<%= u._id %>" style="color:inherit; text-decoration:none;"><%= u.fullName || 'Unknown User' %></a>
+            <% } else { %>
+              <%= u.fullName || 'Unknown User' %>
+            <% } %>
+            <span style="font-size:0.84rem; color:var(--pages-text3);">(UID: <%= u.clientUid || 'N/A' %>)</span>
+          </h3>
+          <div style="font-size:0.86rem; color:var(--pages-text2);">
+            <%= u.email || 'N/A' %> · <%= u.country || 'N/A' %> · Doc: <strong><%= String(sub.docType || 'cnic').toUpperCase() %></strong>
+          </div>
+          <div style="font-size:0.82rem; color:var(--pages-text3); margin-top:4px;">
+            Prefs: <%= prefs.accountType || 'Standard' %> · <%= prefs.leverage || '1:100' %> · <%= prefs.currency || 'USD' %>
+          </div>
+          <div class="ps-mono" style="font-size:0.78rem; color:var(--pages-text3); margin-top:4px;">
+            Submitted: <%= _fmtDt(sub.createdAt) %>
+          </div>
+        </div>
+        <span class="status-pill status-pending">Pending</span>
+      </div>
+
+      <div class="doc-grid">
+        <% docs.forEach((doc) => { %>
+          <% const isPdf = String(doc.file || '').toLowerCase().endsWith('.pdf'); %>
+          <% const fileUrl = `/admin/private-file/${encodeURIComponent(doc.file || '')}`; %>
+          <% const proofTitle = `${u.fullName || 'Client'} — ${doc.label}`; %>
+          <div class="doc-tile">
+            <span class="doc-label"><%= doc.label %></span>
+            <% if (!isPdf) { %>
+              <a href="<%= fileUrl %>" class="js-proof-preview" data-proof-url="<%= fileUrl %>" data-proof-title="<%= proofTitle %>">
+                <img src="<%= fileUrl %>" alt="<%= doc.label %>" loading="lazy">
+              </a>
+            <% } %>
+            <a href="<%= fileUrl %>" class="doc-link js-proof-preview" data-proof-url="<%= fileUrl %>" data-proof-title="<%= proofTitle %>">
+              <%= isPdf ? 'Preview PDF' : 'View Full Size' %>
+            </a>
+          </div>
+        <% }) %>
+      </div>
+
+      <div class="review-actions">
+        <form action="/admin/kyc-requests/<%= sub._id %>/approve" method="POST">
+          <button type="submit" class="btn-primary">Approve &amp; Assign 1 MT5 Account</button>
+        </form>
+
+        <form action="/admin/kyc-requests/<%= sub._id %>/reject" method="POST" class="reject-form">
+          <input type="text" name="rejectionReason" class="form-input reject-input" placeholder="Rejection reason (required)..." maxlength="500" required>
+          <button type="submit" class="btn-secondary">Reject</button>
+        </form>
+      </div>
+    </div>
+  <% }) %>
+<% } %>
+
+<div class="kyc-card" style="margin-top:24px;">
+  <h2>Recent Reviewed Submissions</h2>
+  <% if (reviewedSubmissions.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No reviewed submissions yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Client</th>
+            <th>Country</th>
+            <th>Status</th>
+            <th>Documents</th>
+            <th>Date &amp; Time</th>
+            <th>Reason / Note</th>
+            <th>Reviewed By</th>
+            <th>Compliance Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% reviewedSubmissions.forEach((sub) => { %>
+            <% const ru = sub.user || {}; %>
+            <% const rDocs = [
+              { label: 'ID Front', file: sub.frontImageFile },
+              { label: 'ID Back', file: sub.backImageFile },
+              { label: 'Selfie', file: sub.selfieImageFile },
+              { label: 'Address Proof', file: sub.addressProofFile },
+            ]; %>
+            <tr id="item-<%= sub._id %>">
+              <td data-label="Client">
+                <div class="ps-cell-val">
+                  <% if (ru._id) { %>
+                    <a href="/admin/clients/<%= ru._id %>" class="doc-link"><%= ru.fullName || 'N/A' %></a>
+                  <% } else { %>
+                    <%= ru.fullName || 'N/A' %>
+                  <% } %>
+                  <br>
+                  <span class="ps-mono" style="font-size:0.76rem; color:var(--pages-text3);"><%= ru.clientUid || ru.email || 'N/A' %></span>
+                </div>
+              </td>
+              <td data-label="Country"><%= ru.country || 'N/A' %></td>
+              <td data-label="Status"><span class="status-pill status-<%= sub.status %>"><%= sub.status %></span></td>
+              <td data-label="Documents">
+                <div class="ps-doc-links">
+                  <% rDocs.forEach((d) => { %>
+                    <% if (d.file) { %>
+                      <% const dUrl = `/admin/private-file/${encodeURIComponent(d.file)}`; %>
+                      <a
+                        href="<%= dUrl %>"
+                        class="ps-doc-chip js-proof-preview"
+                        data-proof-url="<%= dUrl %>"
+                        data-proof-title="<%= `${ru.fullName || 'Client'} — ${d.label}` %>"
+                      ><%= d.label %></a>
+                    <% } %>
+                  <% }) %>
+                </div>
+              </td>
+              <td class="ps-mono ps-time-cell" data-label="Date &amp; Time"><%= _fmtDt(sub.reviewedAt || sub.createdAt) %></td>
+              <td data-label="Reason / Note"><%= sub.rejectionReason || '—' %></td>
+              <td data-label="Reviewed By"><%= sub.reviewedBy?.fullName || '—' %></td>
+              <td class="actions-cell" data-label="Compliance Action">
+                <% if (sub.status === 'approved') { %>
+                  <form
+                    action="/admin/kyc-requests/<%= sub._id %>/revoke"
+                    method="POST"
+                    class="ps-revoke-form"
+                    data-confirm="Revoke this client's approved KYC verification and require them to re-submit documents?"
+                    data-confirm-title="Revoke KYC Verification"
+                    data-confirm-btn="Yes, Revoke"
+                  >
+                    <input
+                      type="text"
+                      name="rejectionReason"
+                      class="form-input ps-revoke-input"
+                      placeholder="Revocation reason (required)..."
+                      maxlength="500"
+                      required
+                    >
+                    <button type="submit" class="btn-secondary btn-sm">Revoke / Reject</button>
+                  </form>
+                <% } else { %>
+                  <span style="color:var(--pages-text3); font-size:0.78rem;">Closed</span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

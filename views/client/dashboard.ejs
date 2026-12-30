@@ -1,0 +1,226 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .stepper { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .step-title { font-weight: 600; font-size: 0.88rem; color: var(--ps-text); }
+  .step-state { font-size: 0.76rem; color: var(--ps-text-2); margin-top: 4px; }
+  .quick-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .fund-note { font-size: 0.75rem; color: var(--ps-text-3); margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .card-head-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .card-head-row h2 { margin: 0; }
+  @media (max-width: 960px) { .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 780px) { .stepper { grid-template-columns: 1fr; } }
+  @media (max-width: 480px) { .stats-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'user',
+  portalEyebrow: 'Overview',
+  portalHeading: `Welcome, ${user?.fullName || 'Trader'}`,
+  portalSubtitle: `Client UID: ${user?.clientUid || 'Pending'}`
+}) %>
+
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+
+<%
+  const kycApproved = user?.kycStatus === 'approved';
+  const mt5Ready = accounts && accounts.length >= 1;
+  const _funds = (typeof fundsSummary !== 'undefined' && fundsSummary)
+    ? fundsSummary
+    : { totalBalance: 0, totalReserved: 0, totalAvailable: 0, totalEquity: 0 };
+  const fmtUsd = (val) => '$' + Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+%>
+
+<div class="stats-grid" aria-label="Live Funds Summary">
+  <div class="stat-card">
+    <div class="ps-stat-head">
+      <div class="stat-lbl">Total Funds</div>
+      <a href="/portal/dashboard" class="ps-refresh-btn" title="Refresh live balances">↻ Refresh Balance</a>
+    </div>
+    <div class="stat-val ps-mono"><%= fmtUsd(_funds.totalBalance) %></div>
+    <div class="fund-note">Combined across <%= (accounts || []).length %> MT5 account(s)</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-lbl">Total Balance</div>
+    <div class="stat-val ps-mono"><%= fmtUsd(_funds.totalBalance) %></div>
+    <div class="fund-note">Held / Reserved: <%= fmtUsd(_funds.totalReserved) %></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-lbl">Available Balance</div>
+    <div class="stat-val ps-mono"><%= fmtUsd(_funds.totalAvailable) %></div>
+    <div class="fund-note">Ready to withdraw or transfer</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-lbl">Total Equity</div>
+    <div class="stat-val ps-mono"><%= fmtUsd(_funds.totalEquity) %></div>
+    <div class="fund-note">Live portfolio equity</div>
+  </div>
+</div>
+
+<div class="portal-card">
+  <h2>Onboarding Status</h2>
+  <div class="stepper">
+    <div class="step-box <%= user?.emailVerified ? 'done' : '' %>">
+      <div class="step-title">1. Email Verified</div>
+      <div class="step-state"><%= user?.emailVerified ? 'Completed' : 'Pending' %></div>
+    </div>
+    <div class="step-box <%= kycApproved ? 'done' : '' %>">
+      <div class="step-title">2. KYC Verification</div>
+      <div class="step-state"><%= (user?.kycStatus || 'not_submitted').replace('_', ' ').toUpperCase() %></div>
+    </div>
+    <div class="step-box <%= mt5Ready ? 'done' : '' %>">
+      <div class="step-title">3. MT5 Accounts Ready</div>
+      <div class="step-state"><%= (accounts || []).length %> account(s) assigned</div>
+    </div>
+  </div>
+  <div class="quick-links">
+    <a href="/portal/deposit" class="btn-primary">Deposit Funds</a>
+    <a href="/portal/withdraw" class="btn-secondary">Withdraw</a>
+    <a href="/portal/transfer" class="btn-secondary">Internal Transfer</a>
+    <a href="/portal/history" class="btn-secondary">Transaction History</a>
+    <a href="/portal/kyc" class="btn-secondary">KYC &amp; Preferences</a>
+  </div>
+</div>
+
+<div class="portal-card">
+  <div class="card-head-row">
+    <h2>Assigned MT5 Accounts</h2>
+    <% if (accounts && accounts.length > 0) { %>
+      <a href="/portal/accounts" class="ps-helper-link" style="margin-top:0;">View Passwords &amp; Copy →</a>
+    <% } %>
+  </div>
+  <% if (!accounts || accounts.length === 0) { %>
+    <p class="portal-sub" style="margin:0;">No MT5 accounts assigned yet. Complete KYC verification to receive your live MT5 trading account.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="portal-table">
+        <thead>
+          <tr>
+            <th>Login</th>
+            <th>Server</th>
+            <th>Type</th>
+            <th>Leverage</th>
+            <th>Balance</th>
+            <th>Reserved</th>
+            <th>Available</th>
+            <th>Equity</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% accounts.forEach((acc) => { %>
+            <%
+              const accBal = Number(acc.balance || 0);
+              const accRes = Number(acc.reservedBalance || 0);
+              const accAvail = typeof acc.availableBalance === 'number'
+                ? acc.availableBalance
+                : Math.max(0, Math.round((accBal - accRes) * 100) / 100);
+              const accEq = Number(acc.equity || 0);
+            %>
+            <tr>
+              <td class="ps-mono"><strong><%= acc.loginNumber %></strong></td>
+              <td><%= acc.serverName %></td>
+              <td><%= acc.accountType %></td>
+              <td class="ps-mono"><%= acc.leverage %></td>
+              <td class="ps-mono"><%= fmtUsd(accBal) %></td>
+              <td class="ps-mono"><%= fmtUsd(accRes) %></td>
+              <td class="ps-mono"><strong><%= fmtUsd(accAvail) %></strong></td>
+              <td class="ps-mono"><%= fmtUsd(accEq) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<% const _fmtDt = (v) => (typeof formatPortalDateTime === 'function' ? formatPortalDateTime(v) : (v ? new Date(v).toLocaleString('en-US') : '—')); %>
+<div class="portal-card">
+  <div class="card-head-row">
+    <h2>Recent Deposits</h2>
+    <a href="/portal/history?type=deposits" class="ps-helper-link" style="margin-top:0;">View All →</a>
+  </div>
+  <% if (!deposits || deposits.length === 0) { %>
+    <p class="portal-sub" style="margin:0;">No deposits submitted yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="portal-table">
+        <thead><tr><th>Ref</th><th>MT5</th><th>Method</th><th>Amount</th><th>Status</th><th>Date &amp; Time</th></tr></thead>
+        <tbody>
+          <% deposits.forEach((d) => { %>
+            <tr id="item-<%= d.referenceId %>">
+              <td class="ps-mono"><strong><%= d.referenceId %></strong></td>
+              <td class="ps-mono"><%= d.targetMt5Login %></td>
+              <td><%= (d.method || '').replace(/_/g, ' ') %></td>
+              <td class="ps-mono"><%= fmtUsd(d.amount) %></td>
+              <td><span class="status-pill status-<%= d.status %>"><%= d.status %></span></td>
+              <td class="ps-mono ps-time-cell"><%= _fmtDt(d.createdAt) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<div class="ps-grid-2">
+  <div class="portal-card">
+    <div class="card-head-row">
+      <h2>Recent Withdrawals</h2>
+      <a href="/portal/history?type=withdrawals" class="ps-helper-link" style="margin-top:0;">View All →</a>
+    </div>
+    <% if (!withdrawals || withdrawals.length === 0) { %>
+      <p class="portal-sub" style="margin:0;">No withdrawals submitted yet.</p>
+    <% } else { %>
+      <div class="table-wrap">
+        <table class="portal-table">
+          <thead><tr><th>Ref</th><th>MT5</th><th>Amount</th><th>Status</th><th>Date &amp; Time</th></tr></thead>
+          <tbody>
+            <% withdrawals.forEach((w) => { %>
+              <tr id="item-<%= w.referenceId %>">
+                <td class="ps-mono"><strong><%= w.referenceId %></strong></td>
+                <td class="ps-mono"><%= w.sourceMt5Login %></td>
+                <td class="ps-mono"><%= fmtUsd(w.amount) %></td>
+                <td><span class="status-pill status-<%= w.status %>"><%= w.status %></span></td>
+                <td class="ps-mono ps-time-cell"><%= _fmtDt(w.createdAt) %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </div>
+
+  <div class="portal-card">
+    <div class="card-head-row">
+      <h2>Recent Internal Transfers</h2>
+      <a href="/portal/history?type=transfers" class="ps-helper-link" style="margin-top:0;">View All →</a>
+    </div>
+    <% if (!transfers || transfers.length === 0) { %>
+      <p class="portal-sub" style="margin:0;">No transfers submitted yet.</p>
+    <% } else { %>
+      <div class="table-wrap">
+        <table class="portal-table">
+          <thead><tr><th>Ref</th><th>Route</th><th>Amount</th><th>Status</th><th>Date &amp; Time</th></tr></thead>
+          <tbody>
+            <% transfers.forEach((t) => { %>
+              <tr id="item-<%= t.referenceId %>">
+                <td class="ps-mono"><strong><%= t.referenceId %></strong></td>
+                <td class="ps-mono"><%= t.fromMt5Login %> → <%= t.toMt5Login %></td>
+                <td class="ps-mono"><%= fmtUsd(t.amount) %></td>
+                <td><span class="status-pill status-<%= t.status %>"><%= t.status %></span></td>
+                <td class="ps-mono ps-time-cell"><%= _fmtDt(t.createdAt) %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

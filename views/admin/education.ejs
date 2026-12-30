@@ -1,0 +1,271 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .row-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  @media (max-width: 820px) {
+    .form-grid-3, .form-grid-2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Content Management',
+  portalHeading: 'Manage Education & Academy',
+  portalSubtitle: 'Create and update roadmap steps and courses displayed on the public Education page and Client Academy.'
+}) %>
+
+<%
+  const _fe = (typeof fieldErrors !== 'undefined' && fieldErrors && typeof fieldErrors === 'object') ? fieldErrors : {};
+  const _hasFe = Object.keys(_fe).length > 0;
+%>
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage && !_hasFe) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<% const _fd = (typeof formData !== 'undefined' && formData) ? formData : editLesson; %>
+<div class="admin-card" id="eduFormCard">
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
+    <h2 style="margin:0;"><%= editLesson ? 'Edit Lesson' : 'Create New Lesson' %></h2>
+    <% if (editLesson) { %>
+      <a href="/admin/education" class="mini-btn">Cancel Edit</a>
+    <% } %>
+  </div>
+
+  <form
+    action="<%= editLesson ? '/admin/education/' + editLesson._id + '/update' : '/admin/education' %>"
+    method="POST"
+    novalidate
+  >
+    <div class="form-grid-3">
+      <div class="form-group">
+        <label class="form-label" for="eduTitle">Title *</label>
+        <input
+          type="text"
+          id="eduTitle"
+          name="title"
+          class="form-input <%= _fe.title ? 'is-invalid' : '' %>"
+          aria-invalid="<%= _fe.title ? 'true' : 'false' %>"
+          maxlength="180"
+          value="<%= _fd ? _fd.title : '' %>"
+          placeholder="Forex Basics — Complete Introduction"
+          required
+        >
+        <% if (_fe.title) { %><small class="field-error" data-field="title"><%= _fe.title %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="eduSlug">Slug (optional)</label>
+        <input
+          type="text"
+          id="eduSlug"
+          name="slug"
+          class="form-input <%= _fe.slug ? 'is-invalid' : '' %>"
+          aria-invalid="<%= _fe.slug ? 'true' : 'false' %>"
+          maxlength="180"
+          value="<%= _fd ? _fd.slug : '' %>"
+          placeholder="auto-generated-from-title"
+        >
+        <% if (_fe.slug) { %><small class="field-error" data-field="slug"><%= _fe.slug %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="eduSection">Section Type *</label>
+        <select id="eduSection" name="sectionType" class="form-input" required>
+          <% allowedSections.forEach((sec) => { %>
+            <option value="<%= sec %>" <%= (_fd ? _fd.sectionType : 'course') === sec ? 'selected' : '' %>>
+              <%= sec === 'roadmap' ? 'Roadmap Step' : 'Course Card' %>
+            </option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="eduLevel">Difficulty Level *</label>
+        <select id="eduLevel" name="level" class="form-input" required>
+          <% allowedLevels.forEach((lvl) => { %>
+            <option value="<%= lvl %>" <%= (_fd ? _fd.level : 'Beginner') === lvl ? 'selected' : '' %>><%= lvl %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="eduCategory">Category</label>
+        <input
+          type="text"
+          id="eduCategory"
+          name="category"
+          class="form-input"
+          maxlength="80"
+          value="<%= _fd ? _fd.category : 'Forex Basics' %>"
+        >
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="eduCountLabel">Lesson Label</label>
+        <input
+          type="text"
+          id="eduCountLabel"
+          name="lessonCountLabel"
+          class="form-input"
+          maxlength="80"
+          value="<%= _fd ? _fd.lessonCountLabel : '6 Lessons · 2 Hours' %>"
+        >
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="eduEmoji">Icon Emoji</label>
+        <input
+          type="text"
+          id="eduEmoji"
+          name="iconEmoji"
+          class="form-input"
+          maxlength="16"
+          value="<%= _fd ? _fd.iconEmoji : '📘' %>"
+        >
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="eduStepNumber">Step Number</label>
+        <input
+          type="text"
+          inputmode="numeric"
+          id="eduStepNumber"
+          name="stepNumber"
+          class="form-input js-digits-only"
+          maxlength="2"
+          value="<%= _fd && _fd.stepNumber !== undefined && _fd.stepNumber !== null ? _fd.stepNumber : 1 %>"
+        >
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="eduSortOrder">Sort Order</label>
+        <input
+          type="text"
+          inputmode="numeric"
+          id="eduSortOrder"
+          name="sortOrder"
+          class="form-input js-digits-only"
+          maxlength="4"
+          value="<%= _fd && _fd.sortOrder !== undefined && _fd.sortOrder !== null ? _fd.sortOrder : 0 %>"
+        >
+      </div>
+    </div>
+
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="eduVideoUrl">Video URL (https:// only, optional)</label>
+        <input
+          type="url"
+          id="eduVideoUrl"
+          name="videoUrl"
+          class="form-input <%= _fe.videoUrl ? 'is-invalid' : '' %>"
+          aria-invalid="<%= _fe.videoUrl ? 'true' : 'false' %>"
+          maxlength="600"
+          placeholder="https://www.youtube.com/watch?v=..."
+          value="<%= _fd ? _fd.videoUrl : '' %>"
+        >
+        <% if (_fe.videoUrl) { %><small class="field-error" data-field="videoUrl"><%= _fe.videoUrl %></small><% } %>
+      </div>
+      <div class="form-group" style="display:flex; align-items:center; gap:10px; padding-top:26px;">
+        <input
+          type="checkbox"
+          id="eduPublished"
+          name="isPublished"
+          <%= (!_fd || _fd.isPublished) ? 'checked' : '' %>
+        >
+        <label for="eduPublished" style="font-weight:600; color:var(--pages-text);">Published (visible to visitors &amp; clients)</label>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="eduSummary">Short Summary *</label>
+      <textarea
+        id="eduSummary"
+        name="summary"
+        class="form-input <%= _fe.summary ? 'is-invalid' : '' %>"
+        aria-invalid="<%= _fe.summary ? 'true' : 'false' %>"
+        rows="2"
+        maxlength="500"
+        required
+      ><%= _fd ? _fd.summary : '' %></textarea>
+      <% if (_fe.summary) { %><small class="field-error" data-field="summary"><%= _fe.summary %></small><% } %>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="eduContent">Full Lesson Content *</label>
+      <textarea
+        id="eduContent"
+        name="content"
+        class="form-input <%= _fe.content ? 'is-invalid' : '' %>"
+        aria-invalid="<%= _fe.content ? 'true' : 'false' %>"
+        rows="7"
+        maxlength="30000"
+        placeholder="Separate paragraphs with blank lines..."
+        required
+      ><%= _fd ? _fd.content : '' %></textarea>
+      <% if (_fe.content) { %><small class="field-error" data-field="content"><%= _fe.content %></small><% } %>
+    </div>
+
+    <button type="submit" class="btn-primary"><%= editLesson ? 'Save Lesson Changes' : 'Create Lesson' %></button>
+  </form>
+</div>
+
+<div class="admin-card">
+  <h2>All Education Lessons (<%= lessons.length %>)</h2>
+  <% if (!lessons || lessons.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No lessons created yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Order</th>
+            <th>Lesson</th>
+            <th>Type</th>
+            <th>Level</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% lessons.forEach((l) => { %>
+            <tr>
+              <td class="ps-mono" data-label="Order">#<%= l.stepNumber %> (<%= l.sortOrder %>)</td>
+              <td data-label="Lesson">
+                <div class="ps-cell-val">
+                  <strong><%= l.iconEmoji %> <%= l.title %></strong>
+                  <div style="font-size:0.78rem; color:var(--pages-text3);"><%= l.lessonCountLabel %> · <%= l.slug %></div>
+                </div>
+              </td>
+              <td style="text-transform:capitalize;" data-label="Type"><%= l.sectionType %></td>
+              <td data-label="Level"><%= l.level %></td>
+              <td data-label="Status">
+                <span class="status-pill <%= l.isPublished ? 'status-published' : 'status-hidden' %>">
+                  <%= l.isPublished ? 'Published' : 'Hidden' %>
+                </span>
+              </td>
+              <td class="actions-cell" data-label="Actions">
+                <div class="row-actions">
+                  <% if (l.isPublished === true && l.slug) { %>
+                    <a href="/admin/education/<%= encodeURIComponent(l.slug) %>/preview" class="mini-btn">View</a>
+                  <% } %>
+                  <a href="/admin/education?edit=<%= l._id %>" class="mini-btn">Edit</a>
+                  <form
+                    action="/admin/education/<%= l._id %>/delete"
+                    method="POST"
+                    style="margin:0;"
+                    data-confirm="Delete lesson &quot;<%= l.title %>&quot;? This action cannot be undone."
+                    data-confirm-title="Delete Lesson"
+                  >
+                    <button type="submit" class="mini-btn bad">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

@@ -1,0 +1,901 @@
+<%- include('../partials/head') %>
+
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+
+
+<style>
+  /* ============================================
+     Broker Admin Form — layout shell
+     ============================================ */
+  .broker-form-page {
+    margin: 0 auto 32px;
+    max-width: 100%;
+    padding: 0;
+  }
+
+
+
+  .broker-form-card {
+    position: relative;
+    padding: 38px 40px 32px;
+    background: var(--surface-card);
+    background: var(--pages-card-bg);
+    border: 1px solid var(--border-card);
+    border-radius: var(--r14);
+    box-shadow: var(--shadow-perf);
+    overflow: hidden;
+  }
+
+  /* thin gradient rule along the top edge — adds polish without committing to one hue in either theme */
+  .broker-form-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 4px;
+    background: linear-gradient(90deg, var(--darkBlue-to-teal12), var(--gold2), var(--darkBlue-to-teal12));
+    opacity: 0.85;
+  }
+
+  .broker-form-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 30px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--border-divider);
+  }
+
+  .broker-form-card h2 {
+    font-family: var(--pages-font-display);
+    font-size: clamp(1.7rem, 2.4vw, 2.15rem);
+    margin-bottom: 6px;
+    color: var(--cream);
+    letter-spacing: -0.01em;
+  }
+
+  .broker-form-card-head p {
+    color: var(--mist2);
+    line-height: 1.7;
+    font-size: 0.93rem;
+    max-width: 460px;
+    margin: 0;
+  }
+
+  .broker-form-status {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--darkBlue-to-teal12);
+    background: var(--hero-label-bg);
+    border: 1px solid var(--hero-label-border);
+    white-space: nowrap;
+  }
+
+  /* ============================================
+     Section blocks — replaces flat single grid
+     ============================================ */
+  .form-section {
+    margin-bottom: 30px;
+  }
+
+  .form-section:last-of-type {
+    margin-bottom: 0;
+  }
+
+  .form-section-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--mist);
+    margin-bottom: 16px;
+  }
+
+  .form-section-title .step-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--ink);
+    background: var(--darkBlue-to-teal12);
+    flex-shrink: 0;
+  }
+
+  .form-section-title::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border-divider);
+  }
+
+  .broker-form-grid {
+    display: grid;
+    gap: 20px;
+  }
+
+  .broker-form-grid .full-width {
+    grid-column: 1 / -1;
+  }
+
+  @media (min-width: 860px) {
+    .broker-form-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  /* identity row gets its own asymmetric layout: logo preview + name + pick toggle */
+  .identity-row {
+    /* display: grid; */
+    gap: 18px;
+    grid-template-columns: 1fr;
+  }
+
+  @media (min-width: 860px) {
+    .identity-row {
+      grid-template-columns: 96px 1fr auto;
+      align-items: end;
+    }
+  }
+
+  .logo-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 72px;
+    height: 72px;
+    border-radius: var(--r10);
+    border: 1px dashed var(--border-medium);
+    background: var(--surface-inset);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .logo-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .logo-preview-fallback {
+    color: var(--mist2);
+    font-size: 1.4rem;
+  }
+
+  .editors-pick-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 18px;
+    border: 1px solid var(--border-gold);
+    background: linear-gradient(135deg, var(--blue-to-teal12), var(--darkBlue-to-sage2));
+    border-radius: var(--r10);
+    color: var(--ink);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    width: 150px;
+    transition: border-color 0.3s ease, background 0.3s ease;
+  }
+
+  .editors-pick-toggle:hover {
+    border-color: var(--border-gold-medium);
+  }
+
+  .editors-pick-toggle input {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--darkBlue-to-teal12);
+    cursor: pointer;
+  }
+
+  /* ============================================
+     Field primitives
+     ============================================ */
+  .form-group,
+  .form-fieldset {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 0px;
+  }
+
+  fieldset.form-fieldset {
+    border: 1px solid var(--border-card);
+    padding: 18px 18px 16px;
+    border-radius: var(--r10);
+    background: var(--surface-stripe, transparent);
+  }
+
+  .form-group label,
+  .form-fieldset legend {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--cream);
+  }
+
+  .form-fieldset legend {
+    padding: 0 8px;
+    margin-left: 4px;
+    color: var(--cream);
+  }
+
+  .label-hint {
+    font-weight: 400;
+    color: var(--mist2);
+    font-size: 0.78rem;
+  }
+
+  .form-input,
+  .form-textarea,
+  .form-select {
+    width: 100%;
+    padding: 12px 15px;
+    border: 1px solid var(--border-card);
+    border-radius: var(--r10);
+    background: var(--pages-input-bg);
+    color: var(--cream);
+    font-size: 0.92rem;
+    font-family: inherit;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+  }
+
+  .form-input::placeholder,
+  .form-textarea::placeholder {
+    color: var(--mist2);
+    opacity: 0.85;
+  }
+
+  .form-input:focus,
+  .form-textarea:focus,
+  .form-select:focus {
+    outline: none;
+    border-color: var(--darkBlue-to-teal12);
+    background: var(--pages-input-bg-solid);
+  }
+
+  .form-textarea {
+    min-height: 120px;
+    resize: vertical;
+    line-height: 1.6;
+  }
+
+  .input-with-prefix {
+    position: relative;
+  }
+
+  .input-with-prefix .form-input {
+    padding-left: 34px;
+  }
+
+  .input-prefix {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--mist2);
+    font-size: 0.88rem;
+    pointer-events: none;
+  }
+
+  /* ============================================
+     Checkbox tag grid (data tags / broker tags)
+     ============================================ */
+  .checkbox-grid {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (min-width: 640px) {
+    .checkbox-grid.checkbox-grid--3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  .checkbox-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--border-card);
+    border-radius: var(--r10);
+    background: var(--surface-card);
+    color: var(--mist);
+    font-size: 0.86rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.25s ease, background 0.25s ease, color 0.25s ease;
+  }
+
+  .checkbox-item:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-medium);
+  }
+
+  .checkbox-item:has(input:checked) {
+    border-color: var(--sage2);
+    background: var(--surface-hover-strong);
+    color: var(--cream);
+  }
+
+  .checkbox-item input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--darkBlue-to-teal12);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .inline-inputs {
+    display: grid;
+    gap: 18px;
+  }
+
+  @media (min-width: 860px) {
+    .inline-inputs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .inline-inputs.inline-inputs--3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  /* ============================================
+     Rating stars
+     ============================================ */
+  .rating-field {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 14px 16px;
+    border: 1px solid var(--border-card);
+    border-radius: var(--r10);
+    background: var(--surface-stripe, var(--surface-inset));
+  }
+
+  .rating-stars {
+    display: inline-flex;
+    gap: 4px;
+    font-size: 1.3rem;
+    line-height: 1;
+  }
+
+  .rating-stars .star {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: var(--surface-hover);
+    color: var(--mist2);
+    transition: background 0.25s ease;
+    cursor: pointer;
+  }
+
+  .full-filled-star {
+    color: var(--gold3) !important;
+    background: var(--wc-ico-g-bg, var(--surface-hover-strong)) !important;
+  }
+
+  .half-filled-star {
+    color: var(--mist2);
+    position: relative;
+    display: inline-block;
+  }
+
+  span.star.half-filled-star::after {
+    content: '★' !important;
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
+    color: rgb(212, 150, 0) !important;
+    -webkit-text-fill-color: rgb(212, 150, 0) !important;
+    background: linear-gradient(to right, rgb(212, 150, 0) 50%, transparent 50%) !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
+    color: transparent !important;
+    -webkit-text-fill-color: transparent !important;
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
+  }
+
+  .rating-readout {
+    font-size: 0.82rem;
+    color: var(--mist2);
+    font-weight: 600;
+    justify-content: space-between;
+    align-items: center;
+    width: 200px;
+  }
+
+  .rating-readout strong {
+    color: var(--cream);
+    font-size: 0.95rem;
+    margin-left: 10px;
+  }
+
+  /* =======================================
+     Misc
+     ============================================ */
+  .form-hint {
+    color: var(--mist2);
+    font-size: 0.82rem;
+    line-height: 1.5;
+  }
+
+  .form-actions {
+    margin-top: 32px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border-divider);
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .form-actions-hint {
+    margin-right: auto;
+    font-size: 0.8rem;
+    color: var(--mist2);
+  }
+
+  .btn-primary {
+    min-width: 170px;
+    box-shadow: var(--shadow-btn-cta);
+    transition: box-shadow 0.3s ease, transform 0.2s ease;
+  }
+
+  .btn-primary:hover {
+    box-shadow: var(--shadow-btn-cta-hover);
+    transform: translateY(-1px);
+  }
+
+  #brokerTagsContainer .checkbox-item:nth-child(n+14) {
+    position: relative;
+  }
+
+  #brokerTagsContainer .checkbox-item:nth-child(n+14)>.deleteBtn {
+    display: inline-block;
+    background-color: red;
+    position: absolute;
+    top: 0;
+    right: 0;
+    color: white;
+  }
+
+  #brokerTagsContainer .checkbox-item:nth-child(n+14)>.okayBtn {
+    display: inline-block;
+    background-color: green;
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    color: white;
+  }
+
+  #brokerTagsContainer .checkbox-item:nth-child(n+14)>.inputBrokerTag {
+    width: 70%;
+    color: white;
+  }
+
+  @media (max-width: 768px) {
+    .broker-form-page {
+      margin: 90px auto 50px;
+      padding: 0 14px;
+    }
+
+    .broker-form-card {
+      padding: 26px 22px 24px;
+    }
+
+    .broker-form-card-head {
+      flex-direction: column;
+    }
+
+    .checkbox-grid,
+    .inline-inputs {
+      grid-template-columns: 1fr !important;
+    }
+
+    .form-actions {
+      justify-content: stretch;
+    }
+
+    .form-actions-hint {
+      margin-right: 0;
+      order: 99;
+      text-align: center;
+      width: 100%;
+    }
+
+    .form-actions button,
+    .form-actions a {
+      width: 100%;
+      text-align: center;
+    }
+  }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Content Management',
+  portalHeading: editing ? 'Edit Broker' : 'Add New Broker',
+  portalSubtitle: 'Configure broker ratings, spreads, regulations, and tracking inside the Admin Portal.'
+}) %>
+
+      <div class="broker-form-page">
+<%
+  const _b = (typeof editAddBroker !== 'undefined' && editAddBroker) ? editAddBroker : {};
+  const _bVal = (v) => (v === undefined || v === null || (typeof v === 'number' && Number.isNaN(v))) ? '' : v;
+  const _bDataTags = Array.isArray(_b.brokerDataTags) ? _b.brokerDataTags : [];
+  const _bTags = Array.isArray(_b.brokerTags) ? _b.brokerTags : [];
+  const _fe = (typeof fieldErrors !== 'undefined' && fieldErrors && typeof fieldErrors === 'object') ? fieldErrors : {};
+  const _hasFe = Object.keys(_fe).length > 0;
+%>
+        <div class="broker-form-card">
+          <div class="broker-form-card-head">
+            <div>
+              <h2><%= editing ? 'Edit Broker' : 'Add Broker' %></h2>
+              <p>Fill in the broker details below. Fields are grouped by purpose so listings stay consistent across the
+                directory.</p>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; flex-shrink:0;">
+              <a href="/admin/brokers" class="btn-secondary" style="padding:8px 16px; font-size:0.84rem; text-decoration:none; white-space:nowrap;">← Back to Brokers</a>
+              <span class="broker-form-status">● <%= editing ? (_b.status ? _b.status : 'Editing') : 'New Draft' %></span>
+            </div>
+          </div>
+<% if (typeof error !== 'undefined' && error && !_hasFe) { %>
+            <div style="margin-bottom: 20px; padding: 14px 16px; border-radius: 10px; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: #f87171; font-size: 0.9rem;">
+              <%= error %>
+            </div>
+          <% } %>
+          <form action="/admin/<%= editing ? 'edit-broker' : 'add-broker' %>" method="post" novalidate>
+            <input type="hidden" name="brokerId" value="<%= editing ? _bVal(_b._id || _b.id) : '' %>">
+
+            <!-- Step 1: Identity -->
+            <div class="form-section">
+              <div class="form-section-title"><span class="step-dot">1</span> Broker identity</div>
+
+              <div class="broker-form-grid">
+                <div class="full-width identity-row">
+                  <div class="logo-preview" id="logoPreview">
+                    <span class="logo-preview-fallback">🏷️</span>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="brokerName">Broker name</label>
+                    <input id="brokerName" value="<%= _bVal(_b.brokerName) %>" type="text"
+                      name="brokerName" class="form-input <%= _fe.brokerName ? 'is-invalid' : '' %>"
+                      aria-invalid="<%= _fe.brokerName ? 'true' : 'false' %>" placeholder="e.g. Alpha Trading">
+                    <% if (_fe.brokerName) { %><small class="field-error" data-field="brokerName"><%= _fe.brokerName %></small><% } %>
+                  </div>
+                  <label class="editors-pick-toggle">
+                    <input type="radio" name="brokerPick" value="Top Pick"
+                      <%= _b.brokerPick === 'Top Pick' ? 'checked' : '' %>>
+                    ⭐ Top Pick
+                  </label>
+                  <label class="editors-pick-toggle">
+                    <input type="radio" name="brokerPick" value="Editor's Pick"
+                      <%= _b.brokerPick === "Editor's Pick" ? 'checked' : '' %>>
+                    Editor's Pick
+                  </label>
+                  <label class="editors-pick-toggle">
+                    <input type="radio" name="brokerPick" value=""
+                      <%= !_b.brokerPick ? 'checked' : '' %>> None
+                  </label>
+
+                </div>
+
+                <div class="form-group full-width">
+                  <label for="brokerLogo">Broker logo URL</label>
+                  <input id="brokerLogo" value="<%= _bVal(_b.brokerLogo) %>" type="text"
+                    name="brokerLogo" class="form-input <%= _fe.brokerLogo ? 'is-invalid' : '' %>"
+                    aria-invalid="<%= _fe.brokerLogo ? 'true' : 'false' %>" placeholder="https://example.com/logo.png">
+                  <% if (_fe.brokerLogo) { %><small class="field-error" data-field="brokerLogo"><%= _fe.brokerLogo %></small><% } %>
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 2: Rating & description -->
+            <div class="form-section">
+              <div class="form-section-title"><span class="step-dot">2</span> Rating &amp; summary</div>
+
+              <div class="broker-form-grid">
+                <div class="form-group full-width">
+                  <label for="brokerRating">Rating <span class="label-hint">— 0 to 5, decimals allowed</span></label>
+                  <div class="rating-field">
+                    <input id="brokerRating" type="text" inputmode="decimal" autocomplete="off" data-max-decimals="2" value="<%= _bVal(_b.brokerRating) !== '' ? _bVal(_b.brokerRating) : '0' %>"
+                      name="brokerRating" class="form-input js-decimal-input <%= _fe.brokerRating ? 'is-invalid' : '' %>"
+                      aria-invalid="<%= _fe.brokerRating ? 'true' : 'false' %>" placeholder="0.0"
+                      style="max-width: 110px;">
+                    <div class="rating-stars">
+                      <span class="star">★</span>
+                      <span class="star">★</span>
+                      <span class="star">★</span>
+                      <span class="star">★</span>
+                      <span class="star">★</span>
+                    </div>
+                    <span class="rating-readout">Current: <strong id="ratingReadout">0.0</strong> / 5</span>
+                  </div>
+                  <% if (_fe.brokerRating) { %><small class="field-error" data-field="brokerRating"><%= _fe.brokerRating %></small><% } %>
+                </div>
+
+                <div class="form-group full-width">
+                  <label for="brokerHeading">Heading Description</label>
+                  <textarea id="brokerHeading" name="brokerHeading" class="form-textarea"
+                    placeholder="Write a short heading for the broker..."><%= _bVal(_b.brokerHeading) %></textarea>
+                </div>
+                <div class="form-group full-width">
+                  <label for="DeatiledBrokerDescription">Detailed Description</label>
+                  <textarea id="DeatiledBrokerDescription" name="DeatiledBrokerDescription" class="form-textarea"
+                    placeholder="Write a Detailed description for the broker..."><%= _bVal(_b.DeatiledBrokerDescription) %></textarea>
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 3: Classification tags -->
+            <div class="form-section">
+              <div class="form-section-title"><span class="step-dot">3</span> Classification</div>
+
+              <div class="broker-form-grid">
+                <fieldset class="full-width form-fieldset">
+                  <legend>Data tags</legend>
+                  <div class="checkbox-grid checkbox-grid--3">
+                    <label class="checkbox-item"><input type="checkbox" name="brokerDataTags" value="ecn"
+                        <%= _bDataTags.includes('ecn') ? 'checked' : '' %>>
+                      ECN
+                      Brokers</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerDataTags" value="standard"
+                        <%= _bDataTags.includes('standard') ? 'checked' : '' %>>
+                      Standard</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerDataTags" value="crypto"
+                        <%= _bDataTags.includes('crypto') ? 'checked' : '' %>>
+                      Crypto
+                      Friendly</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerDataTags" value="low-deposit"
+                        <%= _bDataTags.includes('low-deposit') ? 'checked' : '' %>>
+                      Low
+                      Deposit</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerDataTags" value="welcome-bonus"
+                        <%= _bDataTags.includes('welcome-bonus') ? 'checked' : '' %>>
+                      Welcome
+                      Bonus</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerDataTags" value="Instant-withdrawal"
+                        <%= _bDataTags.includes('Instant-withdrawal') ? 'checked' : '' %>>
+                      Instant Withdrawal</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerDataTags" value="JazzCash-Easypaisa"
+                        <%= _bDataTags.includes('JazzCash-Easypaisa') ? 'checked' : '' %>>
+                      JazzCash / Easypaisa
+                    </label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerDataTags" value="Islamic-Account"
+                        <%= _bDataTags.includes('Islamic-Account') ? 'checked' : '' %>>
+                      Islamic Account</label>
+                      <label class="checkbox-item"><input type="checkbox" name="brokerDataTags" value="24By7CustomerSupport"
+                        <%= _bDataTags.includes('24By7CustomerSupport') ? 'checked' : '' %>>
+                      24/7 Customer Support</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerDataTags" value="Crypto-CFDs"
+                        <%= _bDataTags.includes('Crypto-CFDs') ? 'checked' : '' %>>
+                      Crypto CFDs</label>
+                  </div>
+                </fieldset>
+
+                <fieldset class="full-width form-fieldset">
+                  <legend>Broker tags</legend>
+                  <div class="checkbox-grid checkbox-grid--3" id="brokerTagsContainer">
+                    <label class="checkbox-item"><input type="checkbox" name="brokerTags" value="FCA"
+                        <%= _bTags.includes('FCA') ? 'checked' : '' %>>
+                      FCA</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerTags" value="CySEC"
+                        <%= _bTags.includes('CySEC') ? 'checked' : '' %>>
+                      CySEC</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerTags" value="ECN"
+                        <%= _bTags.includes('ECN') ? 'checked' : '' %>>
+                      ECN</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerTags" value="Instant Withdrawal"
+                        <%= _bTags.includes('Instant Withdrawal') ? 'checked' : '' %>>
+                      Instant Withdrawal</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerTags" value="ASIC"
+                        <%= _bTags.includes('ASIC') ? 'checked' : '' %>>
+                      ASIC</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerTags" value="$30 Bonus"
+                        <%= _bTags.includes('$30 Bonus') ? 'checked' : '' %>>
+                      $30 Bonus</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerTags" value="MT4/MT5"
+                        <%= _bTags.includes('MT4/MT5') ? 'checked' : '' %>>
+                      MT4/MT5</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerTags" value="Raw Spreads"
+                        <%= _bTags.includes('Raw Spreads') ? 'checked' : '' %>>
+                      Raw Spreads</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerTags" value="cTrader"
+                        <%= _bTags.includes('cTrader') ? 'checked' : '' %>>
+                      cTrader</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerTags" value="Crypto CFDs"
+                        <%= _bTags.includes('Crypto CFDs') ? 'checked' : '' %>>
+                      Crypto CFDs</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerTags" value="MT5"
+                        <%= _bTags.includes('MT5') ? 'checked' : '' %>>
+                      MT5</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerTags" value="Standard"
+                        <%= _bTags.includes('Standard') ? 'checked' : '' %>>
+                      Standard</label>
+                    <label class="checkbox-item"><input type="checkbox" name="brokerTags" value="MT4"
+                        <%= _bTags.includes('MT4') ? 'checked' : '' %>>
+                      MT4</label>
+    <script id="broker-tags-data" type="application/json">
+      <%- JSON.stringify(_bTags).replace(/</g, '\\u003c') %>
+    </script>
+
+                    <button id="addMoreBrokerTagsBtn" type="button"
+                      class="btn-primary" style="margin-top: 10px;">
+                      Add More
+                    </button>
+                  </div>
+                </fieldset>
+              </div>
+            </div>
+
+            <!-- Step 4: Trading conditions -->
+            <div class="form-section">
+              <div class="form-section-title"><span class="step-dot">4</span> Trading conditions</div>
+
+              <div class="inline-inputs inline-inputs--3">
+                 <div class="form-group">
+                  <label for="brokerFoundYear">Broker Found in Year</label>
+                  <input id="brokerFoundYear" type="date" value="<%= _bVal(_b.brokerFoundYear) %>"
+                    name="brokerFoundYear" class="form-input" placeholder="e.g. 2018">
+                </div>
+                <div class="form-group">
+                  <label for="brokerLeverage">Leverage</label>
+                  <input id="brokerLeverage" type="text" value="<%= _bVal(_b.brokerLeverage) %>"
+                    name="brokerLeverage" class="form-input" placeholder="e.g. 1:500">
+                </div>
+
+                <div class="form-group">
+                  <label for="brokerMinDeposit">Minimum deposit</label>
+                  <div class="input-with-prefix">
+                    <span class="input-prefix">$</span>
+                    <input id="brokerMinDeposit" type="text" inputmode="decimal" autocomplete="off" data-max-decimals="2"
+                      value="<%= _bVal(_b.brokerMinDeposit) %>" name="brokerMinDeposit"
+                      class="form-input js-decimal-input <%= _fe.brokerMinDeposit ? 'is-invalid' : '' %>"
+                      aria-invalid="<%= _fe.brokerMinDeposit ? 'true' : 'false' %>" placeholder="100">
+                  </div>
+                  <% if (_fe.brokerMinDeposit) { %><small class="field-error" data-field="brokerMinDeposit"><%= _fe.brokerMinDeposit %></small><% } %>
+                </div>
+
+                <div class="form-group">
+                  <label for="brokerMinSpread">Minimum spread</label>
+                  <input id="brokerMinSpread" type="text" inputmode="decimal" autocomplete="off" data-max-decimals="2" value="<%= _bVal(_b.brokerMinSpread) %>"
+                    name="brokerMinSpread" class="form-input js-decimal-input <%= _fe.brokerMinSpread ? 'is-invalid' : '' %>"
+                    aria-invalid="<%= _fe.brokerMinSpread ? 'true' : 'false' %>" placeholder="0.0">
+                  <% if (_fe.brokerMinSpread) { %><small class="field-error" data-field="brokerMinSpread"><%= _fe.brokerMinSpread %></small><% } %>
+                </div>
+                <div class="form-group">
+                  <label for="commissionLot">Commission/Lot</label>
+                  <div class="input-with-prefix">
+                    <span class="input-prefix">$</span>
+                    <input id="commissionLot" type="text" inputmode="decimal" autocomplete="off" data-max-decimals="2" value="<%= _bVal(_b.commissionLot) %>"
+                      name="commissionLot" class="form-input js-decimal-input <%= _fe.commissionLot ? 'is-invalid' : '' %>"
+                      aria-invalid="<%= _fe.commissionLot ? 'true' : 'false' %>" placeholder="0.00">
+                  </div>
+                  <% if (_fe.commissionLot) { %><small class="field-error" data-field="commissionLot"><%= _fe.commissionLot %></small><% } %>
+                </div>
+                <div class="form-group">
+                  <label for="welcomeBonus">Welcome Bonus</label>
+                  <div class="input-with-prefix">
+                    <span class="input-prefix">$</span>
+                    <input id="welcomeBonus" type="text" inputmode="decimal" autocomplete="off" data-max-decimals="2" value="<%= _bVal(_b.welcomeBonus) %>"
+                      name="welcomeBonus" class="form-input js-decimal-input <%= _fe.welcomeBonus ? 'is-invalid' : '' %>"
+                      aria-invalid="<%= _fe.welcomeBonus ? 'true' : 'false' %>" placeholder="100">
+                  </div>
+                  <% if (_fe.welcomeBonus) { %><small class="field-error" data-field="welcomeBonus"><%= _fe.welcomeBonus %></small><% } %>
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 5: Tracking & monetization -->
+            <div class="form-section">
+              <div class="form-section-title"><span class="step-dot">5</span> Tracking &amp; monetization</div>
+
+              <div class="broker-form-grid">
+                <div class="form-group">
+                  <label for="brokerSlug">Broker slug <span class="label-hint">— optional, auto-generated</span></label>
+                  <input id="brokerSlug" type="text"
+                    value="<%= editAddBroker && editAddBroker.brokerSlug ? editAddBroker.brokerSlug : '' %>"
+                    name="brokerSlug" class="form-input <%= _fe.brokerSlug ? 'is-invalid' : '' %>"
+                    aria-invalid="<%= _fe.brokerSlug ? 'true' : 'false' %>" placeholder="e.g. axi-trading">
+                  <% if (_fe.brokerSlug) { %><small class="field-error" data-field="brokerSlug"><%= _fe.brokerSlug %></small><% } %>
+                </div>
+
+                <div class="form-group">
+                  <label for="status">Listing status</label>
+                  <select id="status" name="status" class="form-input">
+                    <option value="active" <%= !editAddBroker || !editAddBroker.status || editAddBroker.status === 'active' ? 'selected' : '' %>>Active</option>
+                    <option value="paused" <%= editAddBroker && editAddBroker.status === 'paused' ? 'selected' : '' %>>Paused</option>
+                    <option value="draft" <%= editAddBroker && editAddBroker.status === 'draft' ? 'selected' : '' %>>Draft</option>
+                  </select>
+                </div>
+
+                <div class="form-group full-width">
+                  <label for="referralUrl">Referral URL <span class="label-hint">— server-only, must use https://</span></label>
+                  <input id="referralUrl" type="url"
+                    value="<%= editAddBroker && editAddBroker.referralUrl ? editAddBroker.referralUrl : '' %>"
+                    name="referralUrl" class="form-input <%= _fe.referralUrl ? 'is-invalid' : '' %>"
+                    aria-invalid="<%= _fe.referralUrl ? 'true' : 'false' %>" placeholder="https://partner.example.com/signup?aff=123">
+                  <% if (_fe.referralUrl) { %><small class="field-error" data-field="referralUrl"><%= _fe.referralUrl %></small><% } %>
+                </div>
+
+                <div class="form-group">
+                  <label for="subIdParam">Sub-ID query parameter <span class="label-hint">— e.g. afp</span></label>
+                  <input id="subIdParam" type="text"
+                    value="<%= editAddBroker && editAddBroker.subIdParam ? editAddBroker.subIdParam : '' %>"
+                    name="subIdParam" class="form-input <%= _fe.subIdParam ? 'is-invalid' : '' %>"
+                    aria-invalid="<%= _fe.subIdParam ? 'true' : 'false' %>" placeholder="afp">
+                  <% if (_fe.subIdParam) { %><small class="field-error" data-field="subIdParam"><%= _fe.subIdParam %></small><% } %>
+                </div>
+
+                <div class="form-group">
+                  <label for="ibPartnerCode">IB partner code</label>
+                  <input id="ibPartnerCode" type="text"
+                    value="<%= editAddBroker && editAddBroker.ibPartnerCode ? editAddBroker.ibPartnerCode : '' %>"
+                    name="ibPartnerCode" class="form-input" placeholder="e.g. IB-CODE-01">
+                </div>
+
+                <div class="form-group">
+                  <label for="commissionModel">Commission model</label>
+                  <select id="commissionModel" name="commissionModel" class="form-input">
+                    <option value="ib" <%= !editAddBroker || !editAddBroker.commissionModel || editAddBroker.commissionModel === 'ib' ? 'selected' : '' %>>IB Rebate</option>
+                    <option value="cpa" <%= editAddBroker && editAddBroker.commissionModel === 'cpa' ? 'selected' : '' %>>CPA</option>
+                    <option value="hybrid" <%= editAddBroker && editAddBroker.commissionModel === 'hybrid' ? 'selected' : '' %>>Hybrid</option>
+                    <option value="none" <%= editAddBroker && editAddBroker.commissionModel === 'none' ? 'selected' : '' %>>None</option>
+                  </select>
+                </div>
+
+                <div class="form-group full-width">
+                  <label for="riskDisclaimer">Broker risk disclaimer <span class="label-hint">— optional override</span></label>
+                  <textarea id="riskDisclaimer" name="riskDisclaimer" class="form-textarea"
+                    placeholder="e.g. 74% of retail investor accounts lose money when trading CFDs with this provider."><%= editAddBroker && editAddBroker.riskDisclaimer ? editAddBroker.riskDisclaimer : '' %></textarea>
+                </div>
+
+                <div class="form-group full-width">
+                  <label for="internalNotes">Internal notes <span class="label-hint">— admin-only, never shown publicly</span></label>
+                  <textarea id="internalNotes" name="internalNotes" class="form-textarea"
+                    placeholder="Partner manager contact, payout terms, tracking notes..."><%= editAddBroker && editAddBroker.internalNotes ? editAddBroker.internalNotes : '' %></textarea>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <span class="form-actions-hint">Changes are saved only after you click Save Broker.</span>
+              <a href="/admin/brokers" class="btn-secondary">← Back to Brokers</a>
+              <button type="submit" class="btn-primary">Save Broker</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+<%- include('../partials/portal-shell-end', {
+  portalExtraScripts: ['/js/addEditBroker.js']
+}) %>

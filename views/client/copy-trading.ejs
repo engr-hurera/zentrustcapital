@@ -1,0 +1,119 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .master-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .master-box { background: var(--pages-bg3); border: 1px solid var(--pages-border); border-radius: 12px; padding: 16px; }
+  .master-name { font-weight: 700; font-size: 1.02rem; color: var(--darkBlue-to-teal12); }
+  .master-meta { font-size: 0.82rem; color: var(--pages-text2); margin-top: 6px; line-height: 1.6; }
+  .form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 820px) { .master-grid, .form-grid-3 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'user',
+  portalEyebrow: 'Tools & Social',
+  portalHeading: 'Copy Trading',
+  portalSubtitle: 'Select a Master Trader, set your fixed lot size, and toggle copying on or off.'
+}) %>
+
+<%
+  const _fe = (typeof fieldErrors === 'object' && fieldErrors) ? fieldErrors : {};
+  const _old = (typeof oldInput === 'object' && oldInput) ? oldInput : {};
+  const _hasFe = Object.keys(_fe).length > 0;
+%>
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage && !_hasFe) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<div class="portal-card">
+  <h2>Active Master Traders</h2>
+  <% if (!masters || masters.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No active Master Traders are listed yet.</p>
+  <% } else { %>
+    <div class="master-grid">
+      <% masters.forEach((m) => { %>
+        <div class="master-box">
+          <div class="master-name"><%= m.name %></div>
+          <div class="master-meta">
+            <div>Strategy: <%= m.strategy || 'Multi-asset' %></div>
+            <div>Win Rate: <strong><%= m.winRate || 'N/A' %></strong></div>
+            <div>Monthly Return: <strong><%= m.monthlyReturn || 'N/A' %></strong></div>
+            <div>Min Balance: <strong>$<%= Number(m.minBalance || 0).toFixed(0) %></strong></div>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  <% } %>
+</div>
+
+<div class="portal-card">
+  <h2>Configure Copy Subscription</h2>
+  <% if (!accounts || accounts.length === 0) { %>
+    <p style="color:var(--pages-text2);">You need an assigned MT5 account before activating copy trading. <a href="/portal/kyc" class="ps-helper-link" style="margin-top:0;">Complete KYC →</a></p>
+  <% } else if (!masters || masters.length === 0) { %>
+    <p style="color:var(--pages-text2);">Please check back once a Master Trader is active.</p>
+  <% } else { %>
+    <form action="/portal/copy-trading" method="POST" novalidate>
+      <div class="form-grid-3">
+        <div class="form-group">
+          <label class="form-label" for="mt5Login">MT5 Account *</label>
+          <select id="mt5Login" name="mt5Login" class="form-input<%= _fe.mt5Login ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.mt5Login ? 'true' : 'false' %>">
+            <% accounts.forEach((acc) => { %>
+              <option value="<%= acc.loginNumber %>" <%= _old.mt5Login === acc.loginNumber ? 'selected' : '' %>><%= acc.loginNumber %> (<%= acc.accountType %>)</option>
+            <% }) %>
+          </select>
+          <% if (_fe.mt5Login) { %><small class="field-error" data-field="mt5Login"><%= _fe.mt5Login %></small><% } %>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="masterTrader">Master Trader *</label>
+          <select id="masterTrader" name="masterTrader" class="form-input<%= _fe.masterTrader ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.masterTrader ? 'true' : 'false' %>">
+            <% masters.forEach((m) => { %>
+              <option value="<%= m._id %>" <%= String(_old.masterTrader || '') === String(m._id) ? 'selected' : '' %>><%= m.name %></option>
+            <% }) %>
+          </select>
+          <% if (_fe.masterTrader) { %><small class="field-error" data-field="masterTrader"><%= _fe.masterTrader %></small><% } %>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="lotSize">Fixed Lot Size (0.01 – 100) *</label>
+          <input type="text" id="lotSize" name="lotSize" inputmode="decimal" autocomplete="off" data-max-decimals="2" value="<%= Object.prototype.hasOwnProperty.call(_old, 'lotSize') ? _old.lotSize : '0.10' %>" class="form-input ps-mono js-decimal-input<%= _fe.lotSize ? ' is-invalid' : '' %>" placeholder="0.10" required aria-invalid="<%= _fe.lotSize ? 'true' : 'false' %>">
+          <% if (_fe.lotSize) { %><small class="field-error" data-field="lotSize"><%= _fe.lotSize %></small><% } %>
+        </div>
+      </div>
+      <div class="form-group" style="display:flex; align-items:center; gap:10px; margin-bottom:18px;">
+        <input type="checkbox" id="isCopying" name="isCopying" <%= Object.prototype.hasOwnProperty.call(_old, 'isCopying') ? (_old.isCopying ? 'checked' : '') : 'checked' %>>
+        <label for="isCopying" style="margin:0; font-size:0.9rem; color:var(--pages-text);">Copy Trading Enabled (uncheck to pause copying)</label>
+      </div>
+      <button type="submit" class="btn-primary">Save Copy Settings</button>
+    </form>
+  <% } %>
+</div>
+
+<div class="portal-card">
+  <h2>My Copy Subscriptions</h2>
+  <% if (!subscriptions || subscriptions.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No active copy subscriptions yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="portal-table">
+        <thead><tr><th>MT5 Account</th><th>Master Trader</th><th>Lot Size</th><th>Status</th></tr></thead>
+        <tbody>
+          <% subscriptions.forEach((sub) => { %>
+            <tr>
+              <td><strong><%= sub.mt5Login %></strong></td>
+              <td><%= sub.masterTrader?.name || 'Removed' %></td>
+              <td><%= Number(sub.lotSize).toFixed(2) %></td>
+              <td><span class="status-pill <%= sub.isCopying ? 'status-on' : 'status-off' %>"><%= sub.isCopying ? 'Active' : 'Paused' %></span></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

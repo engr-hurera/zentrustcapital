@@ -1,0 +1,80 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .action-stack { display: flex; flex-direction: column; gap: 6px; min-width: 190px; }
+  .inline-form { display: flex; gap: 6px; }
+  .mini-input { padding: 5px 8px; font-size: 0.78rem; flex: 1; min-width: 100px; }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Approval Queues',
+  portalHeading: 'Manage Deposits',
+  portalSubtitle: 'Verify transaction hashes and private deposit receipts before approving.'
+}) %>
+
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<div class="admin-card">
+  <% if (!deposits || deposits.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No deposit requests submitted yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Ref</th><th>Client</th><th>MT5 / Method</th><th>Amount</th><th>TxID &amp; Proof</th><th>Date &amp; Time</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>
+          <% const _fmtDt = (v) => (typeof formatPortalDateTime === 'function' ? formatPortalDateTime(v) : (v ? new Date(v).toLocaleString('en-US') : '—')); %>
+          <% deposits.forEach((d) => { %>
+            <tr id="item-<%= d.referenceId %>">
+              <td data-label="Ref" class="ps-mono"><strong><%= d.referenceId %></strong></td>
+              <td data-label="Client"><div class="ps-cell-val"><%= d.user?.fullName || 'N/A' %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= d.user?.clientUid || d.user?.email || '' %></span></div></td>
+              <td data-label="MT5 / Method"><div class="ps-cell-val"><%= d.targetMt5Login %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= d.method %></span></div></td>
+              <td data-label="Amount" class="ps-mono"><strong>$<%= Number(d.amount).toFixed(2) %></strong></td>
+              <td data-label="TxID & Proof">
+                <div class="ps-cell-val">
+                  <%= d.txId || '—' %>
+                  <% if (d.screenshotFile) { %>
+                    <% const _proofUrl = '/admin/private-file/' + encodeURIComponent(d.screenshotFile); %>
+                    <br><a href="<%= _proofUrl %>" class="ps-helper-link js-proof-preview" data-proof-url="<%= _proofUrl %>" data-proof-title="Deposit Proof — <%= d.referenceId %>" style="margin-top:2px; font-size:0.78rem;">View Proof</a>
+                  <% } %>
+                </div>
+              </td>
+              <td data-label="Date & Time" class="ps-mono ps-time-cell"><%= _fmtDt(d.createdAt) %></td>
+              <td data-label="Status">
+                <div class="ps-cell-val">
+                  <span class="status-pill status-<%= d.status %>"><%= d.status %></span>
+                  <% if (d.adminNote) { %><div style="font-size:0.76rem; color:var(--pages-text2); margin-top:4px;"><%= d.adminNote %></div><% } %>
+                </div>
+              </td>
+              <td data-label="Action" class="actions-cell">
+                <% if (d.status === 'pending') { %>
+                  <div class="action-stack">
+                    <form action="/admin/deposits/<%= d._id %>/approve" method="POST" class="inline-form">
+                      <input type="text" name="adminNote" class="form-input mini-input" placeholder="Note (opt)">
+                      <button type="submit" class="mini-btn ok">Approve</button>
+                    </form>
+                    <form action="/admin/deposits/<%= d._id %>/reject" method="POST" class="inline-form">
+                      <input type="text" name="adminNote" class="form-input mini-input" placeholder="Reason">
+                      <button type="submit" class="mini-btn bad">Reject</button>
+                    </form>
+                  </div>
+                <% } else { %>
+                  <span style="font-size:0.78rem; color:var(--pages-text3);"><%= d.processedBy?.fullName || 'Processed' %></span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

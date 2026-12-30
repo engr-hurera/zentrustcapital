@@ -1,0 +1,97 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Trading & Config',
+  portalHeading: 'Wallets & Bank Wire',
+  portalSubtitle: 'Updates appear immediately on the client deposit page. All deposits require manual admin approval.'
+}) %>
+
+<% const _fe = (typeof fieldErrors === 'object' && fieldErrors) ? fieldErrors : {}; %>
+<% const _old = (typeof oldInput === 'object' && oldInput) ? oldInput : {}; %>
+<% const _hasFe = Object.keys(_fe).length > 0; %>
+<% const _val = (k, fallback) => (Object.prototype.hasOwnProperty.call(_old, k) ? _old[k] : (fallback || '')); %>
+
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage && !_hasFe) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<div class="admin-card" style="max-width:860px;">
+  <h2>Live Rotating Deposit Addresses</h2>
+  <p class="portal-sub">Rotate daily USDT deposit addresses or update bank wire settlement instructions.</p>
+
+  <form action="/admin/deposit-settings" method="POST" novalidate>
+    <div class="form-group">
+      <label class="form-label" for="usdtTrc20Address">USDT (TRC20) Address</label>
+      <input type="text" id="usdtTrc20Address" name="usdtTrc20Address" class="form-input ps-mono js-wallet-input<%= _fe.usdtTrc20Address ? ' is-invalid' : '' %>" maxlength="160" value="<%= _val('usdtTrc20Address', settings.usdtTrc20Address) %>" placeholder="T..." aria-invalid="<%= _fe.usdtTrc20Address ? 'true' : 'false' %>">
+      <% if (_fe.usdtTrc20Address) { %>
+        <small class="field-error" data-field="usdtTrc20Address"><%= _fe.usdtTrc20Address %></small>
+      <% } %>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="usdtBep20Address">USDT (BEP20) Address</label>
+      <input type="text" id="usdtBep20Address" name="usdtBep20Address" class="form-input ps-mono js-wallet-input<%= _fe.usdtBep20Address ? ' is-invalid' : '' %>" maxlength="160" value="<%= _val('usdtBep20Address', settings.usdtBep20Address) %>" placeholder="0x..." aria-invalid="<%= _fe.usdtBep20Address ? 'true' : 'false' %>">
+      <% if (_fe.usdtBep20Address) { %>
+        <small class="field-error" data-field="usdtBep20Address"><%= _fe.usdtBep20Address %></small>
+      <% } %>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="usdtErc20Address">USDT (ERC20) Address</label>
+      <input type="text" id="usdtErc20Address" name="usdtErc20Address" class="form-input ps-mono js-wallet-input<%= _fe.usdtErc20Address ? ' is-invalid' : '' %>" maxlength="160" value="<%= _val('usdtErc20Address', settings.usdtErc20Address) %>" placeholder="0x..." aria-invalid="<%= _fe.usdtErc20Address ? 'true' : 'false' %>">
+      <% if (_fe.usdtErc20Address) { %>
+        <small class="field-error" data-field="usdtErc20Address"><%= _fe.usdtErc20Address %></small>
+      <% } %>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="bankWireDetails">Bank Wire Details</label>
+      <textarea id="bankWireDetails" name="bankWireDetails" class="form-input<%= _fe.bankWireDetails ? ' is-invalid' : '' %>" rows="5" maxlength="500" placeholder="Bank name, account title, IBAN, SWIFT..." aria-invalid="<%= _fe.bankWireDetails ? 'true' : 'false' %>"><%= _val('bankWireDetails', settings.bankWireDetails) %></textarea>
+      <% if (_fe.bankWireDetails) { %>
+        <small class="field-error" data-field="bankWireDetails"><%= _fe.bankWireDetails %></small>
+      <% } %>
+    </div>
+
+    <hr class="ps-divider">
+    <div class="ps-section-head" style="margin-bottom:6px;">
+      <h3 class="ps-subsection-title" style="margin:0;">Floating Support Launcher (WhatsApp)</h3>
+      <% if (settings.supportWhatsappNumber && String(settings.supportWhatsappNumber).trim()) { %>
+        <span class="ps-wa-status ps-wa-status--ok">
+          <i class="fa fa-check-circle" aria-hidden="true"></i>
+          Connected: <%= settings.supportWhatsappNumber %>
+        </span>
+      <% } else { %>
+        <span class="ps-wa-status ps-wa-status--off">
+          <i class="fa fa-eye-slash" aria-hidden="true"></i>
+          Not Configured — Widget Hidden on Website
+        </span>
+      <% } %>
+    </div>
+    <p class="portal-sub">Configure the draggable WhatsApp button shown on the website and Client Portal. Leave blank to hide the widget completely across the site.</p>
+    <div class="ps-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="supportWhatsappNumber">Support WhatsApp Number</label>
+        <input type="text" id="supportWhatsappNumber" name="supportWhatsappNumber" inputmode="tel" class="form-input ps-mono js-phone-input<%= _fe.supportWhatsappNumber ? ' is-invalid' : '' %>" maxlength="32" value="<%= _val('supportWhatsappNumber', settings.supportWhatsappNumber) %>" placeholder="e.g., +123456789000" aria-invalid="<%= _fe.supportWhatsappNumber ? 'true' : 'false' %>">
+        <% if (_fe.supportWhatsappNumber) { %>
+          <small class="field-error" data-field="supportWhatsappNumber"><%= _fe.supportWhatsappNumber %></small>
+        <% } %>
+        <div class="ps-field-hint">7–15 digits with country code (optional leading +). Stored strictly in MongoDB.</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="supportLabel">Support Label</label>
+        <input type="text" id="supportLabel" name="supportLabel" class="form-input<%= _fe.supportLabel ? ' is-invalid' : '' %>" maxlength="32" value="<%= _val('supportLabel', settings.supportLabel || 'Live Support') %>" placeholder="Live Support" aria-invalid="<%= _fe.supportLabel ? 'true' : 'false' %>">
+        <% if (_fe.supportLabel) { %>
+          <small class="field-error" data-field="supportLabel"><%= _fe.supportLabel %></small>
+        <% } %>
+      </div>
+    </div>
+
+    <button type="submit" class="btn-primary">Save Settings</button>
+  </form>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

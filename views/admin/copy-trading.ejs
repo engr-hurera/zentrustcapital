@@ -1,0 +1,116 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 780px) { .form-grid-3 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Trading & Config',
+  portalHeading: 'Manage Copy Trading',
+  portalSubtitle: 'Add or pause Master Traders and monitor client copy subscriptions.'
+}) %>
+
+<% const _fe = (typeof fieldErrors === 'object' && fieldErrors) ? fieldErrors : {}; %>
+<% const _old = (typeof oldInput === 'object' && oldInput) ? oldInput : {}; %>
+<% const _hasFe = Object.keys(_fe).length > 0; %>
+
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage && !_hasFe) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<div class="admin-card">
+  <h2>Add Master Trader</h2>
+  <form action="/admin/copy-trading/masters" method="POST" novalidate>
+    <div class="form-grid-3">
+      <div class="form-group">
+        <label class="form-label" for="name">Name *</label>
+        <input type="text" id="name" name="name" class="form-input js-name-input<%= _fe.name ? ' is-invalid' : '' %>" value="<%= _old.name || '' %>" placeholder="Alpha Gold Desk" required aria-invalid="<%= _fe.name ? 'true' : 'false' %>">
+        <% if (_fe.name) { %><small class="field-error" data-field="name"><%= _fe.name %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="winRate">Win Rate</label>
+        <input type="text" id="winRate" name="winRate" class="form-input<%= _fe.winRate ? ' is-invalid' : '' %>" value="<%= _old.winRate || '' %>" placeholder="76%" aria-invalid="<%= _fe.winRate ? 'true' : 'false' %>">
+        <% if (_fe.winRate) { %><small class="field-error" data-field="winRate"><%= _fe.winRate %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="monthlyReturn">Monthly Return</label>
+        <input type="text" id="monthlyReturn" name="monthlyReturn" class="form-input<%= _fe.monthlyReturn ? ' is-invalid' : '' %>" value="<%= _old.monthlyReturn || '' %>" placeholder="+12.4%" aria-invalid="<%= _fe.monthlyReturn ? 'true' : 'false' %>">
+        <% if (_fe.monthlyReturn) { %><small class="field-error" data-field="monthlyReturn"><%= _fe.monthlyReturn %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="minBalance">Min Balance (USD)</label>
+        <input type="text" id="minBalance" name="minBalance" inputmode="decimal" autocomplete="off" data-max-decimals="2" value="<%= Object.prototype.hasOwnProperty.call(_old, 'minBalance') ? _old.minBalance : '100' %>" class="form-input ps-mono js-decimal-input<%= _fe.minBalance ? ' is-invalid' : '' %>" placeholder="100.00" aria-invalid="<%= _fe.minBalance ? 'true' : 'false' %>">
+        <% if (_fe.minBalance) { %><small class="field-error" data-field="minBalance"><%= _fe.minBalance %></small><% } %>
+      </div>
+      <div class="form-group" style="grid-column: span 2;">
+        <label class="form-label" for="strategy">Strategy Summary</label>
+        <input type="text" id="strategy" name="strategy" class="form-input<%= _fe.strategy ? ' is-invalid' : '' %>" value="<%= _old.strategy || '' %>" placeholder="Intraday Gold & EUR/USD momentum" aria-invalid="<%= _fe.strategy ? 'true' : 'false' %>">
+        <% if (_fe.strategy) { %><small class="field-error" data-field="strategy"><%= _fe.strategy %></small><% } %>
+      </div>
+    </div>
+    <button type="submit" class="btn-primary">Add Master Trader</button>
+  </form>
+</div>
+
+<div class="admin-card">
+  <h2>Master Traders</h2>
+  <% if (!masters || masters.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No Master Traders created yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Name</th><th>Strategy</th><th>Win Rate</th><th>Monthly</th><th>Min Bal</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>
+          <% masters.forEach((m) => { %>
+            <tr>
+              <td><strong><%= m.name %></strong></td>
+              <td><%= m.strategy || '—' %></td>
+              <td><%= m.winRate || '—' %></td>
+              <td><%= m.monthlyReturn || '—' %></td>
+              <td>$<%= Number(m.minBalance || 0).toFixed(0) %></td>
+              <td><span class="status-pill <%= m.isActive ? 'status-on' : 'status-off' %>"><%= m.isActive ? 'Active' : 'Inactive' %></span></td>
+              <td>
+                <form action="/admin/copy-trading/masters/<%= m._id %>/toggle" method="POST">
+                  <button type="submit" class="mini-btn"><%= m.isActive ? 'Disable' : 'Enable' %></button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<div class="admin-card">
+  <h2>Client Copy Subscriptions</h2>
+  <% if (!subscriptions || subscriptions.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No client subscriptions yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Client</th><th>MT5 Login</th><th>Master Trader</th><th>Lot Size</th><th>Status</th></tr></thead>
+        <tbody>
+          <% subscriptions.forEach((sub) => { %>
+            <tr>
+              <td><%= sub.user?.fullName || 'N/A' %> (<%= sub.user?.clientUid || sub.user?.email || '' %>)</td>
+              <td><strong><%= sub.mt5Login %></strong></td>
+              <td><%= sub.masterTrader?.name || 'N/A' %></td>
+              <td><%= Number(sub.lotSize).toFixed(2) %></td>
+              <td><span class="status-pill <%= sub.isCopying ? 'status-on' : 'status-off' %>"><%= sub.isCopying ? 'Copying' : 'Paused' %></span></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

@@ -1,0 +1,111 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .dir-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .dir-search { display: flex; gap: 8px; flex: 1 1 280px; max-width: 440px; }
+  .dir-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .row-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
+  @media (max-width: 720px) { .dir-stats { grid-template-columns: 1fr; } }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Content Management',
+  portalHeading: 'Manage Articles',
+  portalSubtitle: 'Publish, edit, and organize market insights without leaving the Admin Portal.'
+}) %>
+
+<div class="dir-stats">
+  <div class="stat-tile">
+    <div class="stat-num"><%= articles.length %></div>
+    <div class="stat-lbl">Total Articles</div>
+  </div>
+  <div class="stat-tile">
+    <div class="stat-num"><%= publishedCount %></div>
+    <div class="stat-lbl">Published</div>
+  </div>
+  <div class="stat-tile">
+    <div class="stat-num"><%= Math.max(0, articles.length - publishedCount) %></div>
+    <div class="stat-lbl">Drafts</div>
+  </div>
+</div>
+
+<div class="admin-card">
+  <div class="dir-toolbar">
+    <form action="/admin/articles" method="GET" class="dir-search">
+      <input
+        type="text"
+        name="q"
+        class="form-input"
+        placeholder="Search by title, slug, or author..."
+        value="<%= searchQuery %>"
+        maxlength="80"
+        aria-label="Search articles"
+      >
+      <button type="submit" class="btn-secondary">Search</button>
+    </form>
+    <div class="row-actions">
+      <% if (searchQuery) { %>
+        <a href="/admin/articles" class="mini-btn">Clear</a>
+      <% } %>
+      <a href="/admin/add-article" class="btn-primary">+ Add Article</a>
+    </div>
+  </div>
+
+  <% if (!articles || articles.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No articles found matching your search.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Article</th>
+            <th>Category</th>
+            <th>Author</th>
+            <th>Status</th>
+            <th>Read Time</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% articles.forEach((a) => { %>
+            <% const aStatus = a.articleStatus || 'published'; %>
+            <tr>
+              <td data-label="Article">
+                <div class="ps-cell-val">
+                  <strong><%= a.articleEmoji ? a.articleEmoji + ' ' : '' %><%= a.articleTitle %></strong>
+                  <div style="font-size:0.78rem; color:var(--pages-text3);"><%= a.articleSlug || '—' %></div>
+                </div>
+              </td>
+              <td data-label="Category"><%= (a.category && a.category.name) ? a.category.name : 'Uncategorized' %></td>
+              <td data-label="Author"><%= a.articleAuthorName || '—' %></td>
+              <td data-label="Status"><span class="status-pill status-<%= aStatus %>"><%= aStatus %></span></td>
+              <td data-label="Read Time"><%= Number(a.articleReadTime || 5) %> min</td>
+              <td class="actions-cell" data-label="Actions">
+                <div class="row-actions">
+                  <% if (aStatus === 'published' && a.articleSlug) { %>
+                    <a href="/admin/articles/<%= encodeURIComponent(a.articleSlug) %>/preview" class="mini-btn">View</a>
+                  <% } %>
+                  <a href="/admin/edit-article/<%= a._id %>?editing=true" class="mini-btn">Edit</a>
+                  <form
+                    action="/admin/delete-article/<%= a._id %>"
+                    method="POST"
+                    style="margin:0;"
+                    data-confirm="Delete article &quot;<%= a.articleTitle %>&quot;? This action cannot be undone."
+                    data-confirm-title="Delete Article"
+                  >
+                    <button type="submit" class="mini-btn bad">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

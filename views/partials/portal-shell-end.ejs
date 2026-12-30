@@ -1,0 +1,170 @@
+    </main>
+
+    <%
+      const _footerSiteName = (typeof siteName !== 'undefined' && siteName) ? siteName : '';
+    %>
+    <footer class="ps-footer">
+      <span>&copy; <%= new Date().getFullYear() %> <%= _footerSiteName %>. Leveraged CFDs involve risk of loss.</span>
+      <div style="display:flex; gap:14px;">
+        <a href="<%= basePath %>/terms">Terms</a>
+        <a href="<%= basePath %>/privacy">Privacy</a>
+        <a href="<%= basePath %>/contact">Support</a>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<!-- High-Alert Live Signal Popup Modal (Client Portal) -->
+<div
+  class="ps-modal-backdrop"
+  id="liveSignalAlertModal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="liveSignalModalTitle"
+  aria-hidden="true"
+>
+  <div class="ps-modal ps-modal--signal">
+    <div class="ps-modal-head">
+      <div class="ps-live-pill">
+        <span class="ps-live-dot" aria-hidden="true"></span>
+        <span>LIVE SIGNAL</span>
+      </div>
+      <button type="button" class="ps-modal-close" id="liveSignalCloseBtn" aria-label="Close signal alert">
+        <i class="fa fa-times" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="ps-sig-hero">
+      <span class="ps-sig-dir ps-sig-dir--buy" id="liveSignalDirection">BUY</span>
+      <div class="ps-sig-identity">
+        <h2 id="liveSignalModalTitle">XAUUSD</h2>
+        <span class="ps-sig-tf" id="liveSignalTimeframe">H1</span>
+        <div class="ps-sig-timestamp ps-mono" id="liveSignalTimestamp">Generated: —</div>
+      </div>
+    </div>
+
+    <div class="ps-sig-levels">
+      <div class="ps-sig-level-row">
+        <div>
+          <div class="ps-sig-level-label">Entry Price</div>
+          <div class="ps-sig-level-val ps-mono" id="liveSignalEntry">—</div>
+        </div>
+        <button type="button" class="ps-copy-btn" data-copy-target="liveSignalEntry">
+          <i class="fa fa-clone" aria-hidden="true"></i> Copy
+        </button>
+      </div>
+      <div class="ps-sig-level-row ps-sig-level-row--sl">
+        <div>
+          <div class="ps-sig-level-label">Stop Loss (SL)</div>
+          <div class="ps-sig-level-val ps-mono" id="liveSignalSl">—</div>
+        </div>
+        <button type="button" class="ps-copy-btn" data-copy-target="liveSignalSl">
+          <i class="fa fa-clone" aria-hidden="true"></i> Copy
+        </button>
+      </div>
+      <div class="ps-sig-level-row ps-sig-level-row--tp">
+        <div>
+          <div class="ps-sig-level-label">Take Profit (TP)</div>
+          <div class="ps-sig-level-val ps-mono" id="liveSignalTp">—</div>
+        </div>
+        <button type="button" class="ps-copy-btn" data-copy-target="liveSignalTp">
+          <i class="fa fa-clone" aria-hidden="true"></i> Copy
+        </button>
+      </div>
+    </div>
+
+    <p class="ps-sig-notes" id="liveSignalNotes" hidden></p>
+
+    <div class="ps-modal-actions">
+      <a href="/portal/signals" class="btn-primary ps-modal-btn-link">Go to Signals</a>
+      <button type="button" class="btn-secondary" id="liveSignalAckBtn">Acknowledge / Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Reusable Branded Confirmation Modal (replaces browser confirm()) -->
+<div
+  class="ps-modal-backdrop"
+  id="portalConfirmModal"
+  role="alertdialog"
+  aria-modal="true"
+  aria-labelledby="portalConfirmTitle"
+  aria-describedby="portalConfirmMessage"
+  aria-hidden="true"
+>
+  <div class="ps-modal ps-modal--confirm">
+    <div class="ps-confirm-icon" aria-hidden="true">
+      <i class="fa fa-exclamation-triangle"></i>
+    </div>
+    <h2 id="portalConfirmTitle">Confirm Deletion</h2>
+    <p id="portalConfirmMessage">Are you sure you want to delete this item? This action cannot be undone.</p>
+    <div class="ps-modal-actions">
+      <button type="button" class="btn-secondary" id="portalConfirmCancel">Cancel</button>
+      <button type="button" class="ps-btn-danger" id="portalConfirmOk">Yes, Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- In-Page Proof & KYC Document Viewer Modal -->
+<div
+  class="ps-modal-backdrop"
+  id="proofViewerModal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="proofViewerTitle"
+  aria-hidden="true"
+>
+  <div class="ps-modal ps-modal--proof">
+    <div class="ps-modal-head ps-proof-head">
+      <h2 id="proofViewerTitle" class="ps-proof-title">Document Preview</h2>
+      <button type="button" class="ps-modal-close" id="proofViewerCloseBtn" aria-label="Close document preview">
+        <i class="fa fa-times" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="ps-proof-body">
+      <img id="proofViewerImage" class="ps-proof-img" alt="Document preview" hidden>
+      <iframe id="proofViewerPdf" class="ps-proof-pdf" title="PDF Document Preview" hidden></iframe>
+      <p id="proofViewerError" class="ps-proof-error" hidden>Unable to preview this document in-page.</p>
+    </div>
+
+    <div class="ps-modal-actions ps-proof-actions">
+      <a href="#" id="proofViewerFallbackLink" class="btn-secondary ps-modal-btn-link" target="_blank" rel="noopener noreferrer" hidden>Open PDF</a>
+      <button type="button" class="btn-primary" id="proofViewerDoneBtn">Close</button>
+    </div>
+  </div>
+</div>
+
+<%
+  const _waDigits = (typeof supportWhatsappDigits !== 'undefined' && supportWhatsappDigits)
+    ? String(supportWhatsappDigits).replace(/\D/g, '')
+    : '';
+  const _waLabel = (typeof supportLabel !== 'undefined' && supportLabel) ? supportLabel : 'Live Support';
+  const _waUser = (typeof portalUser !== 'undefined' && portalUser) || (typeof user !== 'undefined' && user) || (typeof currentUser !== 'undefined' && currentUser) || {};
+  const _waName = _waUser && _waUser.fullName ? String(_waUser.fullName).trim() : '';
+  const _waUid = _waUser && _waUser.clientUid ? String(_waUser.clientUid).trim() : '';
+  const _waKyc = (_waUser && _waUser.kycStatus ? String(_waUser.kycStatus).trim() : 'unverified').toUpperCase();
+  const _waSite = (typeof siteName !== 'undefined' && siteName) ? siteName : '';
+  const _waPrefix = _waSite ? `Hello ${_waSite} Support` : 'Hello Support';
+  const _waLines = [`${_waPrefix}, I need assistance with my account.`];
+  if (_waName) _waLines.push(`• Name: ${_waName}`);
+  if (_waUid) _waLines.push(`• Client UID: #${_waUid}`);
+  if (_waName || _waUid) _waLines.push(`• KYC Status: ${_waKyc}`);
+  const _waText = _waLines.join('\n');
+  const _waHref = _waDigits ? `https://wa.me/${_waDigits}?text=${encodeURIComponent(_waText)}` : '';
+%>
+<% if (_waDigits) { %>
+  <button class="whatsApp" type="button" title="<%= _waLabel %>" aria-label="<%= _waLabel %>"><a class="enterTagBtn" href="<%= _waHref %>" target="_blank" rel="noopener noreferrer" aria-label="<%= _waLabel %>"> <i
+        class="fa fa-whatsapp" aria-hidden="true"></i>
+    </a></button>
+<% } %>
+
+<script src="/js/theme.js"></script>
+<script src="/js/portal-shell.js"></script>
+<% if (typeof portalExtraScripts !== 'undefined' && Array.isArray(portalExtraScripts)) { %>
+  <% portalExtraScripts.forEach((src) => { %>
+    <script src="<%= src %>"></script>
+  <% }) %>
+<% } %>
+</body>
+</html>

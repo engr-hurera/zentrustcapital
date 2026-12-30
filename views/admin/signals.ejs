@@ -1,0 +1,176 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .form-grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 14px; }
+  .inline-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .sig-admin-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .sig-admin-pill {
+    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+    font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .sig-admin-pill--active { background: rgba(34,197,94,0.16); color: var(--pages-green, #16a34a); }
+  .sig-admin-pill--expired, .sig-admin-pill--closed { background: rgba(148,163,184,0.18); color: var(--pages-text2); }
+  .sig-admin-pill--hit_tp { background: rgba(212,175,55,0.2); color: var(--pages-gold); }
+  .sig-admin-pill--hit_sl { background: rgba(239,68,68,0.16); color: var(--pages-red, #ef4444); }
+  .sig-admin-meta { font-size: 0.75rem; color: var(--pages-text2); line-height: 1.45; }
+  .sig-admin-row-past { opacity: 0.72; }
+  @media (max-width: 780px) { .form-grid-3, .form-grid-2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Trading & Config',
+  portalHeading: 'Manage Trading Signals',
+  portalSubtitle: 'Publish analyst trade setups with expiry windows and manage active vs expired statuses.'
+}) %>
+
+<% const _fe = (typeof fieldErrors === 'object' && fieldErrors) ? fieldErrors : {}; %>
+<% const _old = (typeof oldInput === 'object' && oldInput) ? oldInput : {}; %>
+<% const _hasFe = Object.keys(_fe).length > 0; %>
+<% const _expiryOpts = (Array.isArray(expiryOptions) && expiryOptions.length) ? expiryOptions : [
+  { value: '12h', label: '12 Hours' },
+  { value: '24h', label: '24 Hours' },
+  { value: '48h', label: '48 Hours' },
+  { value: 'none', label: 'No Auto-Expiry' }
+]; %>
+
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage && !_hasFe) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<div class="admin-card">
+  <h2>Post New Signal</h2>
+  <form action="/admin/signals" method="POST" novalidate>
+    <div class="form-grid-3">
+      <div class="form-group">
+        <label class="form-label" for="symbol">Symbol *</label>
+        <input type="text" id="symbol" name="symbol" class="form-input<%= _fe.symbol ? ' is-invalid' : '' %>" value="<%= _old.symbol || '' %>" placeholder="XAUUSD" required aria-invalid="<%= _fe.symbol ? 'true' : 'false' %>">
+        <% if (_fe.symbol) { %><small class="field-error" data-field="symbol"><%= _fe.symbol %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="direction">Direction *</label>
+        <select id="direction" name="direction" class="form-input<%= _fe.direction ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.direction ? 'true' : 'false' %>">
+          <option value="BUY" <%= (_old.direction || 'BUY') === 'BUY' ? 'selected' : '' %>>BUY</option>
+          <option value="SELL" <%= _old.direction === 'SELL' ? 'selected' : '' %>>SELL</option>
+        </select>
+        <% if (_fe.direction) { %><small class="field-error" data-field="direction"><%= _fe.direction %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="timeframe">Timeframe</label>
+        <select id="timeframe" name="timeframe" class="form-input<%= _fe.timeframe ? ' is-invalid' : '' %>" aria-invalid="<%= _fe.timeframe ? 'true' : 'false' %>">
+          <% timeframes.forEach((tf) => { %>
+            <option value="<%= tf %>" <%= (_old.timeframe || 'H1') === tf ? 'selected' : '' %>><%= tf %></option>
+          <% }) %>
+        </select>
+        <% if (_fe.timeframe) { %><small class="field-error" data-field="timeframe"><%= _fe.timeframe %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="entryPrice">Entry Price *</label>
+        <input type="text" id="entryPrice" name="entryPrice" inputmode="decimal" autocomplete="off" data-max-decimals="8" class="form-input ps-mono js-decimal-input<%= _fe.entryPrice ? ' is-invalid' : '' %>" value="<%= _old.entryPrice || '' %>" placeholder="2345.50" required aria-invalid="<%= _fe.entryPrice ? 'true' : 'false' %>">
+        <% if (_fe.entryPrice) { %><small class="field-error" data-field="entryPrice"><%= _fe.entryPrice %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="stopLoss">Stop Loss *</label>
+        <input type="text" id="stopLoss" name="stopLoss" inputmode="decimal" autocomplete="off" data-max-decimals="8" class="form-input ps-mono js-decimal-input<%= _fe.stopLoss ? ' is-invalid' : '' %>" value="<%= _old.stopLoss || '' %>" placeholder="2335.00" required aria-invalid="<%= _fe.stopLoss ? 'true' : 'false' %>">
+        <% if (_fe.stopLoss) { %><small class="field-error" data-field="stopLoss"><%= _fe.stopLoss %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="takeProfit">Take Profit *</label>
+        <input type="text" id="takeProfit" name="takeProfit" inputmode="decimal" autocomplete="off" data-max-decimals="8" class="form-input ps-mono js-decimal-input<%= _fe.takeProfit ? ' is-invalid' : '' %>" value="<%= _old.takeProfit || '' %>" placeholder="2368.00" required aria-invalid="<%= _fe.takeProfit ? 'true' : 'false' %>">
+        <% if (_fe.takeProfit) { %><small class="field-error" data-field="takeProfit"><%= _fe.takeProfit %></small><% } %>
+      </div>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="validity">Signal Validity / Expiry</label>
+        <select id="validity" name="validity" class="form-input<%= _fe.validity ? ' is-invalid' : '' %>" aria-invalid="<%= _fe.validity ? 'true' : 'false' %>">
+          <% _expiryOpts.forEach((opt) => { %>
+            <option value="<%= opt.value %>" <%= (_old.validity || '24h') === opt.value ? 'selected' : '' %>><%= opt.label %></option>
+          <% }) %>
+        </select>
+        <% if (_fe.validity) { %><small class="field-error" data-field="validity"><%= _fe.validity %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="notes">Analyst Notes (optional)</label>
+        <input type="text" id="notes" name="notes" class="form-input<%= _fe.notes ? ' is-invalid' : '' %>" value="<%= _old.notes || '' %>" maxlength="500" placeholder="Breakout above resistance..." aria-invalid="<%= _fe.notes ? 'true' : 'false' %>">
+        <% if (_fe.notes) { %><small class="field-error" data-field="notes"><%= _fe.notes %></small><% } %>
+      </div>
+    </div>
+    <button type="submit" class="btn-primary">Publish Signal</button>
+  </form>
+</div>
+
+<div class="admin-card">
+  <h2>Posted Signals</h2>
+  <% if (!signals || signals.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No signals posted yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Symbol</th><th>Dir</th><th>TF</th><th>Entry / SL / TP</th><th>Timing (PKT)</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+          <% signals.forEach((s) => {
+            const effStatus = s.effectiveStatus || s.status || 'active';
+            const isEffActive = effStatus === 'active';
+            const labelMap = {
+              active: 'ACTIVE',
+              hit_tp: 'HIT TP',
+              hit_sl: 'HIT SL',
+              closed: 'CLOSED',
+              expired: 'EXPIRED'
+            };
+          %>
+            <tr class="<%= isEffActive ? '' : 'sig-admin-row-past' %>">
+              <td><strong><%= s.symbol %></strong></td>
+              <td><%= s.direction %></td>
+              <td><%= s.timeframe %></td>
+              <td class="ps-mono"><%= s.entryPrice %> / <%= s.stopLoss %> / <%= s.takeProfit %></td>
+              <td class="sig-admin-meta ps-mono">
+                <div><strong>Gen:</strong> <%= s.createdAtFormatted || '—' %></div>
+                <div><strong>Exp:</strong> <%= s.expiresAtFormatted || 'No Auto-Expiry' %></div>
+              </td>
+              <td>
+                <span class="sig-admin-pill sig-admin-pill--<%= effStatus %>"><%= labelMap[effStatus] || effStatus.toUpperCase() %></span>
+                <form action="/admin/signals/<%= s._id %>/status" method="POST" class="inline-form">
+                  <select name="status" class="form-input" style="padding:5px 8px; font-size:0.78rem;">
+                    <% statuses.forEach((st) => { %>
+                      <option value="<%= st %>" <%= effStatus === st ? 'selected' : '' %>><%= labelMap[st] || st %></option>
+                    <% }) %>
+                  </select>
+                  <button type="submit" class="mini-btn">Save</button>
+                </form>
+              </td>
+              <td>
+                <div class="sig-admin-actions">
+                  <% if (isEffActive) { %>
+                    <form action="/admin/signals/<%= s._id %>/status" method="POST">
+                      <input type="hidden" name="status" value="expired">
+                      <button type="submit" class="mini-btn">Mark Closed / Expired</button>
+                    </form>
+                  <% } %>
+                  <form
+                    action="/admin/signals/<%= s._id %>/delete"
+                    method="POST"
+                    data-confirm="Delete signal <%= s.direction %> <%= s.symbol %>? This action cannot be undone."
+                    data-confirm-title="Delete Signal"
+                  >
+                    <button type="submit" class="mini-btn bad">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

@@ -1,0 +1,190 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Admin Broker Preview',
+  portalHeading: broker ? broker.brokerName : 'Broker Not Found',
+  portalSubtitle: broker ? ('Listing slug: ' + (broker.brokerSlug || '—')) : 'The requested broker could not be found.'
+}) %>
+
+<% if (!broker) { %>
+  <div class="admin-card">
+    <p class="portal-sub">This broker listing does not exist or may have been deleted.</p>
+    <a href="/admin/brokers" class="btn-primary">← Back to Brokers</a>
+  </div>
+<% } else { %>
+  <%
+    const bStatus = broker.status || 'active';
+    const bTags = Array.isArray(broker.brokerTags) ? broker.brokerTags : [];
+    const bDataTags = Array.isArray(broker.brokerDataTags) ? broker.brokerDataTags : [];
+    const safeRating = typeof broker.brokerRating === 'number' ? broker.brokerRating.toFixed(1) + ' / 5.0' : '—';
+    const safeMinDeposit = '$' + (typeof broker.brokerMinDeposit === 'number' ? broker.brokerMinDeposit.toLocaleString() : '0');
+    const safeSpread = typeof broker.brokerMinSpread === 'number' ? broker.brokerMinSpread + ' pips' : '—';
+    const safeCommission = '$' + (typeof broker.commissionLot === 'number' ? broker.commissionLot : '0');
+    const safeBonus = '$' + (typeof broker.welcomeBonus === 'number' ? broker.welcomeBonus.toLocaleString() : '0');
+  %>
+
+  <div class="ps-detail-bar">
+    <div class="ps-detail-bar-left">
+      <nav class="ps-breadcrumb" aria-label="Breadcrumb">
+        <a href="/admin/portal">Admin</a>
+        <span>/</span>
+        <a href="/admin/brokers">Brokers</a>
+        <span>/</span>
+        <span><%= broker.brokerName %></span>
+      </nav>
+      <div class="ps-detail-title-row">
+        <h2><%= broker.brokerName %></h2>
+        <span class="status-pill status-<%= bStatus %>"><%= bStatus %></span>
+        <% if (broker.brokerPick) { %>
+          <span class="status-pill status-pending"><%= broker.brokerPick %></span>
+        <% } %>
+      </div>
+    </div>
+    <div class="ps-detail-actions">
+      <a href="/admin/brokers" class="btn-secondary">← Back to Brokers</a>
+      <a href="/admin/edit-broker/<%= broker._id %>" class="btn-primary">Edit Broker</a>
+    </div>
+  </div>
+
+  <div class="ps-detail-grid">
+    <div class="ps-detail-main">
+      <div class="admin-card">
+        <div class="ps-broker-identity">
+          <div class="ps-broker-logo">
+            <% if (broker.safeBrokerLogo) { %>
+              <img src="<%= broker.safeBrokerLogo %>" alt="<%= broker.brokerName %> logo">
+            <% } else { %>
+              <span>🏢</span>
+            <% } %>
+          </div>
+          <div>
+            <span class="ps-kicker">Broker Profile</span>
+            <h2 class="ps-page-title"><%= broker.brokerName %></h2>
+            <p class="ps-page-subtitle">
+              Rating: <strong class="ps-mono"><%= safeRating %></strong>
+              <% if (broker.brokerFoundYear) { %> · Founded: <strong class="ps-mono"><%= broker.brokerFoundYear %></strong><% } %>
+            </p>
+          </div>
+        </div>
+
+        <div class="ps-prose">
+          <% if (broker.brokerHeading) { %>
+            <h3>Summary Heading</h3>
+            <p><%= broker.brokerHeading %></p>
+          <% } %>
+
+          <% if (broker.DeatiledBrokerDescription) { %>
+            <h3>Detailed Overview</h3>
+            <p><%= broker.DeatiledBrokerDescription %></p>
+          <% } %>
+
+          <% if (!broker.brokerHeading && !broker.DeatiledBrokerDescription) { %>
+            <p>No overview description has been added for this broker yet. Select <strong>Edit Broker</strong> to complete the editorial listing.</p>
+          <% } %>
+        </div>
+
+        <% if (broker.riskDisclaimer) { %>
+          <hr class="ps-divider">
+          <div class="ps-takeaway">
+            <span class="ps-kicker">Risk Disclaimer Override</span>
+            <%= broker.riskDisclaimer %>
+          </div>
+        <% } %>
+      </div>
+    </div>
+
+    <aside class="ps-detail-rail" aria-label="Broker specifications and tracking">
+      <div class="admin-card">
+        <span class="ps-kicker">Key Trading Conditions</span>
+        <div class="ps-spec-grid">
+          <div class="ps-spec-tile">
+            <div class="ps-spec-label">Leverage</div>
+            <div class="ps-spec-value"><%= broker.brokerLeverage || '—' %></div>
+          </div>
+          <div class="ps-spec-tile">
+            <div class="ps-spec-label">Min Deposit</div>
+            <div class="ps-spec-value"><%= safeMinDeposit %></div>
+          </div>
+          <div class="ps-spec-tile">
+            <div class="ps-spec-label">Min Spread</div>
+            <div class="ps-spec-value"><%= safeSpread %></div>
+          </div>
+          <div class="ps-spec-tile">
+            <div class="ps-spec-label">Commission / Lot</div>
+            <div class="ps-spec-value"><%= safeCommission %></div>
+          </div>
+          <div class="ps-spec-tile">
+            <div class="ps-spec-label">Welcome Bonus</div>
+            <div class="ps-spec-value"><%= safeBonus %></div>
+          </div>
+          <div class="ps-spec-tile">
+            <div class="ps-spec-label">Tracked Clicks</div>
+            <div class="ps-spec-value ps-mono"><%= Number(broker.clickCount || 0) %></div>
+          </div>
+        </div>
+      </div>
+
+      <% if (bTags.length > 0 || bDataTags.length > 0) { %>
+        <div class="admin-card">
+          <span class="ps-kicker">Tags &amp; Classification</span>
+          <% if (bTags.length > 0) { %>
+            <div class="ps-tag-list">
+              <% bTags.forEach((tag) => { %>
+                <span class="ps-tag-chip"><%= tag %></span>
+              <% }) %>
+            </div>
+          <% } %>
+          <% if (bTags.length > 0 && bDataTags.length > 0) { %>
+            <hr class="ps-divider">
+          <% } %>
+          <% if (bDataTags.length > 0) { %>
+            <span class="ps-kicker">Data Tags</span>
+            <div class="ps-tag-list">
+              <% bDataTags.forEach((tag) => { %>
+                <span class="ps-tag-chip ps-mono"><%= tag %></span>
+              <% }) %>
+            </div>
+          <% } %>
+        </div>
+      <% } %>
+
+      <div class="admin-card">
+        <span class="ps-kicker">Admin Monetization &amp; Tracking</span>
+        <div class="ps-meta-list">
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Commission Model</span>
+            <span class="ps-meta-val"><%= (broker.commissionModel || 'ib').toUpperCase() %></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">IB Partner Code</span>
+            <span class="ps-meta-val ps-mono"><%= broker.ibPartnerCode || '—' %></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Sub-ID Param</span>
+            <span class="ps-meta-val ps-mono"><%= broker.subIdParam || '—' %></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Slug</span>
+            <span class="ps-meta-val ps-mono"><%= broker.brokerSlug || '—' %></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Referral URL</span>
+            <span class="ps-meta-val ps-mono"><%= broker.referralUrl || '—' %></span>
+          </div>
+          <% if (broker.internalNotes) { %>
+            <div class="ps-meta-row">
+              <span class="ps-meta-key">Internal Notes</span>
+              <span class="ps-meta-val"><%= broker.internalNotes %></span>
+            </div>
+          <% } %>
+        </div>
+      </div>
+    </aside>
+  </div>
+<% } %>
+
+<%- include('../partials/portal-shell-end') %>

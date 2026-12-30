@@ -1,0 +1,1626 @@
+const mongoose = require("mongoose");
+const User = require("../models/user");
+const KycSubmission = require("../models/KycSubmission");
+const Mt5Account = require("../models/Mt5Account");
+const Deposit = require("../models/Deposit");
+const Withdrawal = require("../models/Withdrawal");
+const Notification = require("../models/Notification");
+const AuditLog = require("../models/AuditLog");
+const countries = require("../helpers/countries");
+const { formatPortalDateTime } = require("../middleware/portalContext");
+const {
+  getSiteName,
+  buildInstitutionalEmail,
+  buildMt5PasswordResetAlertEmail,
+  sendEmail,
+  sendAdminAlertEmail,
+} = require("../services/emailServices");
+const {
+  uploadToBunnyStorage,
+  deleteFromBunnyStorage,
+} = require("../middleware/privateUpload");
+const {
+  MAX_ACCOUNTS_PER_USER,
+  importAccountsFromSheet,
+  assignSingleAccountToUser,
+  resetUserAccountPassword,
+  getUserAccountsMetadata,
+  revealUserAccountPasswords,
+  revealAdminAccountPasswords,
+  rollbackClaimedAccounts,
+  summarizeAccountFunds,
+} = require("../services/mt5Service");
+const {
+  sanitizeStrictText,
+  cleanOptionalText,
+  validateCountryStrict,
+  validateObjectIdStrict,
+  validateMt5LoginStrict,
+  validateMoneyCents,
+} = require("../utils/inputSanitizer");
+
+const ALLOWED_LEVERAGES = ["1:50", "1:100", "1:200", "1:500", "1:1000", "1:2000"];
+const ALLOWED_ACCOUNT_TYPES = ["Standard", "ECN", "Raw Spread", "Cent", "Islamic"];
+const ALLOWED_CURRENCIES = ["USD", "EUR", "GBP"];
+const ALLOWED_DOC_TYPES = ["cnic", "passport"];
+const ALLOWED_COUNTRY_NAMES = new Set(countries.map((c) => c.name));
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+async function createSafeAuditLog({ actor, action, targetType, targetId, details }) {
+  try {
+    await AuditLog.create({
+      actor,
+      action,
+      targetType,
+      targetId: String(targetId || ""),
+      details: String(details || "").slice(0, 2000),
+    });
+  } catch (err) {
+    console.error("AuditLog write failed:", err.message);
+  }
+}
+
+function sanitizeNotifLink(link) {
+  const raw = typeof link === "string" ? link.trim() : "";
+  if (!raw || !/^\/(?!\/)/.test(raw)) return "";
+  return raw.slice(0, 240);
+}
+
+async function createSafeNotification({ user, title, message, type, link }) {
+  try {
+    await Notification.create({
+      user,
+      title,
+      message,
+      type,
+      link: sanitizeNotifLink(link),
+    });
+  } catch (err) {
+    console.error("Notification write failed:", err.message);
+  }
+}
+
+async function notifyAdmins({ title, message, type, link }) {
+  try {
+    const admins = await User.find({ role: "admin", status: "active" })
+      .select("_id")
+      .lean();
+    if (!admins.length) return;
+    const safeLink = sanitizeNotifLink(link);
+    await Notification.insertMany(
+      admins.map((a) => ({ user: a._id, title, message, type, link: safeLink })),
+      { ordered: false }
+    );
+  } catch (err) {
+    console.error("Admin notification failed:", err.message);
+  }
+}
+
+async function renderKycView(req, res, options = {}) {
+  const user = await User.findById(req.user._id).select(
+    "fullName email clientUid country kycStatus kycRejectionReason tradingPreferences"
+  );
+  const latestSubmission = await KycSubmission.findOne({ user: req.user._id })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return res.status(options.statusCode || 200).render("client/kyc", {
+    currentPage: "portal-kyc",
+    title: "KYC Verification & Preferences",
+    isLoggedIn: req.isLoggedIn,
+    user,
+    latestSubmission,
+    countries,
+    leverages: ALLOWED_LEVERAGES,
+    accountTypes: ALLOWED_ACCOUNT_TYPES,
+    currencies: ALLOWED_CURRENCIES,
+    successMessage: options.successMessage || null,
+    errorMessage: options.errorMessage || null,
+    fieldErrors: options.fieldErrors || {},
+    oldInput: options.oldInput || {},
+  });
+}
+
+// ============================================================
+// CLIENT: KYC VERIFICATION & PREFERENCES
+// ============================================================
+
+exports.getKycPage = async (req, res, next) => {
+  try {
+    const successMessage =
+      req.query.submitted === "1"
+        ? "Your KYC documents and trading preferences have been submitted for review."
+        : null;
+    const errorMessage = cleanOptionalText(req.query?.error, 240, false) || null;
+    return await renderKycView(req, res, { successMessage, errorMessage });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postKycSubmission = async (req, res, next) => {
+  const uploadedFiles = [];
+
+  try {
+    const user = await User.findById(req.user._id).select(
+      "fullName email clientUid country kycStatus kycRejectionReason tradingPreferences"
+    );
+    if (!user) {
+      return res.redirect("/login");
+    }
+
+    if (user.kycStatus === "approved") {
+      return renderKycView(req, res, {
+        statusCode: 403,
+        errorMessage:
+          "Your KYC is already approved. Country and trading preferences are locked — submit a Detail Change Request in Account Settings to update them.",
+      });
+    }
+
+    if (user.kycStatus === "pending") {
+      return renderKycView(req, res, {
+        statusCode: 403,
+        errorMessage:
+          "Your KYC submission is currently under review and cannot be modified. Contact support or submit a Detail Change Request in Account Settings if needed.",
+      });
+    }
+
+    const countryCheck = validateCountryStrict(req.body?.country);
+    const country = countryCheck.valid ? countryCheck.value : "";
+    const leverage = typeof req.body?.leverage === "string" ? req.body.leverage.trim() : "";
+    const accountType =
+      typeof req.body?.accountType === "string" ? req.body.accountType.trim() : "";
+    const currency = typeof req.body?.currency === "string" ? req.body.currency.trim() : "";
+    const docType = typeof req.body?.docType === "string" ? req.body.docType.trim().toLowerCase() : "cnic";
+
+    const files = req.files || {};
+    const frontFile = files.frontImage?.[0];
+    const backFile = files.backImage?.[0];
+    const selfieFile = files.selfieImage?.[0];
+    const addressFile = files.addressProof?.[0];
+
+    const fieldErrors = {};
+    if (!countryCheck.valid || !ALLOWED_COUNTRY_NAMES.has(country)) {
+      fieldErrors.country = "Please select a valid country.";
+    }
+    if (!ALLOWED_LEVERAGES.includes(leverage)) {
+      fieldErrors.leverage = "Please select a valid leverage option.";
+    }
+    if (!ALLOWED_ACCOUNT_TYPES.includes(accountType)) {
+      fieldErrors.accountType = "Please select a valid account type.";
+    }
+    if (!ALLOWED_CURRENCIES.includes(currency)) {
+      fieldErrors.currency = "Please select a valid account currency.";
+    }
+    if (!ALLOWED_DOC_TYPES.includes(docType)) {
+      fieldErrors.docType = "Please select a valid identity document type.";
+    }
+    if (!frontFile) fieldErrors.frontImage = "Please upload the front side of your ID.";
+    if (!backFile) fieldErrors.backImage = "Please upload the back side of your ID.";
+    if (!selfieFile) fieldErrors.selfieImage = "Please upload a selfie holding your ID.";
+    if (!addressFile) fieldErrors.addressProof = "Please upload a proof of address document.";
+
+    if (Object.keys(fieldErrors).length > 0) {
+      return renderKycView(req, res, {
+        statusCode: 422,
+        errorMessage: null,
+        fieldErrors,
+        oldInput: {
+          country: typeof req.body?.country === "string" ? req.body.country : "",
+          leverage,
+          accountType,
+          currency,
+          docType,
+        },
+      });
+    }
+
+    const frontImageFile = await uploadToBunnyStorage(frontFile);
+    uploadedFiles.push(frontImageFile);
+
+    const backImageFile = await uploadToBunnyStorage(backFile);
+    uploadedFiles.push(backImageFile);
+
+    const selfieImageFile = await uploadToBunnyStorage(selfieFile);
+    uploadedFiles.push(selfieImageFile);
+
+    const addressProofFile = await uploadToBunnyStorage(addressFile);
+    uploadedFiles.push(addressProofFile);
+
+    const submission = await KycSubmission.create({
+      user: user._id,
+      docType,
+      frontImageFile,
+      backImageFile,
+      selfieImageFile,
+      addressProofFile,
+      status: "pending",
+      rejectionReason: "",
+    });
+
+    user.country = country;
+    user.tradingPreferences = { leverage, accountType, currency };
+    user.kycStatus = "pending";
+    user.kycRejectionReason = "";
+    await user.save();
+
+    const clientLabel = user.clientUid || user.fullName || user.email || "Client";
+    await Promise.all([
+      createSafeNotification({
+        user: user._id,
+        title: "KYC Submission Received",
+        message:
+          "Your identity documents are now under review. We will notify you once verification is complete.",
+        type: "kyc",
+        link: "/portal/accounts",
+      }),
+      notifyAdmins({
+        title: "New KYC Verification",
+        message: `${clientLabel} submitted ${docType.toUpperCase()} documents for review (${country}, ${accountType}).`,
+        type: "kyc",
+        link: `/admin/kyc-requests#item-${submission._id}`,
+      }),
+      createSafeAuditLog({
+        actor: user._id,
+        action: "KYC_SUBMITTED",
+        targetType: "KycSubmission",
+        targetId: submission._id,
+        details: `Submitted ${docType} verification (${country}, ${accountType}, ${leverage}, ${currency}).`,
+      }),
+    ]);
+
+    const appOrigin = process.env.APP_URL || `${req.protocol}://${req.get("host")}`;
+    void sendAdminAlertEmail({
+      subject: `New KYC Verification — ${user.clientUid || user.fullName || "Client"}`,
+      heading: "New KYC Verification Submitted",
+      rows: [
+        { label: "Client Name", value: user.fullName || "—" },
+        { label: "Client UID", value: user.clientUid || "—" },
+        { label: "Country", value: country },
+        { label: "Document Type", value: docType.toUpperCase() },
+        { label: "Trading Preferences", value: `${accountType} · ${leverage} · ${currency}` },
+      ],
+      actionPath: "/admin/kyc-requests",
+      baseUrl: appOrigin,
+    });
+
+    return res.redirect("/portal/kyc?submitted=1");
+  } catch (error) {
+    if (uploadedFiles.length > 0) {
+      await Promise.all(uploadedFiles.map((f) => deleteFromBunnyStorage(f)));
+    }
+    if (error && (error.status === 400 || error.status === 502)) {
+      return renderKycView(req, res, {
+        statusCode: error.status,
+        errorMessage: error.message,
+      });
+    }
+    return next(error);
+  }
+};
+
+// ============================================================
+// CLIENT: MT5 ACCOUNTS
+// ============================================================
+
+exports.getClientAccounts = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user._id).select(
+      "fullName email clientUid country kycStatus kycRejectionReason tradingPreferences"
+    );
+    const accounts = await getUserAccountsMetadata(req.user._id);
+    const fundsSummary = summarizeAccountFunds(accounts);
+
+    const rawBroker = cleanOptionalText(req.query?.broker, 80, false);
+    const noticeMessage =
+      req.query.notice === "broker_referral_pending"
+        ? `Direct partner registration for ${rawBroker || "this broker"} is not configured yet. You can manage your live MT5 accounts below or contact support for assistance.`
+        : null;
+
+    const loginCheck = validateMt5LoginStrict(req.query?.login);
+    const rawLogin = loginCheck.valid ? loginCheck.value : "";
+    let successMessage = null;
+    if (req.query.opened === "1") {
+      successMessage = rawLogin
+        ? `Additional MT5 account ${rawLogin} has been opened and emailed to you.`
+        : "Additional MT5 account opened and emailed to you.";
+    } else if (req.query.resetDone === "1") {
+      const resetLabel = req.query.type === "investor" ? "Investor" : "Master";
+      successMessage =
+        req.query.emailWarning === "1"
+          ? `New ${resetLabel} password generated securely for MT5 ${rawLogin || "account"}. Email alert could not be sent; use Show or Copy below to reveal it.`
+          : `New ${resetLabel} password generated securely for MT5 ${rawLogin || "account"}. A security alert email was sent (no password included) — use Show or Copy below to retrieve it.`;
+    } else if (req.query.resetRequested === "1") {
+      successMessage =
+        "Password reset request submitted. Our team will update your credentials shortly.";
+    }
+
+    return res.render("client/accounts", {
+      currentPage: "portal-accounts",
+      title: "My MT5 Trading Accounts",
+      isLoggedIn: req.isLoggedIn,
+      user,
+      accounts,
+      fundsSummary,
+      maxAccounts: MAX_ACCOUNTS_PER_USER,
+      canOpenAdditional:
+        user?.kycStatus === "approved" && accounts.length < MAX_ACCOUNTS_PER_USER,
+      allowedAccountTypes: ALLOWED_ACCOUNT_TYPES,
+      allowedLeverages: ALLOWED_LEVERAGES,
+      noticeMessage,
+      successMessage,
+      errorMessage: cleanOptionalText(req.query?.error, 200, false) || null,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postRevealAccountPasswords = async (req, res, next) => {
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  res.set("Pragma", "no-cache");
+
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.status(400).json({ error: "Invalid account ID." });
+    }
+    const id = idCheck.value;
+
+    const secrets = await revealUserAccountPasswords(req.user._id, id);
+    if (!secrets) {
+      return res.status(404).json({ error: "MT5 account not found." });
+    }
+
+    await createSafeAuditLog({
+      actor: req.user._id,
+      action: "MT5_PASSWORD_REVEALED",
+      targetType: "Mt5Account",
+      targetId: secrets._id,
+      details: `role=${req.user.role || "user"}, loginNumber=${secrets.loginNumber}`,
+    });
+
+    return res.status(200).json({
+      masterPassword: secrets.masterPassword,
+      investorPassword: secrets.investorPassword,
+      masterSourceLabel: secrets.masterSourceLabel,
+      investorSourceLabel: secrets.investorSourceLabel,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postOpenAdditionalAccount = async (req, res, next) => {
+  let claimedAccount = null;
+
+  try {
+    const user = await User.findById(req.user._id).select(
+      "fullName email clientUid kycStatus tradingPreferences"
+    );
+    if (!user || user.kycStatus !== "approved") {
+      return res.redirect(
+        "/portal/accounts?error=KYC+verification+must+be+approved+to+open+additional+accounts"
+      );
+    }
+
+    const existingCount = await Mt5Account.countDocuments({
+      assignedTo: user._id,
+      status: "assigned",
+    });
+    if (existingCount >= MAX_ACCOUNTS_PER_USER) {
+      return res.redirect(
+        `/portal/accounts?error=${encodeURIComponent(
+          `Maximum of ${MAX_ACCOUNTS_PER_USER} live MT5 accounts reached.`
+        )}`
+      );
+    }
+
+    const prefs = user.tradingPreferences || {};
+    const rawType =
+      typeof req.body?.accountType === "string" ? req.body.accountType.trim() : "";
+    const rawLev =
+      typeof req.body?.leverage === "string" ? req.body.leverage.trim() : "";
+
+    const accountType = ALLOWED_ACCOUNT_TYPES.includes(rawType)
+      ? rawType
+      : ALLOWED_ACCOUNT_TYPES.includes(prefs.accountType)
+      ? prefs.accountType
+      : "Standard";
+    const leverage = ALLOWED_LEVERAGES.includes(rawLev)
+      ? rawLev
+      : ALLOWED_LEVERAGES.includes(prefs.leverage)
+      ? prefs.leverage
+      : "1:100";
+    const currency = ALLOWED_CURRENCIES.includes(prefs.currency)
+      ? prefs.currency
+      : "USD";
+
+    claimedAccount = await assignSingleAccountToUser(user._id, {
+      accountType,
+      leverage,
+      currency,
+    });
+
+    // Deterministic rank guard prevents concurrent spam-clicks from exceeding the cap of 3
+    const assignedIds = await Mt5Account.find({
+      assignedTo: user._id,
+      status: "assigned",
+    })
+      .sort({ assignedAt: 1, createdAt: 1, _id: 1 })
+      .select("_id")
+      .lean();
+    const assignedRank = assignedIds.findIndex(
+      (doc) => String(doc._id) === String(claimedAccount._id)
+    );
+    if (assignedRank === -1 || assignedRank >= MAX_ACCOUNTS_PER_USER) {
+      await rollbackClaimedAccounts([claimedAccount._id]);
+      claimedAccount = null;
+      return res.redirect(
+        `/portal/accounts?error=${encodeURIComponent(
+          `Maximum of ${MAX_ACCOUNTS_PER_USER} live MT5 accounts reached.`
+        )}`
+      );
+    }
+
+    const clientLabel = user.clientUid || user.fullName || user.email || "Client";
+    await Promise.all([
+      createSafeNotification({
+        user: user._id,
+        title: "New MT5 Account Opened",
+        message: `Additional MT5 account ${claimedAccount.loginNumber} (${claimedAccount.accountType} · ${claimedAccount.leverage}) is now active in your portal.`,
+        type: "mt5",
+        link: `/portal/accounts#item-${claimedAccount.loginNumber}`,
+      }),
+      notifyAdmins({
+        title: "Additional MT5 Account Assigned",
+        message: `${clientLabel} opened additional MT5 login ${claimedAccount.loginNumber} (${claimedAccount.accountType} · ${claimedAccount.leverage}).`,
+        type: "mt5",
+        link: `/admin/mt5-pool#item-${claimedAccount.loginNumber}`,
+      }),
+      createSafeAuditLog({
+        actor: user._id,
+        action: "MT5_ADDITIONAL_ACCOUNT_OPENED",
+        targetType: "Mt5Account",
+        targetId: claimedAccount._id,
+        details: `Opened additional MT5 login ${claimedAccount.loginNumber} (${claimedAccount.accountType}, ${claimedAccount.leverage}, ${claimedAccount.currency}).`,
+      }),
+    ]);
+
+    try {
+      await sendEmail({
+        to: user.email,
+        subject: `New MT5 Account Ready — Login ${claimedAccount.loginNumber}`,
+        html: buildInstitutionalEmail({
+          eyebrow: "MT5 Trading Account",
+          heading: "Additional MT5 Account Opened",
+          greeting: `Hello ${user.fullName},`,
+          intro: "Your new MetaTrader 5 trading account has been provisioned and is ready to trade.",
+          rows: [
+            { label: "MT5 Login", value: claimedAccount.loginNumber, mono: true },
+            { label: "Master Password", value: claimedAccount.masterPassword, mono: true },
+            { label: "Investor Password", value: claimedAccount.investorPassword, mono: true },
+            { label: "Server", value: claimedAccount.serverName },
+            { label: "Account Type", value: claimedAccount.accountType },
+            { label: "Leverage / Currency", value: `${claimedAccount.leverage} · ${claimedAccount.currency}` },
+            { label: "Status", value: "Active" },
+          ],
+          ctaLabel: "Open My MT5 Accounts →",
+          ctaUrl: `/portal/accounts#item-${encodeURIComponent(claimedAccount.loginNumber)}`,
+          note: "Keep these credentials confidential. You can also reveal or reset them anytime inside your Client Portal.",
+        }),
+      });
+    } catch (emailErr) {
+      console.error("Additional MT5 account email failed:", emailErr.message);
+    }
+
+    return res.redirect(
+      `/portal/accounts?opened=1&login=${encodeURIComponent(
+        claimedAccount.loginNumber
+      )}#item-${encodeURIComponent(claimedAccount.loginNumber)}`
+    );
+  } catch (error) {
+    if (claimedAccount && !error.status) {
+      await rollbackClaimedAccounts([claimedAccount._id]);
+    }
+    if (error && error.status === 409) {
+      return res.redirect(
+        `/portal/accounts?error=${encodeURIComponent(error.message)}`
+      );
+    }
+    return next(error);
+  }
+};
+
+exports.postResetAccountPassword = async (req, res, next) => {
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.redirect("/portal/accounts?error=Invalid+account+ID");
+    }
+    const id = idCheck.value;
+
+    const rawType =
+      typeof req.body?.passwordType === "string"
+        ? req.body.passwordType.trim().toLowerCase()
+        : "master";
+    const passwordType = rawType === "investor" ? "investor" : "master";
+    const label = passwordType === "investor" ? "Investor" : "Master";
+
+    const result = await resetUserAccountPassword(req.user._id, id, passwordType);
+    if (!result) {
+      return res.redirect("/portal/accounts?error=MT5+account+not+found");
+    }
+
+    const { account, resetAt } = result;
+    // Always query authoritative email/fullName/clientUid directly from MongoDB
+    const freshUser = await User.findById(req.user._id)
+      .select("email fullName clientUid")
+      .lean();
+    const clientEmail = String(freshUser?.email || req.user?.email || "")
+      .trim()
+      .toLowerCase();
+    const clientFullName = String(freshUser?.fullName || req.user?.fullName || "").trim();
+    const clientUid = String(freshUser?.clientUid || req.user?.clientUid || "").trim();
+    const clientLabel = clientUid || clientFullName || clientEmail || "Client";
+    const resetAtDate = resetAt instanceof Date ? resetAt : new Date();
+    const resetAtIso = resetAtDate.toISOString();
+    const resetAtPkt = formatPortalDateTime(resetAtDate);
+
+    await Promise.all([
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "MT5_PASSWORD_RESET",
+        targetType: "Mt5Account",
+        targetId: account._id,
+        details: `loginNumber=${account.loginNumber}, passwordType=${label}, resetAt=${resetAtIso}`,
+      }),
+      createSafeNotification({
+        user: req.user._id,
+        title: `MT5 ${label} Password Reset`,
+        message: `A new ${label} password was generated securely for MT5 account ${account.loginNumber}. Use Show or Copy in My MT5 Accounts to retrieve it.`,
+        type: "mt5",
+        link: `/portal/accounts#item-${account.loginNumber}`,
+      }),
+      notifyAdmins({
+        title: `Sync Required: MT5 ${label} Reset`,
+        message: `${clientLabel} auto-reset the ${label} password for MT5 login ${account.loginNumber}. Please sync MT5 Manager.`,
+        type: "mt5",
+        link: `/admin/mt5-pool#item-${account.loginNumber}`,
+      }),
+    ]);
+
+    const forwardedProto = String(req.headers?.["x-forwarded-proto"] || "")
+      .split(",")[0]
+      .trim();
+    const requestProto =
+      forwardedProto === "https" || forwardedProto === "http"
+        ? forwardedProto
+        : req.protocol || "https";
+    const appOrigin =
+      String(process.env.APP_URL || "").trim().replace(/\/+$/, "") ||
+      `${requestProto}://${req.get("host")}`;
+
+    const resetEmailHtml = buildMt5PasswordResetAlertEmail({
+      fullName: clientFullName || "Trader",
+      loginNumber: account.loginNumber,
+      serverName: account.serverName,
+      passwordTypeLabel: label,
+      resetAtText: resetAtPkt,
+      ctaUrl: `/portal/accounts#item-${encodeURIComponent(account.loginNumber)}`,
+      baseUrl: appOrigin,
+    });
+
+    let emailWarning = false;
+    const [clientMailRes, adminMailRes] = await Promise.allSettled([
+      clientEmail
+        ? sendEmail({
+            to: clientEmail,
+            subject: `Security Alert: MT5 ${label} Password Reset — Login ${account.loginNumber}`,
+            html: resetEmailHtml,
+          })
+        : Promise.reject(new Error("Missing client email address on account.")),
+      sendAdminAlertEmail({
+        subject: `MT5 ${label} Password Reset — Login ${account.loginNumber}`,
+        heading: `MT5 ${label} Password Reset (Sync Required)`,
+        rows: [
+          { label: "Client Name", value: clientFullName || "—" },
+          { label: "Client Email", value: clientEmail || "—" },
+          { label: "Client UID", value: clientUid || "—", mono: true },
+          { label: "MT5 Login", value: String(account.loginNumber || "—"), mono: true },
+          { label: "Server Name", value: String(account.serverName || "—") },
+          { label: "Password Type", value: `${label} Password` },
+          { label: "Reset Timestamp (PKT)", value: resetAtPkt, mono: true },
+          { label: "Action", value: "Sync updated credential inside MT5 Manager" },
+        ],
+        actionPath: `/admin/mt5-pool#item-${encodeURIComponent(account.loginNumber)}`,
+        baseUrl: appOrigin,
+      }),
+    ]);
+
+    if (clientMailRes.status === "rejected") {
+      emailWarning = true;
+      console.error(
+        "[MT5 Reset Email Failed]",
+        JSON.stringify({
+          recipientType: "client",
+          passwordType: label,
+          loginNumber: account.loginNumber,
+          to: clientEmail || "missing",
+          error:
+            clientMailRes.reason && clientMailRes.reason.message
+              ? clientMailRes.reason.message
+              : String(clientMailRes.reason),
+        })
+      );
+    }
+
+    if (adminMailRes.status === "rejected") {
+      console.error(
+        "[MT5 Reset Email Failed]",
+        JSON.stringify({
+          recipientType: "admin",
+          passwordType: label,
+          loginNumber: account.loginNumber,
+          error:
+            adminMailRes.reason && adminMailRes.reason.message
+              ? adminMailRes.reason.message
+              : String(adminMailRes.reason),
+        })
+      );
+    } else if (!adminMailRes.value || !adminMailRes.value.sent) {
+      console.error(
+        "[MT5 Reset Email Failed]",
+        JSON.stringify({
+          recipientType: "admin",
+          passwordType: label,
+          loginNumber: account.loginNumber,
+          reason: adminMailRes.value?.reason || adminMailRes.value?.error || "brevo_delivery_failed",
+          failed: adminMailRes.value?.failed ?? 0,
+          errors: adminMailRes.value?.errors || [],
+        })
+      );
+    } else if (adminMailRes.value.failed > 0) {
+      console.error(
+        "[MT5 Reset Email Failed]",
+        JSON.stringify({
+          recipientType: "admin_partial",
+          passwordType: label,
+          loginNumber: account.loginNumber,
+          sent: adminMailRes.value.count,
+          failed: adminMailRes.value.failed,
+          errors: adminMailRes.value.errors || [],
+        })
+      );
+    }
+
+    const qs = `resetDone=1&type=${encodeURIComponent(passwordType)}&login=${encodeURIComponent(
+      account.loginNumber
+    )}${emailWarning ? "&emailWarning=1" : ""}`;
+    return res.redirect(
+      `/portal/accounts?${qs}#item-${encodeURIComponent(account.loginNumber)}`
+    );
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postPasswordResetRequest = async (req, res, next) => {
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.redirect("/portal/accounts?error=Invalid+account+ID");
+    }
+    const id = idCheck.value;
+
+    const updated = await Mt5Account.findOneAndUpdate(
+      { _id: id, assignedTo: req.user._id, status: "assigned" },
+      { $set: { passwordResetRequested: true, passwordResetRequestedAt: new Date() } },
+      { new: true }
+    );
+
+    if (!updated) {
+      return res.redirect("/portal/accounts?error=Account+not+found");
+    }
+
+    const clientLabel = req.user.clientUid || req.user.fullName || req.user.email || "Client";
+    await Promise.all([
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "MT5_PASSWORD_RESET_REQUESTED",
+        targetType: "Mt5Account",
+        targetId: updated._id,
+        details: `Client requested password reset for MT5 login ${updated.loginNumber}.`,
+      }),
+      createSafeNotification({
+        user: req.user._id,
+        title: "MT5 Password Reset Requested",
+        message: `Your password reset request for MT5 account ${updated.loginNumber} has been received.`,
+        type: "mt5",
+        link: `/portal/accounts#item-${updated.loginNumber}`,
+      }),
+      notifyAdmins({
+        title: "MT5 Password Reset Requested",
+        message: `${clientLabel} requested a password reset for MT5 login ${updated.loginNumber}.`,
+        type: "mt5",
+        link: `/admin/mt5-pool#item-${updated.loginNumber}`,
+      }),
+    ]);
+
+    return res.redirect("/portal/accounts?resetRequested=1");
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// ============================================================
+// ADMIN: MT5 POOL MANAGEMENT
+// ============================================================
+
+function roundCents(num) {
+  return Math.round(Number(num || 0) * 100) / 100;
+}
+
+async function attachMt5DepositLedgers(accounts) {
+  if (!Array.isArray(accounts) || accounts.length === 0) {
+    return [];
+  }
+
+  const assignedLogins = Array.from(
+    new Set(
+      accounts
+        .filter((acc) => acc && acc.status === "assigned" && acc.loginNumber)
+        .map((acc) => String(acc.loginNumber).trim())
+        .filter(Boolean)
+    )
+  );
+
+  const ledgerByLogin = new Map();
+  const withdrawalsByLogin = new Map();
+  if (assignedLogins.length > 0) {
+    const [deposits, approvedWithdrawals] = await Promise.all([
+      Deposit.find({
+        targetMt5Login: { $in: assignedLogins },
+      })
+        .sort({ createdAt: -1 })
+        .select("targetMt5Login referenceId amount method status txId createdAt")
+        .lean(),
+      Withdrawal.find({
+        sourceMt5Login: { $in: assignedLogins },
+        status: "approved",
+      })
+        .select("sourceMt5Login amount")
+        .lean(),
+    ]);
+
+    for (const dep of deposits) {
+      const login = String(dep.targetMt5Login || "").trim();
+      if (!login) continue;
+      if (!ledgerByLogin.has(login)) {
+        ledgerByLogin.set(login, {
+          totalApprovedDeposits: 0,
+          pendingDepositsCount: 0,
+          pendingDepositsTotal: 0,
+          depositHistory: [],
+        });
+      }
+      const bucket = ledgerByLogin.get(login);
+      const amt = roundCents(dep.amount);
+      if (dep.status === "approved") {
+        bucket.totalApprovedDeposits = roundCents(bucket.totalApprovedDeposits + amt);
+      } else if (dep.status === "pending") {
+        bucket.pendingDepositsCount += 1;
+        bucket.pendingDepositsTotal = roundCents(bucket.pendingDepositsTotal + amt);
+      }
+      bucket.depositHistory.push({
+        referenceId: String(dep.referenceId || "—"),
+        amount: amt,
+        method: String(dep.method || "—"),
+        status: String(dep.status || "pending"),
+        txId: String(dep.txId || ""),
+        createdAtText: formatPortalDateTime(dep.createdAt),
+      });
+    }
+
+    for (const wd of approvedWithdrawals) {
+      const login = String(wd.sourceMt5Login || "").trim();
+      if (!login) continue;
+      const amt = roundCents(wd.amount);
+      withdrawalsByLogin.set(login, roundCents((withdrawalsByLogin.get(login) || 0) + amt));
+    }
+  }
+
+  return accounts.map((acc) => {
+    const login = String(acc?.loginNumber || "").trim();
+    const ledger = ledgerByLogin.get(login) || {
+      totalApprovedDeposits: 0,
+      pendingDepositsCount: 0,
+      pendingDepositsTotal: 0,
+      depositHistory: [],
+    };
+    return {
+      ...acc,
+      totalApprovedDeposits: ledger.totalApprovedDeposits,
+      totalApprovedWithdrawals: withdrawalsByLogin.get(login) || 0,
+      pendingDepositsCount: ledger.pendingDepositsCount,
+      pendingDepositsTotal: ledger.pendingDepositsTotal,
+      depositHistory: ledger.depositHistory,
+    };
+  });
+}
+
+exports.attachMt5DepositLedgers = attachMt5DepositLedgers;
+
+async function renderMt5Pool(req, res, options = {}) {
+  const [availableCount, assignedCount, disabledCount, rawAccounts] =
+    await Promise.all([
+      Mt5Account.countDocuments({ status: "available" }),
+      Mt5Account.countDocuments({ status: "assigned" }),
+      Mt5Account.countDocuments({ status: "disabled" }),
+      Mt5Account.find()
+        .populate("assignedTo", "fullName email clientUid")
+        .sort({ passwordResetRequested: -1, createdAt: -1 })
+        .lean(),
+    ]);
+
+  const STATUS_RANK = { assigned: 0, available: 1, disabled: 2 };
+  rawAccounts.sort((a, b) => {
+    const rankA = Object.prototype.hasOwnProperty.call(STATUS_RANK, a.status) ? STATUS_RANK[a.status] : 3;
+    const rankB = Object.prototype.hasOwnProperty.call(STATUS_RANK, b.status) ? STATUS_RANK[b.status] : 3;
+    if (rankA !== rankB) return rankA - rankB;
+
+    if (a.status === "assigned") {
+      const timeA = a.assignedAt ? new Date(a.assignedAt).getTime() : (a.createdAt ? new Date(a.createdAt).getTime() : 0);
+      const timeB = b.assignedAt ? new Date(b.assignedAt).getTime() : (b.createdAt ? new Date(b.createdAt).getTime() : 0);
+      if (timeB !== timeA) return timeB - timeA;
+    } else {
+      const cA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const cB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      if (cB !== cA) return cB - cA;
+    }
+
+    const numA = Number(a.loginNumber);
+    const numB = Number(b.loginNumber);
+    if (Number.isFinite(numA) && Number.isFinite(numB) && numB !== numA) {
+      return numB - numA;
+    }
+    return String(b.loginNumber || "").localeCompare(String(a.loginNumber || ""));
+  });
+
+  const accounts = await attachMt5DepositLedgers(rawAccounts);
+
+  const pendingSyncAccounts = accounts
+    .filter(
+      (acc) =>
+        acc &&
+        acc.status === "assigned" &&
+        (acc.masterSyncPending || acc.investorSyncPending || acc.passwordResetRequested)
+    )
+    .sort((a, b) => {
+      const tA = a.passwordResetRequestedAt ? new Date(a.passwordResetRequestedAt).getTime() : 0;
+      const tB = b.passwordResetRequestedAt ? new Date(b.passwordResetRequestedAt).getTime() : 0;
+      return tB - tA;
+    });
+
+  return res.status(options.statusCode || 200).render("admin/mt5-pool", {
+    currentPage: "admin-mt5-pool",
+    title: "MT5 Account Pool",
+    isLoggedIn: req.isLoggedIn,
+    stats: {
+      available: availableCount,
+      assigned: assignedCount,
+      disabled: disabledCount,
+      total: availableCount + assignedCount + disabledCount,
+    },
+    accounts,
+    pendingSyncAccounts,
+    importResult: options.importResult || null,
+    fieldErrors: options.fieldErrors || {},
+    oldInput: options.oldInput || {},
+    syncFieldErrors: options.syncFieldErrors || {},
+    syncOldInput: options.syncOldInput || {},
+    syncModalAccountId: options.syncModalAccountId || "",
+    successMessage: options.successMessage || null,
+    errorMessage: options.errorMessage || null,
+  });
+}
+
+exports.getMt5Pool = async (req, res, next) => {
+  try {
+    let successMessage = null;
+    if (req.query.updated === "1") successMessage = "Account status updated.";
+    if (req.query.resetCleared === "1") {
+      successMessage = "Password reset flag cleared.";
+    }
+    const errorMessage = cleanOptionalText(req.query?.error, 200, false) || null;
+
+    return await renderMt5Pool(req, res, { successMessage, errorMessage });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postMt5PoolUpload = async (req, res, next) => {
+  try {
+    if (!req.file || !Buffer.isBuffer(req.file.buffer)) {
+      return renderMt5Pool(req, res, {
+        statusCode: 422,
+        fieldErrors: {
+          sheetFile: "Please select an Excel (.xlsx, .xls) or CSV (.csv) file.",
+        },
+      });
+    }
+
+    const importResult = await importAccountsFromSheet(req.file.buffer);
+
+    await createSafeAuditLog({
+      actor: req.user._id,
+      action: "MT5_POOL_IMPORT",
+      targetType: "Mt5Account",
+      targetId: "bulk-upload",
+      details: `Imported ${importResult.importedCount}, skipped ${importResult.skippedCount}, errors ${importResult.errors.length}.`,
+    });
+
+    const hasSuccess = importResult.importedCount > 0;
+    return renderMt5Pool(req, res, {
+      statusCode: hasSuccess || importResult.errors.length === 0 ? 200 : 422,
+      importResult,
+      successMessage: hasSuccess
+        ? `Imported ${importResult.importedCount} MT5 account(s) into the pool.`
+        : null,
+      errorMessage:
+        !hasSuccess && importResult.errors.length > 0
+          ? "No accounts were imported. Please check the errors below."
+          : null,
+    });
+  } catch (error) {
+    if (error && /MT5_ENCRYPTION_KEY/.test(error.message)) {
+      return renderMt5Pool(req, res, {
+        statusCode: 500,
+        errorMessage:
+          "Server encryption key (MT5_ENCRYPTION_KEY) is missing or invalid.",
+      });
+    }
+    return next(error);
+  }
+};
+
+exports.postMt5ToggleStatus = async (req, res, next) => {
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.redirect("/admin/mt5-pool?error=Invalid+account+ID");
+    }
+    const id = idCheck.value;
+
+    const targetStatus =
+      typeof req.body?.status === "string" ? req.body.status.trim() : "";
+    if (!["available", "disabled"].includes(targetStatus)) {
+      return res.redirect("/admin/mt5-pool?error=Invalid+status+transition");
+    }
+
+    const account = await Mt5Account.findById(id);
+    if (!account) {
+      return res.redirect("/admin/mt5-pool?error=Account+not+found");
+    }
+
+    if (account.status === "assigned") {
+      return res.redirect(
+        "/admin/mt5-pool?error=Cannot+toggle+an+already+assigned+account"
+      );
+    }
+
+    account.status = targetStatus;
+    await account.save();
+
+    await createSafeAuditLog({
+      actor: req.user._id,
+      action: "MT5_STATUS_CHANGED",
+      targetType: "Mt5Account",
+      targetId: account._id,
+      details: `Set MT5 ${account.loginNumber} status to ${targetStatus}.`,
+    });
+
+    return res.redirect("/admin/mt5-pool?updated=1");
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postMt5ClearReset = async (req, res, next) => {
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.redirect("/admin/mt5-pool?error=Invalid+account+ID");
+    }
+    const id = idCheck.value;
+
+    const account = await Mt5Account.findByIdAndUpdate(
+      id,
+      {
+        $set: {
+          passwordResetRequested: false,
+          passwordResetRequestedAt: null,
+          passwordResetType: "",
+          masterSyncPending: false,
+          investorSyncPending: false,
+        },
+      },
+      { new: true }
+    );
+
+    if (!account) {
+      return res.redirect("/admin/mt5-pool?error=Account+not+found");
+    }
+
+    const tasks = [
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "MT5_RESET_CLEARED",
+        targetType: "Mt5Account",
+        targetId: account._id,
+        details: `Cleared password reset request for MT5 login ${account.loginNumber}.`,
+      }),
+    ];
+
+    if (account.assignedTo) {
+      tasks.push(
+        createSafeNotification({
+          user: account.assignedTo,
+          title: "MT5 Password Reset Processed",
+          message: `Your password reset request for MT5 account ${account.loginNumber} has been marked complete.`,
+          type: "mt5",
+          link: `/portal/accounts#item-${account.loginNumber}`,
+        })
+      );
+    }
+
+    await Promise.all(tasks);
+    return res.redirect("/admin/mt5-pool?resetCleared=1");
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postAdminRevealAccountPasswords = async (req, res, next) => {
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  res.set("Pragma", "no-cache");
+
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.status(400).json({ error: "Invalid account ID." });
+    }
+    const id = idCheck.value;
+
+    const secrets = await revealAdminAccountPasswords(id);
+    if (!secrets) {
+      return res.status(404).json({ error: "MT5 account not found." });
+    }
+
+    await createSafeAuditLog({
+      actor: req.user._id,
+      action: "MT5_PASSWORD_REVEALED",
+      targetType: "Mt5Account",
+      targetId: secrets._id,
+      details: `role=${req.user.role || "admin"}, loginNumber=${secrets.loginNumber}`,
+    });
+
+    return res.status(200).json({
+      loginNumber: secrets.loginNumber,
+      masterPassword: secrets.masterPassword,
+      investorPassword: secrets.investorPassword,
+      previousMasterPassword: secrets.previousMasterPassword || "",
+      previousInvestorPassword: secrets.previousInvestorPassword || "",
+      masterSourceLabel: secrets.masterSourceLabel,
+      investorSourceLabel: secrets.investorSourceLabel,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// ============================================================
+// ADMIN: KYC REQUESTS REVIEW
+// ============================================================
+
+async function renderKycRequests(req, res, options = {}) {
+  const [pendingSubmissions, reviewedSubmissions, availableMt5Count] =
+    await Promise.all([
+      KycSubmission.find({ status: "pending" })
+        .populate(
+          "user",
+          "fullName email clientUid country tradingPreferences kycStatus"
+        )
+        .sort({ createdAt: 1 })
+        .lean(),
+      KycSubmission.find({ status: { $in: ["approved", "rejected"] } })
+        .populate("user", "fullName email clientUid country")
+        .populate("reviewedBy", "fullName email")
+        .sort({ reviewedAt: -1, updatedAt: -1 })
+        .limit(50)
+        .lean(),
+      Mt5Account.countDocuments({ status: "available" }),
+    ]);
+
+  return res.status(options.statusCode || 200).render("admin/kyc-requests", {
+    currentPage: "admin-kyc-requests",
+    title: "KYC Verification Requests",
+    isLoggedIn: req.isLoggedIn,
+    pendingSubmissions,
+    reviewedSubmissions,
+    availableMt5Count,
+    successMessage: options.successMessage || null,
+    errorMessage: options.errorMessage || null,
+  });
+}
+
+exports.getKycRequests = async (req, res, next) => {
+  try {
+    let successMessage = null;
+    const rawSuccess = cleanOptionalText(req.query?.success, 240, false);
+    if (rawSuccess) {
+      successMessage = rawSuccess;
+    } else if (req.query.approved === "1") {
+      successMessage =
+        req.query.emailWarning === "1"
+          ? "KYC approved and 1 MT5 account assigned. Note: Welcome email could not be sent via Brevo; the client can still view credentials in /portal/accounts."
+          : "KYC approved, 1 MT5 account assigned, and welcome credentials emailed.";
+    } else if (req.query.rejected === "1") {
+      successMessage = "KYC submission rejected and client notified.";
+    } else if (req.query.revoked === "1") {
+      successMessage = "KYC verification revoked and client notified.";
+    }
+
+    const errorMessage = cleanOptionalText(req.query?.error, 240, false) || null;
+
+    return await renderKycRequests(req, res, { successMessage, errorMessage });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postApproveKyc = async (req, res, next) => {
+  let claimedAccounts = [];
+
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.redirect("/admin/kyc-requests?error=Invalid+submission+ID");
+    }
+    const id = idCheck.value;
+
+    const submission = await KycSubmission.findById(id);
+    if (!submission) {
+      return res.redirect("/admin/kyc-requests?error=KYC+submission+not+found");
+    }
+    if (submission.status !== "pending") {
+      return res.redirect(
+        "/admin/kyc-requests?error=Submission+has+already+been+reviewed"
+      );
+    }
+
+    const clientUser = await User.findById(submission.user).select(
+      "fullName email clientUid"
+    );
+    if (!clientUser) {
+      return res.redirect("/admin/kyc-requests?error=Client+account+not+found");
+    }
+
+    // Atomically assign 1 MT5 account before flipping status to approved
+    const assignedAccount = await assignSingleAccountToUser(clientUser._id);
+    claimedAccounts = [assignedAccount];
+
+    const updatedSubmission = await KycSubmission.findOneAndUpdate(
+      { _id: submission._id, status: "pending" },
+      {
+        $set: {
+          status: "approved",
+          reviewedBy: req.user._id,
+          reviewedAt: new Date(),
+          rejectionReason: "",
+        },
+      },
+      { new: true }
+    );
+
+    if (!updatedSubmission) {
+      await rollbackClaimedAccounts(claimedAccounts.map((acc) => acc._id));
+      claimedAccounts = [];
+      return res.redirect(
+        "/admin/kyc-requests?error=Submission+was+already+processed"
+      );
+    }
+
+    await User.findByIdAndUpdate(clientUser._id, {
+      $set: { kycStatus: "approved", kycRejectionReason: "" },
+    });
+
+    const loginList = claimedAccounts.map((a) => a.loginNumber).join(", ");
+    await Promise.all([
+      createSafeNotification({
+        user: clientUser._id,
+        title: "KYC Approved & MT5 Account Ready",
+        message: `Your identity verification is approved. MT5 trading account (${loginList}) has been assigned and is ready in your portal.`,
+        type: "kyc",
+        link: assignedAccount.loginNumber
+          ? `/portal/accounts#item-${assignedAccount.loginNumber}`
+          : "/portal/accounts",
+      }),
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "KYC_APPROVED",
+        targetType: "KycSubmission",
+        targetId: updatedSubmission._id,
+        details: `Approved KYC for client ${clientUser.clientUid || clientUser.email} and assigned MT5 account: ${loginList}.`,
+      }),
+    ]);
+
+    const accountsHtml = claimedAccounts
+      .map(
+        (acc) => `
+        <div style="margin: 14px 0; padding: 14px; border: 1px solid #e5e7eb; border-radius: 8px; background: #f9fafb;">
+          <h3 style="margin: 0 0 8px; color: #0f3d6e;">MT5 Trading Account</h3>
+          <p style="margin: 4px 0;"><strong>Login:</strong> ${escapeHtml(acc.loginNumber)}</p>
+          <p style="margin: 4px 0;"><strong>Master Password:</strong> ${escapeHtml(acc.masterPassword)}</p>
+          <p style="margin: 4px 0;"><strong>Investor Password:</strong> ${escapeHtml(acc.investorPassword)}</p>
+          <p style="margin: 4px 0;"><strong>Server:</strong> ${escapeHtml(acc.serverName)}</p>
+          <p style="margin: 4px 0;"><strong>Type / Leverage / Currency:</strong> ${escapeHtml(acc.accountType)} · ${escapeHtml(acc.leverage)} · ${escapeHtml(acc.currency)}</p>
+        </div>`
+      )
+      .join("");
+
+    let emailWarning = false;
+    try {
+      await sendEmail({
+        to: clientUser.email,
+        subject: "KYC Approved — Your MT5 Trading Account Is Ready",
+        html: buildInstitutionalEmail({
+          eyebrow: "Verification Complete",
+          heading: `Welcome to ${getSiteName()}`,
+          greeting: `Hello ${clientUser.fullName},`,
+          intro: "Your KYC verification has been approved. Below is your assigned MetaTrader 5 trading account (you may hold up to 3 total live accounts inside your portal).",
+          highlightLabel: "Verification Status",
+          highlightValue: "KYC Approved",
+          highlightTone: "success",
+          bodyHtml: accountsHtml,
+          rows: [
+            { label: "Client UID", value: clientUser.clientUid || "Assigned", mono: true },
+            { label: "Accounts Assigned", value: String(claimedAccounts.length) },
+            { label: "Status", value: "Verified & Active" },
+          ],
+          ctaLabel: "Open Client Portal →",
+          ctaUrl: "/portal/accounts",
+          note: "For security, store your passwords safely and update them after your first login.",
+        }),
+      });
+    } catch (emailErr) {
+      emailWarning = true;
+      console.error("KYC welcome email failed:", emailErr.message);
+    }
+
+    return res.redirect(
+      emailWarning
+        ? "/admin/kyc-requests?approved=1&emailWarning=1"
+        : "/admin/kyc-requests?approved=1"
+    );
+  } catch (error) {
+    if (claimedAccounts.length > 0 && !error.status) {
+      await rollbackClaimedAccounts(claimedAccounts.map((acc) => acc._id));
+    }
+    if (error && error.status === 409) {
+      return res.redirect(
+        `/admin/kyc-requests?error=${encodeURIComponent(error.message)}`
+      );
+    }
+    return next(error);
+  }
+};
+
+exports.postRejectKyc = async (req, res, next) => {
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.redirect("/admin/kyc-requests?error=Invalid+submission+ID");
+    }
+    const id = idCheck.value;
+
+    const reasonCheck = sanitizeStrictText(req.body?.rejectionReason, {
+      min: 1,
+      max: 500,
+      allowNewlines: false,
+      rejectMarkup: true,
+    });
+    if (!reasonCheck.valid) {
+      return res.redirect(
+        `/admin/kyc-requests?error=${encodeURIComponent(
+          reasonCheck.reason || "A rejection reason is required."
+        )}`
+      );
+    }
+    const rejectionReason = reasonCheck.value;
+
+    const updatedSubmission = await KycSubmission.findOneAndUpdate(
+      { _id: id, status: "pending" },
+      {
+        $set: {
+          status: "rejected",
+          rejectionReason,
+          reviewedBy: req.user._id,
+          reviewedAt: new Date(),
+        },
+      },
+      { new: true }
+    );
+
+    if (!updatedSubmission) {
+      return res.redirect(
+        "/admin/kyc-requests?error=Pending+submission+not+found"
+      );
+    }
+
+    await User.findByIdAndUpdate(updatedSubmission.user, {
+      $set: {
+        kycStatus: "rejected",
+        kycRejectionReason: rejectionReason,
+      },
+    });
+
+    await Promise.all([
+      createSafeNotification({
+        user: updatedSubmission.user,
+        title: "KYC Verification Rejected",
+        message: `Your KYC submission was rejected: ${rejectionReason}. Please re-upload clear documents.`,
+        type: "kyc",
+        link: "/portal/accounts",
+      }),
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "KYC_REJECTED",
+        targetType: "KycSubmission",
+        targetId: updatedSubmission._id,
+        details: `Rejected KYC: ${rejectionReason}`,
+      }),
+    ]);
+
+    return res.redirect("/admin/kyc-requests?rejected=1");
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postRevokeKyc = async (req, res, next) => {
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    const rawReturnTo =
+      typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
+    const safeBaseRedirect = /^\/admin\/clients\/[a-f0-9]{24}$/i.test(rawReturnTo)
+      ? rawReturnTo
+      : "/admin/kyc-requests";
+
+    if (!idCheck.valid) {
+      return res.redirect(`${safeBaseRedirect}?error=Invalid+submission+ID`);
+    }
+    const id = idCheck.value;
+
+    const reasonCheck = sanitizeStrictText(req.body?.rejectionReason, {
+      min: 1,
+      max: 500,
+      allowNewlines: false,
+      rejectMarkup: true,
+    });
+    if (!reasonCheck.valid) {
+      return res.redirect(
+        `${safeBaseRedirect}?error=${encodeURIComponent(
+          reasonCheck.reason || "A revocation reason is required."
+        )}`
+      );
+    }
+    const rejectionReason = reasonCheck.value;
+
+    const updatedSubmission = await KycSubmission.findOneAndUpdate(
+      { _id: id, status: "approved" },
+      {
+        $set: {
+          status: "rejected",
+          rejectionReason,
+          reviewedBy: req.user._id,
+          reviewedAt: new Date(),
+        },
+      },
+      { new: true }
+    );
+
+    if (!updatedSubmission) {
+      return res.redirect(
+        `${safeBaseRedirect}?error=Approved+KYC+submission+not+found`
+      );
+    }
+
+    const clientUser = await User.findByIdAndUpdate(
+      updatedSubmission.user,
+      {
+        $set: {
+          kycStatus: "rejected",
+          kycRejectionReason: rejectionReason,
+        },
+      },
+      { new: true }
+    ).select("fullName email clientUid");
+
+    await Promise.all([
+      createSafeNotification({
+        user: updatedSubmission.user,
+        title: "KYC Verification Revoked",
+        message: `Your KYC verification was revoked: ${rejectionReason}. Please re-submit updated documents on the KYC page.`,
+        type: "kyc",
+        link: "/portal/kyc",
+      }),
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "KYC_REVOKED",
+        targetType: "KycSubmission",
+        targetId: updatedSubmission._id,
+        details: `Revoked previously approved KYC for ${clientUser?.clientUid || updatedSubmission.user}: ${rejectionReason}`,
+      }),
+    ]);
+
+    if (clientUser?.email) {
+      try {
+        await sendEmail({
+          to: clientUser.email,
+          subject: `Important: KYC Verification Revoked — ${getSiteName()}`,
+          html: buildInstitutionalEmail({
+            eyebrow: "Compliance Notice",
+            heading: "KYC Verification Revoked",
+            greeting: `Hello ${clientUser.fullName},`,
+            intro: "Our compliance team has revoked your previous KYC approval for the reason noted below. Please submit updated documents in your Client Portal.",
+            highlightLabel: "Reason",
+            highlightValue: rejectionReason,
+            highlightTone: "danger",
+            rows: [
+              { label: "Client UID", value: clientUser.clientUid || "—", mono: true },
+              { label: "KYC Status", value: "Rejected / Action Required" },
+            ],
+            ctaLabel: "Re-Submit KYC Documents →",
+            ctaUrl: "/portal/kyc",
+            note: "If you believe this was in error or need help with document guidelines, contact support.",
+          }),
+        });
+      } catch (emailErr) {
+        console.error("KYC revocation email failed:", emailErr.message);
+      }
+    }
+
+    return res.redirect(
+      `${safeBaseRedirect}?success=${encodeURIComponent(
+        "KYC verification revoked and client notified."
+      )}`
+    );
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postAdminSyncMt5Balance = async (req, res, next) => {
+  const rawReturnTo =
+    typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
+  const safeBaseRedirect = /^\/admin\/clients\/[a-f0-9]{24}$/i.test(rawReturnTo)
+    ? rawReturnTo
+    : "/admin/mt5-pool";
+
+  const redirectWith = (key, msg) =>
+    res.redirect(`${safeBaseRedirect}?${key}=${encodeURIComponent(msg)}`);
+
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return redirectWith("error", "Invalid MT5 account ID.");
+    }
+
+    const balCheck = validateMoneyCents(req.body?.balance, {
+      minCents: 0,
+      maxCents: 1000000000,
+    });
+    const eqCheck = validateMoneyCents(req.body?.equity, {
+      minCents: 0,
+      maxCents: 1000000000,
+    });
+    const reasonCheck = sanitizeStrictText(req.body?.reason, {
+      min: 2,
+      max: 200,
+      allowNewlines: false,
+      rejectMarkup: true,
+    });
+
+    const syncFieldErrors = {};
+    if (!balCheck.valid) {
+      syncFieldErrors.balance =
+        balCheck.reason || "Balance must be between $0.00 and $10,000,000.00.";
+    }
+    if (!eqCheck.valid) {
+      syncFieldErrors.equity =
+        eqCheck.reason || "Equity is required and must be between $0.00 and $10,000,000.00.";
+    }
+    if (!reasonCheck.valid) {
+      syncFieldErrors.reason =
+        reasonCheck.reason || "Audit reason / sync note is required (2–200 characters).";
+    }
+
+    if (Object.keys(syncFieldErrors).length > 0) {
+      const syncOldInput = {
+        balance:
+          typeof req.body?.balance === "string" || typeof req.body?.balance === "number"
+            ? String(req.body.balance)
+            : "",
+        equity:
+          typeof req.body?.equity === "string" || typeof req.body?.equity === "number"
+            ? String(req.body.equity)
+            : "",
+        reason: typeof req.body?.reason === "string" ? req.body.reason : "",
+      };
+      const clientMatch = safeBaseRedirect.match(/^\/admin\/clients\/([a-f0-9]{24})$/i);
+      if (clientMatch) {
+        req.params.id = clientMatch[1];
+        req._clientDetailOverride = {
+          statusCode: 422,
+          fieldErrors: {},
+          oldInput: {},
+          syncFieldErrors,
+          syncOldInput,
+          syncModalAccountId: idCheck.value,
+        };
+        const { getAdminClientDetail } = require("./portalFinanceController");
+        return getAdminClientDetail(req, res, next);
+      }
+      return renderMt5Pool(req, res, {
+        statusCode: 422,
+        syncFieldErrors,
+        syncOldInput,
+        syncModalAccountId: idCheck.value,
+      });
+    }
+
+    const nextBalance = balCheck.dollars;
+    const nextEquity = eqCheck.dollars;
+    const syncReason = reasonCheck.value;
+
+    const account = await Mt5Account.findById(idCheck.value);
+    if (!account) {
+      return redirectWith("error", "MT5 account not found.");
+    }
+
+    const prevBalance = Math.round(Number(account.balance || 0) * 100) / 100;
+    const prevEquity = Math.round(Number(account.equity || 0) * 100) / 100;
+
+    account.balance = nextBalance;
+    account.equity = nextEquity;
+    account.balanceSyncedAt = new Date();
+    await account.save();
+
+    // Strictly silent: AuditLog only — NO email and NO client Notification
+    await createSafeAuditLog({
+      actor: req.user._id,
+      action: "ADMIN_MT5_BALANCE_SYNC",
+      targetType: "Mt5Account",
+      targetId: account._id,
+      details: `loginNumber=${account.loginNumber}; beforeBalance=$${prevBalance.toFixed(2)} -> afterBalance=$${nextBalance.toFixed(2)}; beforeEquity=$${prevEquity.toFixed(2)} -> afterEquity=$${nextEquity.toFixed(2)}; reason=${syncReason}`,
+    });
+
+    return redirectWith(
+      "success",
+      `MT5 ${account.loginNumber} synced silently: Balance $${nextBalance.toFixed(2)}, Equity $${nextEquity.toFixed(2)}.`
+    );
+  } catch (error) {
+    return next(error);
+  }
+};
+

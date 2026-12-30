@@ -1,0 +1,13 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Account & Security',
+  portalHeading: 'Admin Account & Security',
+  portalSubtitle: 'Manage your administrator profile, password, and OTP-verified email address.'
+}) %>
+<%- include('../partials/portal-settings-content') %>
+<%- include('../partials/portal-shell-end') %>

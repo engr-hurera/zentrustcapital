@@ -1,0 +1,162 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'user',
+  portalEyebrow: 'Trading & Funds',
+  portalHeading: 'Withdraw Funds',
+  portalSubtitle: 'Submit a withdrawal request from one of your assigned MT5 accounts for manual admin verification.'
+}) %>
+
+<%
+  const fmtUsd = (val) => '$' + Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+%>
+
+<%
+  const _fe = (typeof fieldErrors === 'object' && fieldErrors) ? fieldErrors : {};
+  const _hasFe = Object.keys(_fe).length > 0;
+%>
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage && !_hasFe) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<% if (accounts && accounts.length > 0) { %>
+  <div class="portal-card">
+    <h2>Live Account Balances</h2>
+    <div class="table-wrap">
+      <table class="portal-table">
+        <thead>
+          <tr>
+            <th>MT5 Login</th>
+            <th>Type</th>
+            <th>Balance</th>
+            <th>Reserved / Held</th>
+            <th>Available to Withdraw</th>
+            <th>Equity</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% accounts.forEach((acc) => { %>
+            <%
+              const accBal = Number(acc.balance || 0);
+              const accRes = Number(acc.reservedBalance || 0);
+              const accAvail = typeof acc.availableBalance === 'number'
+                ? acc.availableBalance
+                : Math.max(0, Math.round((accBal - accRes) * 100) / 100);
+              const accEq = Number(acc.equity || 0);
+            %>
+            <tr>
+              <td class="ps-mono"><strong><%= acc.loginNumber %></strong></td>
+              <td><%= acc.accountType %></td>
+              <td class="ps-mono"><%= fmtUsd(accBal) %></td>
+              <td class="ps-mono"><%= fmtUsd(accRes) %></td>
+              <td class="ps-mono"><strong><%= fmtUsd(accAvail) %></strong></td>
+              <td class="ps-mono"><%= fmtUsd(accEq) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% } %>
+
+<div class="portal-card">
+  <h2>Request Withdrawal</h2>
+  <p class="portal-sub">Requested funds are atomically reserved from your Available Balance while our team verifies the withdrawal.</p>
+  <% if (!accounts || accounts.length === 0) { %>
+    <p class="portal-sub" style="margin:0;">You need an assigned MT5 account before requesting a withdrawal. <a href="/portal/kyc" class="ps-helper-link" style="margin-top:0;">Complete KYC →</a></p>
+  <% } else { %>
+    <% const fd = formData || {}; %>
+    <form action="/portal/withdraw" method="POST" novalidate>
+      <div class="ps-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="sourceMt5Login">Source MT5 Account *</label>
+          <select id="sourceMt5Login" name="sourceMt5Login" class="form-input<%= _fe.sourceMt5Login ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.sourceMt5Login ? 'true' : 'false' %>">
+            <option value="">Select account...</option>
+            <% accounts.forEach((acc) => { %>
+              <%
+                const accBal = Number(acc.balance || 0);
+                const accRes = Number(acc.reservedBalance || 0);
+                const accAvail = typeof acc.availableBalance === 'number'
+                  ? acc.availableBalance
+                  : Math.max(0, Math.round((accBal - accRes) * 100) / 100);
+                const accEq = Number(acc.equity || 0);
+              %>
+              <option value="<%= acc.loginNumber %>" <%= fd.sourceMt5Login === acc.loginNumber ? 'selected' : '' %>>
+                <%= acc.loginNumber %> (<%= acc.accountType %>) — Avail: <%= fmtUsd(accAvail) %> | Bal: <%= fmtUsd(accBal) %> | Held: <%= fmtUsd(accRes) %> | Eq: <%= fmtUsd(accEq) %>
+              </option>
+            <% }) %>
+          </select>
+          <% if (_fe.sourceMt5Login) { %><small class="field-error" data-field="sourceMt5Login"><%= _fe.sourceMt5Login %></small><% } %>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="method">Withdrawal Method *</label>
+          <select id="method" name="method" class="form-input<%= _fe.method ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.method ? 'true' : 'false' %>">
+            <% ['USDT_TRC20', 'USDT_BEP20', 'USDT_ERC20', 'WIRE'].forEach((m) => { %>
+              <option value="<%= m %>" <%= fd.method === m ? 'selected' : '' %>><%= m.replace('_', ' ') %></option>
+            <% }) %>
+          </select>
+          <% if (_fe.method) { %><small class="field-error" data-field="method"><%= _fe.method %></small><% } %>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="amount">Amount (USD) *</label>
+        <input type="text" id="amount" name="amount" inputmode="decimal" autocomplete="off" data-max-decimals="2" class="form-input ps-mono js-decimal-input<%= _fe.amount ? ' is-invalid' : '' %>" value="<%= fd.amount || '' %>" placeholder="0.00" required style="max-width:300px;" aria-invalid="<%= _fe.amount ? 'true' : 'false' %>">
+        <% if (_fe.amount) { %><small class="field-error" data-field="amount"><%= _fe.amount %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="walletOrBankDetails">Destination Wallet Address or Bank Wire Details *</label>
+        <textarea id="walletOrBankDetails" name="walletOrBankDetails" class="form-input js-wallet-input<%= _fe.walletOrBankDetails ? ' is-invalid' : '' %>" rows="4" maxlength="300" data-allow-wire-spaces="1" placeholder="Double-check your wallet address and network (max 300 characters)..." required aria-invalid="<%= _fe.walletOrBankDetails ? 'true' : 'false' %>"><%= fd.walletOrBankDetails || '' %></textarea>
+        <% if (_fe.walletOrBankDetails) { %><small class="field-error" data-field="walletOrBankDetails"><%= _fe.walletOrBankDetails %></small><% } %>
+      </div>
+      <%
+        const _otpLockSec = (typeof otpLockRemainingSec === 'number' && otpLockRemainingSec > 0) ? otpLockRemainingSec : 0;
+        const _otpErrMsg = _fe.withdrawalOtp || (_otpLockSec > 0 && typeof otpLockMessage === 'string' ? otpLockMessage : '');
+      %>
+      <div class="form-group ps-otp-group">
+        <label class="form-label" for="withdrawalOtp">Email Verification Code (6-Digit OTP) *</label>
+        <div class="ps-otp-row">
+          <input type="text" id="withdrawalOtp" name="withdrawalOtp" class="form-input ps-mono ps-otp-input js-digits-only<%= _otpErrMsg ? ' is-invalid' : '' %>" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" required aria-invalid="<%= _otpErrMsg ? 'true' : 'false' %>">
+          <button type="button" id="sendWithdrawOtpBtn" class="btn-secondary" data-locked-seconds="<%= _otpLockSec %>">Send OTP to Email</button>
+        </div>
+        <% if (_otpErrMsg) { %><small class="field-error" data-field="withdrawalOtp"><%= _otpErrMsg %></small><% } %>
+        <div id="withdrawOtpStatus" class="ps-otp-status" role="status" aria-live="polite"<%= _otpErrMsg ? ' hidden' : '' %>>
+          Enter your account, method, amount, and destination above, then request a 6-digit code.
+        </div>
+      </div>
+      <button type="submit" class="btn-primary">Submit Withdrawal Request</button>
+    </form>
+  <% } %>
+</div>
+
+<div class="portal-card">
+  <h2>Withdrawal History</h2>
+  <% if (!withdrawals || withdrawals.length === 0) { %>
+    <p class="portal-sub" style="margin:0;">No withdrawal requests yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="portal-table">
+        <thead><tr><th>Ref</th><th>MT5</th><th>Method</th><th>Amount</th><th>Status</th><th>Admin Note</th></tr></thead>
+        <tbody>
+          <% withdrawals.forEach((w) => { %>
+            <tr>
+              <td class="ps-mono"><strong><%= w.referenceId %></strong></td>
+              <td class="ps-mono"><%= w.sourceMt5Login %></td>
+              <td><%= (w.method || '').replace(/_/g, ' ') %></td>
+              <td class="ps-mono"><%= fmtUsd(w.amount) %></td>
+              <td><span class="status-pill status-<%= w.status %>"><%= w.status %></span></td>
+              <td><%= w.adminNote || '—' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

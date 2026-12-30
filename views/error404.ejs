@@ -1,0 +1,82 @@
+<%- include('partials/head') %>
+
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/header.css">
+
+<style>
+  .error-section {
+    padding: 80px 0 100px;
+  }
+
+  .error-card {
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 48px 36px;
+    text-align: center;
+    background: var(--pages-card-bg);
+    border: 1px solid var(--pages-border);
+    border-radius: var(--pages-radius-lg);
+    box-shadow: var(--shadow-card);
+  }
+
+  .error-code {
+    font-family: var(--pages-font-display);
+    font-size: clamp(3.5rem, 8vw, 5rem);
+    font-weight: 800;
+    line-height: 1;
+    color: var(--darkBlue-to-teal12);
+    margin-bottom: 12px;
+  }
+
+  .error-title {
+    font-family: var(--pages-font-display);
+    font-size: 1.75rem;
+    margin-bottom: 12px;
+    color: var(--pages-text);
+  }
+
+  .error-desc {
+    color: var(--pages-text2);
+    font-size: 0.96rem;
+    line-height: 1.7;
+    margin-bottom: 28px;
+  }
+
+  .error-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+</style>
+</head>
+
+<body>
+  <%- include('partials/header') %>
+
+  <div class="page-wrapper">
+    <section class="section error-section">
+      <div class="container">
+        <div class="error-card">
+          <div class="error-code">404</div>
+          <h1 class="error-title">Page Not Found</h1>
+          <p class="error-desc">
+            The page you are looking for might have been moved, renamed, or does not exist.
+          </p>
+          <div class="error-actions">
+            <a href="<%= basePath %>/" class="btn-primary">Back to Home</a>
+            <a href="<%= basePath %>/brokers" class="btn-secondary">Browse Brokers</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <%- include('partials/footer') %>
+
+  <script src="/js/theme.js"></script>
+  <script src="/js/script.js"></script>
+</body>
+
+</html>

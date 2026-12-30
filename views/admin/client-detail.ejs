@@ -1,0 +1,673 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Command Center',
+  portalHeading: `Client Inspector — ${client.fullName}`,
+  portalSubtitle: `UID: ${client.clientUid || 'Pending'} · Registered ${typeof formatPortalDateTime === 'function' ? formatPortalDateTime(client.createdAt) : '—'}`
+}) %>
+
+<% const _fmtDt = (v) => (typeof formatPortalDateTime === 'function' ? formatPortalDateTime(v) : (v ? new Date(v).toLocaleString('en-US') : '—')); %>
+<% const _fmtMoney = (v) => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); %>
+<% const _prefs = client.tradingPreferences || {}; %>
+<% const _types = Array.isArray(allowedAccountTypes) ? allowedAccountTypes : ['Standard', 'ECN', 'Raw Spread', 'Cent', 'Islamic']; %>
+<% const _levs = Array.isArray(allowedLeverages) ? allowedLeverages : ['1:50', '1:100', '1:200', '1:500', '1:1000', '1:2000']; %>
+<% const _curs = Array.isArray(allowedCurrencies) ? allowedCurrencies : ['USD', 'EUR', 'GBP']; %>
+
+<% const _fe = (typeof fieldErrors === 'object' && fieldErrors) ? fieldErrors : {}; %>
+<% const _sfe = (typeof syncFieldErrors === 'object' && syncFieldErrors) ? syncFieldErrors : {}; %>
+<% const _old = (typeof oldInput === 'object' && oldInput) ? oldInput : {}; %>
+<% const _hasFe = Object.keys(_fe).length > 0 || Object.keys(_sfe).length > 0; %>
+<% const _cVal = (k, fallback) => (Object.prototype.hasOwnProperty.call(_old, k) ? _old[k] : (fallback || '')); %>
+
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage && !_hasFe) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<a href="/admin/clients" class="ps-back-link">← Back to Clients Directory</a>
+
+<!-- 1. Identity & Account Overview Card -->
+<div class="portal-card">
+  <div class="ps-section-head">
+    <h2>Identity &amp; Account Overview</h2>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <span class="status-pill status-<%= client.kycStatus || 'not_submitted' %>">KYC: <%= String(client.kycStatus || 'not_submitted').replace('_', ' ') %></span>
+      <span class="status-pill status-<%= client.status || 'active' %>"><%= client.status || 'active' %></span>
+      <span class="status-pill <%= client.emailVerified ? 'status-verified' : 'status-unverified' %>">
+        <%= client.emailVerified ? 'Email Verified' : 'Email Unverified' %>
+      </span>
+    </div>
+  </div>
+
+  <div class="ps-inspector-grid">
+    <div class="ps-kv">
+      <div class="ps-kv-label">Client UID</div>
+      <div class="ps-kv-value ps-mono"><%= client.clientUid || 'Pending' %></div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Full Name</div>
+      <div class="ps-kv-value"><%= client.fullName %></div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Email Address</div>
+      <div class="ps-kv-value">
+        <span><%= client.email %></span>
+        <span class="status-pill <%= client.emailVerified ? 'status-verified' : 'status-unverified' %>">
+          <%= client.emailVerified ? 'Verified' : 'Unverified' %>
+        </span>
+      </div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Phone / WhatsApp</div>
+      <div class="ps-kv-value ps-mono"><%= client.phone || '—' %></div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Country</div>
+      <div class="ps-kv-value"><%= client.country || '—' %></div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Auth Provider</div>
+      <div class="ps-kv-value" style="text-transform:capitalize;"><%= client.authProvider || 'local' %></div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Role</div>
+      <div class="ps-kv-value" style="text-transform:uppercase;"><%= client.role || 'user' %></div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Account Status</div>
+      <div class="ps-kv-value"><span class="status-pill status-<%= client.status || 'active' %>"><%= client.status || 'active' %></span></div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Trading Preferences</div>
+      <div class="ps-kv-value"><%= _prefs.accountType || 'Standard' %> · <%= _prefs.leverage || '1:100' %> · <%= _prefs.currency || 'USD' %></div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Created At</div>
+      <div class="ps-kv-value ps-mono"><%= _fmtDt(client.createdAt) %></div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Last Updated</div>
+      <div class="ps-kv-value ps-mono"><%= _fmtDt(client.updatedAt) %></div>
+    </div>
+    <div class="ps-kv">
+      <div class="ps-kv-label">Total Portfolio Balance</div>
+      <div class="ps-kv-value ps-mono">$<%= _fmtMoney(fundsSummary?.totalBalance) %></div>
+    </div>
+  </div>
+
+  <% const _knownIps = Array.isArray(client.knownIps) ? client.knownIps.filter(Boolean) : []; %>
+  <div class="ps-ip-history-panel">
+    <div class="ps-ip-history-head">
+      <span class="ps-kv-label">Admin-Only IP History (Fraud Intelligence)</span>
+      <span class="ps-ip-count-tag"><%= _knownIps.length %> / 25 tracked</span>
+    </div>
+    <div class="ps-inspector-grid" style="margin-top:8px;">
+      <div class="ps-kv">
+        <div class="ps-kv-label">Registration IP</div>
+        <div class="ps-kv-value ps-mono"><%= client.registrationIp || '—' %></div>
+      </div>
+      <div class="ps-kv">
+        <div class="ps-kv-label">Last Login IP</div>
+        <div class="ps-kv-value ps-mono"><%= client.lastLoginIp || '—' %></div>
+      </div>
+    </div>
+    <div class="ps-kv" style="margin-top:8px;">
+      <div class="ps-kv-label">Known IPs (Sign-Up, Login, Deposit &amp; Withdrawal)</div>
+      <% if (_knownIps.length === 0) { %>
+        <div class="ps-kv-value" style="color:var(--pages-text3); font-size:0.82rem;">No IP history recorded yet.</div>
+      <% } else { %>
+        <div class="ps-ip-chip-list">
+          <% _knownIps.forEach((ip) => { %>
+            <span class="ps-ip-chip ps-mono"><%= ip %></span>
+          <% }) %>
+        </div>
+      <% } %>
+    </div>
+  </div>
+</div>
+
+<!-- 2. Admin Edit Client Details Form -->
+<div class="portal-card">
+  <h2>Edit Client Details</h2>
+  <p class="portal-sub">
+    Updates are recorded (before → after) in the Audit Log and sent as a clickable Notification + Brevo email to the client (both old &amp; new addresses notified if email changes).
+  </p>
+
+  <form action="/admin/clients/<%= client._id %>/update" method="POST" novalidate>
+    <div class="ps-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="editFullName">Full Name *</label>
+        <input
+          type="text"
+          id="editFullName"
+          name="fullName"
+          class="form-input js-name-input<%= _fe.fullName ? ' is-invalid' : '' %>"
+          minlength="2"
+          maxlength="120"
+          value="<%= _cVal('fullName', client.fullName) %>"
+          required
+          aria-invalid="<%= _fe.fullName ? 'true' : 'false' %>"
+        >
+        <% if (_fe.fullName) { %><small class="field-error" data-field="fullName"><%= _fe.fullName %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="editEmail">Email Address *</label>
+        <input
+          type="email"
+          id="editEmail"
+          name="email"
+          class="form-input<%= _fe.email ? ' is-invalid' : '' %>"
+          maxlength="254"
+          value="<%= _cVal('email', client.email) %>"
+          required
+          aria-invalid="<%= _fe.email ? 'true' : 'false' %>"
+        >
+        <% if (_fe.email) { %><small class="field-error" data-field="email"><%= _fe.email %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="editPhone">Phone / WhatsApp *</label>
+        <input
+          type="text"
+          id="editPhone"
+          name="phone"
+          inputmode="tel"
+          class="form-input js-phone-input<%= _fe.phone ? ' is-invalid' : '' %>"
+          minlength="6"
+          maxlength="32"
+          value="<%= _cVal('phone', client.phone) %>"
+          required
+          aria-invalid="<%= _fe.phone ? 'true' : 'false' %>"
+        >
+        <% if (_fe.phone) { %><small class="field-error" data-field="phone"><%= _fe.phone %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="editCountry">Country *</label>
+        <select id="editCountry" name="country" class="form-input<%= _fe.country ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.country ? 'true' : 'false' %>">
+          <% const _selCountry = _cVal('country', client.country); %>
+          <% countries.forEach((c) => { %>
+            <option value="<%= c.name %>" <%= _selCountry === c.name ? 'selected' : '' %>><%= c.name %></option>
+          <% }) %>
+        </select>
+        <% if (_fe.country) { %><small class="field-error" data-field="country"><%= _fe.country %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="editStatus">Account Status *</label>
+        <select id="editStatus" name="accountStatus" class="form-input<%= _fe.accountStatus ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.accountStatus ? 'true' : 'false' %>">
+          <% const _selStatus = _cVal('accountStatus', client.status || 'active'); %>
+          <% statuses.forEach((st) => { %>
+            <option value="<%= st %>" <%= _selStatus === st ? 'selected' : '' %>>
+              <%= st.charAt(0).toUpperCase() + st.slice(1) %>
+            </option>
+          <% }) %>
+        </select>
+        <% if (_fe.accountStatus) { %><small class="field-error" data-field="accountStatus"><%= _fe.accountStatus %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="editAccountType">Preferred Account Type *</label>
+        <select id="editAccountType" name="accountType" class="form-input<%= _fe.accountType ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.accountType ? 'true' : 'false' %>">
+          <% const _selType = _cVal('accountType', _prefs.accountType || 'Standard'); %>
+          <% _types.forEach((t) => { %>
+            <option value="<%= t %>" <%= _selType === t ? 'selected' : '' %>><%= t %></option>
+          <% }) %>
+        </select>
+        <% if (_fe.accountType) { %><small class="field-error" data-field="accountType"><%= _fe.accountType %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="editLeverage">Preferred Leverage *</label>
+        <select id="editLeverage" name="leverage" class="form-input<%= _fe.leverage ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.leverage ? 'true' : 'false' %>">
+          <% const _selLev = _cVal('leverage', _prefs.leverage || '1:100'); %>
+          <% _levs.forEach((lv) => { %>
+            <option value="<%= lv %>" <%= _selLev === lv ? 'selected' : '' %>><%= lv %></option>
+          <% }) %>
+        </select>
+        <% if (_fe.leverage) { %><small class="field-error" data-field="leverage"><%= _fe.leverage %></small><% } %>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="editCurrency">Base Currency *</label>
+        <select id="editCurrency" name="currency" class="form-input<%= _fe.currency ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.currency ? 'true' : 'false' %>">
+          <% const _selCur = _cVal('currency', _prefs.currency || 'USD'); %>
+          <% _curs.forEach((cur) => { %>
+            <option value="<%= cur %>" <%= _selCur === cur ? 'selected' : '' %>><%= cur %></option>
+          <% }) %>
+        </select>
+        <% if (_fe.currency) { %><small class="field-error" data-field="currency"><%= _fe.currency %></small><% } %>
+      </div>
+    </div>
+    <button type="submit" class="btn-primary">Save Client Changes</button>
+  </form>
+</div>
+
+<!-- 2b. Detail Change Requests Queue -->
+<% const _reqFieldLabels = { fullName: 'Full Name', phone: 'Phone Number', country: 'Country', email: 'Email Address', tradingPreferences: 'Trading Preferences' }; %>
+<div class="portal-card" id="change-requests">
+  <div class="ps-section-head">
+    <h2>Detail Change Requests (<%= (typeof changeRequests !== 'undefined' && changeRequests) ? changeRequests.length : 0 %>)</h2>
+    <% const _pendingCrCount = (typeof changeRequests !== 'undefined' && Array.isArray(changeRequests)) ? changeRequests.filter((r) => r.status === 'pending').length : 0; %>
+    <% if (_pendingCrCount > 0) { %>
+      <span class="status-pill status-pending"><%= _pendingCrCount %> Pending</span>
+    <% } %>
+  </div>
+
+  <% if (typeof changeRequests === 'undefined' || !changeRequests || changeRequests.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No detail change requests submitted by this client yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>Current → Requested</th>
+            <th>Reason</th>
+            <th>Status</th>
+            <th>Requested / Reviewed</th>
+            <th>Actions / Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% changeRequests.forEach((cr) => { %>
+            <tr id="item-<%= cr._id %>">
+              <td><strong><%= _reqFieldLabels[cr.field] || cr.field %></strong></td>
+              <td style="font-size:0.84rem;">
+                <span style="color:var(--pages-text3);"><%= cr.currentValue || '—' %></span>
+                <span style="margin:0 4px;">→</span>
+                <strong><%= cr.requestedValue %></strong>
+              </td>
+              <td style="font-size:0.82rem; max-width:260px;"><%= cr.reason %></td>
+              <td><span class="status-pill status-<%= cr.status %>"><%= cr.status %></span></td>
+              <td class="ps-mono ps-time-cell">
+                <div><%= _fmtDt(cr.createdAt) %></div>
+                <% if (cr.reviewedAt) { %>
+                  <div style="color:var(--pages-text3);">Rev: <%= _fmtDt(cr.reviewedAt) %></div>
+                <% } %>
+              </td>
+              <td>
+                <% if (cr.status === 'pending') { %>
+                  <div style="display:flex; flex-direction:column; gap:6px;">
+                    <form action="/admin/change-requests/<%= cr._id %>/approve" method="POST">
+                      <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
+                      <button type="submit" class="btn-primary btn-sm">Approve &amp; Apply</button>
+                    </form>
+                    <form action="/admin/change-requests/<%= cr._id %>/reject" method="POST" class="ps-revoke-form" style="margin-top:0;">
+                      <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
+                      <input type="text" name="adminNote" class="form-input ps-revoke-input" placeholder="Optional note..." maxlength="400">
+                      <button type="submit" class="btn-secondary btn-sm">Reject</button>
+                    </form>
+                  </div>
+                <% } else { %>
+                  <div style="font-size:0.8rem; color:var(--pages-text2);"><%= cr.adminNote || '—' %></div>
+                  <% if (cr.reviewedBy?.fullName) { %>
+                    <div style="font-size:0.74rem; color:var(--pages-text3);">By: <%= cr.reviewedBy.fullName %></div>
+                  <% } %>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<!-- 3. KYC Submissions & Persistent Document Viewer -->
+<div class="portal-card">
+  <div class="ps-section-head">
+    <h2>KYC Submissions (<%= kycSubmissions.length %>)</h2>
+    <span style="font-size:0.82rem; color:var(--pages-text2);">Available MT5 pool: <strong><%= availableMt5Count %></strong></span>
+  </div>
+
+  <% if (!kycSubmissions || kycSubmissions.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No KYC submissions recorded for this client yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Doc Type</th>
+            <th>Status</th>
+            <th>Documents</th>
+            <th>Submitted / Reviewed</th>
+            <th>Reason / Reviewer</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% kycSubmissions.forEach((sub) => { %>
+            <% const docs = [
+              { label: 'ID Front', file: sub.frontImageFile },
+              { label: 'ID Back', file: sub.backImageFile },
+              { label: 'Selfie', file: sub.selfieImageFile },
+              { label: 'Address Proof', file: sub.addressProofFile },
+            ]; %>
+            <tr id="item-<%= sub._id %>">
+              <td style="text-transform:uppercase; font-weight:600;"><%= sub.docType || 'cnic' %></td>
+              <td><span class="status-pill status-<%= sub.status %>"><%= sub.status %></span></td>
+              <td>
+                <div class="ps-doc-links">
+                  <% docs.forEach((d) => { %>
+                    <% if (d.file) { %>
+                      <% const dUrl = `/admin/private-file/${encodeURIComponent(d.file)}`; %>
+                      <a
+                        href="<%= dUrl %>"
+                        class="ps-doc-chip js-proof-preview"
+                        data-proof-url="<%= dUrl %>"
+                        data-proof-title="<%= `${client.fullName} — ${d.label}` %>"
+                      ><%= d.label %></a>
+                    <% } %>
+                  <% }) %>
+                </div>
+              </td>
+              <td class="ps-mono ps-time-cell">
+                <div><%= _fmtDt(sub.createdAt) %></div>
+                <% if (sub.reviewedAt) { %>
+                  <div style="color:var(--pages-text3);">Rev: <%= _fmtDt(sub.reviewedAt) %></div>
+                <% } %>
+              </td>
+              <td>
+                <div><%= sub.rejectionReason || '—' %></div>
+                <% if (sub.reviewedBy?.fullName) { %>
+                  <div style="font-size:0.75rem; color:var(--pages-text3);">By: <%= sub.reviewedBy.fullName %></div>
+                <% } %>
+              </td>
+              <td>
+                <% if (sub.status === 'pending') { %>
+                  <div style="display:flex; flex-direction:column; gap:6px;">
+                    <form action="/admin/kyc-requests/<%= sub._id %>/approve" method="POST">
+                      <button type="submit" class="btn-primary btn-sm">Approve KYC</button>
+                    </form>
+                    <form action="/admin/kyc-requests/<%= sub._id %>/reject" method="POST" class="ps-revoke-form">
+                      <input type="text" name="rejectionReason" class="form-input ps-revoke-input" placeholder="Rejection reason..." maxlength="500" required>
+                      <button type="submit" class="btn-secondary btn-sm">Reject</button>
+                    </form>
+                  </div>
+                <% } else if (sub.status === 'approved') { %>
+                  <form
+                    action="/admin/kyc-requests/<%= sub._id %>/revoke"
+                    method="POST"
+                    class="ps-revoke-form"
+                    data-confirm="Revoke this client's approved KYC verification and require them to re-submit documents?"
+                    data-confirm-title="Revoke KYC Verification"
+                    data-confirm-btn="Yes, Revoke"
+                  >
+                    <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
+                    <input
+                      type="text"
+                      name="rejectionReason"
+                      class="form-input ps-revoke-input"
+                      placeholder="Revocation reason..."
+                      maxlength="500"
+                      required
+                    >
+                    <button type="submit" class="btn-secondary btn-sm">Revoke / Reject</button>
+                  </form>
+                <% } else { %>
+                  <span style="color:var(--pages-text3); font-size:0.78rem;">Closed</span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<!-- 4. Assigned MT5 Accounts & Portfolio Summary (Zero Passwords in DOM) -->
+<div class="portal-card">
+  <h2>Assigned MT5 Accounts &amp; Portfolio (<%= mt5Accounts.length %>)</h2>
+  <div class="ps-grid-2" style="grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom:16px;">
+    <div class="ps-kv"><div class="ps-kv-label">Total Balance</div><div class="ps-kv-value ps-mono">$<%= _fmtMoney(fundsSummary?.totalBalance) %></div></div>
+    <div class="ps-kv"><div class="ps-kv-label">Reserved / Held</div><div class="ps-kv-value ps-mono">$<%= _fmtMoney(fundsSummary?.totalReserved) %></div></div>
+    <div class="ps-kv"><div class="ps-kv-label">Available Balance</div><div class="ps-kv-value ps-mono">$<%= _fmtMoney(fundsSummary?.totalAvailable) %></div></div>
+    <div class="ps-kv"><div class="ps-kv-label">Total Equity</div><div class="ps-kv-value ps-mono">$<%= _fmtMoney(fundsSummary?.totalEquity) %></div></div>
+  </div>
+
+  <% if (!mt5Accounts || mt5Accounts.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No MT5 accounts assigned to this client yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Login</th>
+            <th>Server</th>
+            <th>Type / Leverage</th>
+            <th>Balance</th>
+            <th>Reserved</th>
+            <th>Available</th>
+            <th>Equity</th>
+            <th>Assigned At</th>
+            <th>Reset Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <%
+            const _cdSyncPayload = {};
+            const _cdClientLabel = `${client.fullName || 'Client'}${client.clientUid ? ' (UID ' + client.clientUid + ')' : (client.email ? ' (' + client.email + ')' : '')}`;
+            mt5Accounts.forEach((acc) => {
+              _cdSyncPayload[String(acc._id)] = {
+                id: String(acc._id),
+                loginNumber: String(acc.loginNumber || ''),
+                serverName: String(acc.serverName || ''),
+                clientLabel: _cdClientLabel,
+                balance: Number(acc.balance || 0),
+                equity: Number(acc.equity || 0),
+                totalApprovedDeposits: Number(acc.totalApprovedDeposits || 0),
+                totalApprovedWithdrawals: Number(acc.totalApprovedWithdrawals || 0),
+                pendingDepositsCount: Number(acc.pendingDepositsCount || 0),
+                pendingDepositsTotal: Number(acc.pendingDepositsTotal || 0),
+                depositHistory: Array.isArray(acc.depositHistory) ? acc.depositHistory : [],
+              };
+            });
+          %>
+          <% mt5Accounts.forEach((acc) => { %>
+            <tr id="item-<%= acc.loginNumber %>">
+              <td class="ps-mono" data-label="Login"><strong><%= acc.loginNumber %></strong></td>
+              <td data-label="Server"><%= acc.serverName %></td>
+              <td data-label="Type / Leverage"><%= acc.accountType %> · <%= acc.leverage %> · <%= acc.currency %></td>
+              <td class="ps-mono" data-label="Balance">
+                <div>$<%= _fmtMoney(acc.balance) %></div>
+                <% if (acc.balanceSyncedAt) { %>
+                  <div class="ps-sync-meta ps-mono">Synced: <%= _fmtDt(acc.balanceSyncedAt) %></div>
+                <% } %>
+              </td>
+              <td class="ps-mono" data-label="Reserved">$<%= _fmtMoney(acc.reservedBalance) %></td>
+              <td class="ps-mono" data-label="Available"><strong>$<%= _fmtMoney(acc.availableBalance) %></strong></td>
+              <td class="ps-mono" data-label="Equity">$<%= _fmtMoney(acc.equity) %></td>
+              <td class="ps-mono ps-time-cell" data-label="Assigned At"><%= _fmtDt(acc.assignedAt) %></td>
+              <td data-label="Reset Status">
+                <% if (acc.passwordResetRequested) { %>
+                  <% const _resetLabel = acc.passwordResetType === 'investor' ? 'Investor Sync' : (acc.passwordResetType === 'master' ? 'Master Sync' : 'Sync Needed'); %>
+                  <span class="status-pill status-pending"><%= _resetLabel %></span>
+                  <% if (acc.passwordResetRequestedAt) { %>
+                    <div class="ps-mono ps-time-cell" style="margin-top:4px;"><%= _fmtDt(acc.passwordResetRequestedAt) %></div>
+                  <% } %>
+                <% } else { %>
+                  <span style="color:var(--pages-text3); font-size:0.78rem;">Synced</span>
+                <% } %>
+              </td>
+              <td class="actions-cell" data-label="Actions">
+                <button
+                  type="button"
+                  class="mini-btn ok js-open-sync-modal"
+                  data-account-id="<%= acc._id %>"
+                >Sync Balance</button>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+    <script type="application/json" id="mt5SyncAccountsData"><%- JSON.stringify(_cdSyncPayload).replace(/</g, '\\u003c') %></script>
+  <% } %>
+</div>
+
+<!-- 5. Transaction History & Copy Trading Subscriptions -->
+<div class="portal-card">
+  <h2>Deposits (<%= deposits.length %>)</h2>
+  <% if (!deposits || deposits.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No deposits recorded.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr><th>Reference</th><th>MT5 Login</th><th>Method</th><th>Amount</th><th>Status</th><th>Date &amp; Time</th></tr>
+        </thead>
+        <tbody>
+          <% deposits.forEach((d) => { %>
+            <tr id="item-<%= d.referenceId %>">
+              <td class="ps-mono"><strong><%= d.referenceId %></strong></td>
+              <td class="ps-mono"><%= d.targetMt5Login %></td>
+              <td><%= d.method %></td>
+              <td class="ps-mono">$<%= _fmtMoney(d.amount) %></td>
+              <td><span class="status-pill status-<%= d.status %>"><%= d.status %></span></td>
+              <td class="ps-mono ps-time-cell"><%= _fmtDt(d.createdAt) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<div class="portal-card">
+  <h2>Withdrawals (<%= withdrawals.length %>)</h2>
+  <% if (!withdrawals || withdrawals.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No withdrawals recorded.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr><th>Reference</th><th>MT5 Login</th><th>Method</th><th>Amount</th><th>Status</th><th>Date &amp; Time</th></tr>
+        </thead>
+        <tbody>
+          <% withdrawals.forEach((w) => { %>
+            <tr id="item-<%= w.referenceId %>">
+              <td class="ps-mono"><strong><%= w.referenceId %></strong></td>
+              <td class="ps-mono"><%= w.sourceMt5Login %></td>
+              <td><%= w.method %></td>
+              <td class="ps-mono">$<%= _fmtMoney(w.amount) %></td>
+              <td><span class="status-pill status-<%= w.status %>"><%= w.status %></span></td>
+              <td class="ps-mono ps-time-cell"><%= _fmtDt(w.createdAt) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<div class="portal-card">
+  <h2>Internal Transfers (<%= transfers.length %>)</h2>
+  <% if (!transfers || transfers.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No internal transfers recorded.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr><th>Reference</th><th>From Login</th><th>To Login</th><th>Amount</th><th>Status</th><th>Date &amp; Time</th></tr>
+        </thead>
+        <tbody>
+          <% transfers.forEach((t) => { %>
+            <tr id="item-<%= t.referenceId %>">
+              <td class="ps-mono"><strong><%= t.referenceId %></strong></td>
+              <td class="ps-mono"><%= t.fromMt5Login %></td>
+              <td class="ps-mono"><%= t.toMt5Login %></td>
+              <td class="ps-mono">$<%= _fmtMoney(t.amount) %></td>
+              <td><span class="status-pill status-<%= t.status %>"><%= t.status %></span></td>
+              <td class="ps-mono ps-time-cell"><%= _fmtDt(t.createdAt) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<div class="portal-card">
+  <h2>Copy Trading Subscriptions (<%= (typeof copySubscriptions !== 'undefined' && copySubscriptions) ? copySubscriptions.length : 0 %>)</h2>
+  <% if (typeof copySubscriptions === 'undefined' || !copySubscriptions || copySubscriptions.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No copy trading subscriptions recorded.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr><th>Master Trader</th><th>MT5 Login</th><th>Lot Size</th><th>Status</th><th>Date &amp; Time</th></tr>
+        </thead>
+        <tbody>
+          <% copySubscriptions.forEach((sub) => { %>
+            <tr>
+              <td>
+                <strong><%= sub.masterTrader?.name || 'Master Trader' %></strong>
+                <% if (sub.masterTrader?.winRate) { %>
+                  <div style="font-size:0.75rem; color:var(--pages-text3);">Win Rate: <%= sub.masterTrader.winRate %></div>
+                <% } %>
+              </td>
+              <td class="ps-mono"><%= sub.mt5Login %></td>
+              <td class="ps-mono"><%= Number(sub.lotSize || 0).toFixed(2) %></td>
+              <td><span class="status-pill <%= sub.isCopying ? 'status-approved' : 'status-paused' %>"><%= sub.isCopying ? 'Active' : 'Paused' %></span></td>
+              <td class="ps-mono ps-time-cell"><%= _fmtDt(sub.createdAt) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<!-- 6. Complete User Activity & Login/Logout Timeline (AuditLog) -->
+<div class="portal-card">
+  <h2>Activity &amp; Login/Logout Timeline (<%= (typeof auditLogs !== 'undefined' && auditLogs) ? auditLogs.length : 0 %>)</h2>
+  <p class="portal-sub">Chronological audit trail (up to 100 latest events) covering logins, logouts, KYC actions, deposits, withdrawals, transfers, MT5 resets, and profile updates.</p>
+
+  <% if (typeof auditLogs === 'undefined' || !auditLogs || auditLogs.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No activity logs recorded for this client yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Date &amp; Time</th>
+            <th>Action</th>
+            <th>Actor</th>
+            <th>Target</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% auditLogs.forEach((log) => { %>
+            <tr>
+              <td class="ps-mono ps-time-cell"><%= _fmtDt(log.createdAt) %></td>
+              <td><span class="status-pill status-info"><%= log.action %></span></td>
+              <td>
+                <% if (log.actor?.fullName) { %>
+                  <%= log.actor.fullName %>
+                  <div style="font-size:0.74rem; color:var(--pages-text3);"><%= log.actor.role === 'admin' ? 'Admin' : (log.actor.clientUid || 'Client') %></div>
+                <% } else { %>
+                  —
+                <% } %>
+              </td>
+              <td class="ps-mono" style="font-size:0.78rem;"><%= log.targetType %></td>
+              <td style="font-size:0.82rem; color:var(--pages-text2); max-width:420px; word-break:break-word;"><%= log.displayDetails || '—' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/sync-balance-modal', {
+  syncReturnTo: '/admin/clients/' + client._id,
+  syncFieldErrors: _sfe,
+  syncOldInput: (typeof syncOldInput === 'object' && syncOldInput) ? syncOldInput : {},
+  syncModalAccountId: (typeof syncModalAccountId === 'string') ? syncModalAccountId : ''
+}) %>
+
+<%- include('../partials/portal-shell-end', { portalExtraScripts: ['/js/portal-accounts.js'] }) %>

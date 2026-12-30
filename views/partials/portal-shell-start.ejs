@@ -1,0 +1,276 @@
+<%
+  const _pUser = (typeof portalUser !== 'undefined' && portalUser) || (typeof user !== 'undefined' && user) || currentUser || {};
+  const _isAdminPortal = (typeof portalRole !== 'undefined' && portalRole === 'admin') || _pUser.role === 'admin';
+  const _displayName = _pUser.fullName || (_isAdminPortal ? 'Administrator' : 'Trader');
+  const _initial = String(_displayName).trim().charAt(0).toUpperCase() || 'Z';
+  const _subBadge = _isAdminPortal ? 'ADMIN' : (_pUser.clientUid ? `UID ${_pUser.clientUid}` : 'CLIENT');
+  const _unread = typeof portalUnreadCount !== 'undefined'
+    ? Number(portalUnreadCount || 0)
+    : (typeof unreadCount !== 'undefined' ? Number(unreadCount || 0) : 0);
+  const _notifs = (typeof portalNotifications !== 'undefined' && Array.isArray(portalNotifications))
+    ? portalNotifications
+    : (typeof notifications !== 'undefined' && Array.isArray(notifications) ? notifications : []);
+  const _settingsHref = _isAdminPortal ? '/admin/settings' : '/portal/settings';
+  const _activePage = typeof currentPage !== 'undefined' ? currentPage : '';
+  const _eyebrow = typeof portalEyebrow !== 'undefined' && portalEyebrow ? portalEyebrow : (_isAdminPortal ? 'Admin Command Center' : 'Client Portal');
+  const _heading = typeof portalHeading !== 'undefined' && portalHeading ? portalHeading : (typeof title !== 'undefined' ? title : 'Portal');
+  const _subtitle = typeof portalSubtitle !== 'undefined' ? portalSubtitle : '';
+  const _publicHref = '/';
+  const _siteName = (typeof siteName !== 'undefined' && siteName) ? siteName : '';
+  const _siteShort = (typeof siteShortName !== 'undefined' && siteShortName) ? siteShortName : '';
+  const _siteInitial = String(_siteShort || _siteName).charAt(0).toUpperCase();
+  const _siteNameParts = String(_siteName).trim().split(/\s+/).filter(Boolean);
+  const _siteNameFirst = _siteNameParts.length > 1 ? _siteNameParts.slice(0, -1).join(' ') : (_siteNameParts[0] || '');
+  const _siteNameLast = _siteNameParts.length > 1 ? _siteNameParts[_siteNameParts.length - 1] : '';
+  const _adminBadges = (typeof portalAdminBadges !== 'undefined' && portalAdminBadges) ? portalAdminBadges : { deposits: 0, withdrawals: 0, transfers: 0, kyc: 0, mt5Syncs: 0, changeRequests: 0 };
+%>
+<body class="portal-body" data-portal-role="<%= _isAdminPortal ? 'admin' : 'user' %>">
+<div class="portal-app">
+  <!-- Mobile Drawer Backdrop -->
+  <div class="ps-backdrop" id="portalSidebarBackdrop" aria-hidden="true"></div>
+
+  <!-- Fixed Left Sidebar -->
+  <aside class="ps-sidebar" id="portalSidebar" aria-label="Portal Navigation">
+    <div class="ps-brand-bar">
+      <a href="<%= _isAdminPortal ? '/admin/portal' : '/portal/dashboard' %>" class="ps-brand-link">
+        <div class="ps-brand-emblem"><%= _siteInitial %></div>
+        <div class="ps-brand-text">
+          <span class="ps-brand-name"><%= _siteNameFirst.toUpperCase() %><% if (_siteNameLast) { %> <em><%= _siteNameLast.toUpperCase() %></em><% } %></span>
+          <span class="ps-brand-role"><%= _isAdminPortal ? 'Admin Console' : 'Client Portal' %></span>
+        </div>
+      </a>
+      <button type="button" class="ps-sidebar-close" id="portalSidebarClose" aria-label="Close sidebar">
+        <i class="fa fa-times" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <nav class="ps-nav">
+      <% if (_isAdminPortal) { %>
+        <div class="ps-nav-group">
+          <div class="ps-nav-label">Command Center</div>
+          <a href="/admin/portal" class="ps-nav-link <%= _activePage === 'admin-portal' ? 'active' : '' %>">
+            <i class="fa fa-th-large" aria-hidden="true"></i><span>Overview</span>
+          </a>
+          <a href="/admin/clients" class="ps-nav-link <%= _activePage === 'admin-clients' ? 'active' : '' %>">
+            <i class="fa fa-users" aria-hidden="true"></i><span>Clients Directory</span>
+            <span class="ps-nav-badge" data-badge-key="changeRequests"<%= _adminBadges.changeRequests > 0 ? '' : ' hidden' %>><%= _adminBadges.changeRequests > 99 ? '99+' : (_adminBadges.changeRequests || '') %></span>
+          </a>
+        </div>
+
+        <div class="ps-nav-group">
+          <div class="ps-nav-label">Approval Queues</div>
+          <a href="/admin/kyc-requests" class="ps-nav-link <%= _activePage === 'admin-kyc-requests' ? 'active' : '' %>">
+            <i class="fa fa-id-card-o" aria-hidden="true"></i><span>KYC Requests</span>
+            <span class="ps-nav-badge" data-badge-key="kyc"<%= _adminBadges.kyc > 0 ? '' : ' hidden' %>><%= _adminBadges.kyc > 99 ? '99+' : (_adminBadges.kyc || '') %></span>
+          </a>
+          <a href="/admin/mt5-pool" class="ps-nav-link <%= _activePage === 'admin-mt5-pool' ? 'active' : '' %>">
+            <i class="fa fa-server" aria-hidden="true"></i><span>MT5 Pool</span>
+            <span class="ps-nav-badge" data-badge-key="mt5Syncs"<%= _adminBadges.mt5Syncs > 0 ? '' : ' hidden' %>><%= _adminBadges.mt5Syncs > 99 ? '99+' : (_adminBadges.mt5Syncs || '') %></span>
+          </a>
+          <a href="/admin/deposits" class="ps-nav-link <%= _activePage === 'admin-deposits' ? 'active' : '' %>">
+            <i class="fa fa-arrow-down" aria-hidden="true"></i><span>Deposits</span>
+            <span class="ps-nav-badge" data-badge-key="deposits"<%= _adminBadges.deposits > 0 ? '' : ' hidden' %>><%= _adminBadges.deposits > 99 ? '99+' : (_adminBadges.deposits || '') %></span>
+          </a>
+          <a href="/admin/withdrawals" class="ps-nav-link <%= _activePage === 'admin-withdrawals' ? 'active' : '' %>">
+            <i class="fa fa-arrow-up" aria-hidden="true"></i><span>Withdrawals</span>
+            <span class="ps-nav-badge" data-badge-key="withdrawals"<%= _adminBadges.withdrawals > 0 ? '' : ' hidden' %>><%= _adminBadges.withdrawals > 99 ? '99+' : (_adminBadges.withdrawals || '') %></span>
+          </a>
+          <a href="/admin/transfers" class="ps-nav-link <%= _activePage === 'admin-transfers' ? 'active' : '' %>">
+            <i class="fa fa-exchange" aria-hidden="true"></i><span>Transfers</span>
+            <span class="ps-nav-badge" data-badge-key="transfers"<%= _adminBadges.transfers > 0 ? '' : ' hidden' %>><%= _adminBadges.transfers > 99 ? '99+' : (_adminBadges.transfers || '') %></span>
+          </a>
+        </div>
+
+        <div class="ps-nav-group">
+          <div class="ps-nav-label">Trading &amp; Config</div>
+          <a href="/admin/signals" class="ps-nav-link <%= _activePage === 'admin-signals' ? 'active' : '' %>">
+            <i class="fa fa-line-chart" aria-hidden="true"></i><span>Signals Manager</span>
+          </a>
+          <a href="/admin/copy-trading" class="ps-nav-link <%= _activePage === 'admin-copy-trading' ? 'active' : '' %>">
+            <i class="fa fa-clone" aria-hidden="true"></i><span>Copy Trading</span>
+          </a>
+          <a href="/admin/deposit-settings" class="ps-nav-link <%= _activePage === 'admin-deposit-settings' ? 'active' : '' %>">
+            <i class="fa fa-credit-card" aria-hidden="true"></i><span>Wallets &amp; Wire</span>
+          </a>
+          <a href="/admin/brokers" class="ps-nav-link <%= _activePage === 'admin-brokers' || _activePage === 'brokers' ? 'active' : '' %>">
+            <i class="fa fa-building-o" aria-hidden="true"></i><span>Manage Brokers</span>
+          </a>
+          <a href="/admin/articles" class="ps-nav-link <%= _activePage === 'admin-articles' || _activePage === 'articles' ? 'active' : '' %>">
+            <i class="fa fa-newspaper-o" aria-hidden="true"></i><span>Manage Articles</span>
+          </a>
+          <a href="/admin/education" class="ps-nav-link <%= _activePage === 'admin-education' ? 'active' : '' %>">
+            <i class="fa fa-graduation-cap" aria-hidden="true"></i><span>Manage Education</span>
+          </a>
+        </div>
+
+        <div class="ps-nav-group">
+          <div class="ps-nav-label">Account &amp; Security</div>
+          <a href="/admin/settings" class="ps-nav-link <%= _activePage === 'admin-settings' ? 'active' : '' %>">
+            <i class="fa fa-shield" aria-hidden="true"></i><span>Account &amp; Security</span>
+          </a>
+        </div>
+      <% } else { %>
+        <div class="ps-nav-group">
+          <div class="ps-nav-label">Overview</div>
+          <a href="/portal/dashboard" class="ps-nav-link <%= _activePage === 'portal-dashboard' ? 'active' : '' %>">
+            <i class="fa fa-th-large" aria-hidden="true"></i><span>Dashboard</span>
+          </a>
+        </div>
+
+        <div class="ps-nav-group">
+          <div class="ps-nav-label">Trading &amp; Funds</div>
+          <a href="/portal/accounts" class="ps-nav-link <%= _activePage === 'portal-accounts' ? 'active' : '' %>">
+            <i class="fa fa-desktop" aria-hidden="true"></i><span>My MT5 Accounts</span>
+          </a>
+          <a href="/portal/deposit" class="ps-nav-link <%= _activePage === 'portal-deposit' ? 'active' : '' %>">
+            <i class="fa fa-arrow-down" aria-hidden="true"></i><span>Deposit</span>
+          </a>
+          <a href="/portal/withdraw" class="ps-nav-link <%= _activePage === 'portal-withdraw' ? 'active' : '' %>">
+            <i class="fa fa-arrow-up" aria-hidden="true"></i><span>Withdraw</span>
+          </a>
+          <a href="/portal/transfer" class="ps-nav-link <%= _activePage === 'portal-transfer' ? 'active' : '' %>">
+            <i class="fa fa-exchange" aria-hidden="true"></i><span>Internal Transfer</span>
+          </a>
+          <a href="/portal/history" class="ps-nav-link <%= _activePage === 'portal-history' ? 'active' : '' %>">
+            <i class="fa fa-history" aria-hidden="true"></i><span>Transaction History</span>
+          </a>
+        </div>
+
+        <div class="ps-nav-group">
+          <div class="ps-nav-label">Tools &amp; Social</div>
+          <a href="/portal/signals" class="ps-nav-link <%= _activePage === 'portal-signals' ? 'active' : '' %>">
+            <i class="fa fa-line-chart" aria-hidden="true"></i><span>Trading Signals</span>
+          </a>
+          <a href="/portal/copy-trading" class="ps-nav-link <%= _activePage === 'portal-copy-trading' ? 'active' : '' %>">
+            <i class="fa fa-clone" aria-hidden="true"></i><span>Copy Trading</span>
+          </a>
+          <a href="/portal/education" class="ps-nav-link <%= _activePage === 'portal-education' ? 'active' : '' %>">
+            <i class="fa fa-graduation-cap" aria-hidden="true"></i><span>Academy</span>
+          </a>
+        </div>
+
+        <div class="ps-nav-group">
+          <div class="ps-nav-label">Account &amp; Security</div>
+          <a href="/portal/kyc" class="ps-nav-link <%= _activePage === 'portal-kyc' ? 'active' : '' %>">
+            <i class="fa fa-id-card-o" aria-hidden="true"></i><span>KYC Verification</span>
+          </a>
+          <a href="/portal/settings" class="ps-nav-link <%= _activePage === 'portal-settings' ? 'active' : '' %>">
+            <i class="fa fa-shield" aria-hidden="true"></i><span>Account &amp; Security</span>
+          </a>
+        </div>
+      <% } %>
+    </nav>
+
+    <div class="ps-sidebar-foot">
+      <span><%= _isAdminPortal ? 'Admin Access' : 'Encrypted Portal' %></span>
+      <i class="fa fa-lock" aria-hidden="true"></i>
+    </div>
+  </aside>
+
+  <!-- Main Column -->
+  <div class="ps-main-wrap">
+    <!-- Top Portal Bar -->
+    <header class="ps-topbar">
+      <div class="ps-topbar-left">
+        <button type="button" class="ps-hamburger" id="portalSidebarToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="portalSidebar">
+          <i class="fa fa-bars" aria-hidden="true"></i>
+        </button>
+        <a href="<%= _isAdminPortal ? '/admin/portal' : '/portal/dashboard' %>" class="ps-top-brand-mobile">
+          <span class="ps-brand-emblem" style="width:28px;height:28px;font-size:1rem;"><%= _siteInitial %></span>
+          <span><%= _siteShort %></span>
+        </a>
+        <a href="<%= _publicHref %>" class="ps-site-link">
+          <i class="fa fa-external-link" aria-hidden="true"></i>
+          <span>Public Site</span>
+        </a>
+      </div>
+
+      <div class="ps-topbar-right">
+        <!-- Notification Bell -->
+        <div class="ps-notif-wrap">
+          <button type="button" class="ps-icon-btn" id="portalNotifToggle" aria-label="Notifications" aria-expanded="false" aria-controls="portalNotifPanel">
+            <i class="fa fa-bell-o" aria-hidden="true"></i>
+            <% if (_unread > 0) { %>
+              <span class="ps-badge"><%= _unread > 99 ? '99+' : _unread %></span>
+            <% } %>
+          </button>
+
+          <div class="ps-notif-panel" id="portalNotifPanel" role="region" aria-label="Recent notifications">
+            <div class="ps-notif-head">
+              <span>Notifications (<%= _unread %> unread)</span>
+              <% if (!_isAdminPortal && _unread > 0) { %>
+                <form action="/portal/notifications/read-all" method="POST">
+                  <button type="submit" class="ps-link-btn">Mark all read</button>
+                </form>
+              <% } %>
+            </div>
+            <div class="ps-notif-list">
+              <% if (_notifs.length === 0) { %>
+                <div class="ps-notif-empty">You are all caught up.</div>
+              <% } else { %>
+                <% _notifs.slice(0, 8).forEach((n) => { %>
+                  <%
+                    const _fallbackHref = (typeof resolveNotificationHref === 'function')
+                      ? resolveNotificationHref(n, _isAdminPortal)
+                      : (_isAdminPortal ? '/admin/deposits' : '/portal/history');
+                    const _notifHref = n._id
+                      ? `/portal/notifications/${encodeURIComponent(String(n._id))}/open`
+                      : _fallbackHref;
+                    const _notifTime = (typeof formatPortalDateTime === 'function')
+                      ? formatPortalDateTime(n.createdAt)
+                      : (n.createdAt ? new Date(n.createdAt).toLocaleString('en-US') : '');
+                  %>
+                  <a href="<%= _notifHref %>" class="ps-notif-item <%= !n.isRead ? 'unread' : '' %>">
+                    <div class="ps-notif-title"><%= n.title %></div>
+                    <div class="ps-notif-msg"><%= n.message %></div>
+                    <% if (_notifTime) { %>
+                      <div class="ps-notif-time ps-mono"><%= _notifTime %></div>
+                    <% } %>
+                  </a>
+                <% }) %>
+              <% } %>
+            </div>
+          </div>
+        </div>
+
+        <!-- Profile Pill -->
+        <a href="<%= _settingsHref %>" class="ps-profile-pill" title="Account &amp; Security Settings">
+          <span class="ps-avatar"><%= _initial %></span>
+          <span class="ps-profile-meta">
+            <span class="ps-profile-name"><%= _displayName %></span>
+            <span class="ps-profile-sub"><%= _subBadge %></span>
+          </span>
+        </a>
+
+        <!-- Theme Toggle -->
+        <button type="button" id="portalThemeToggle" class="ps-theme-btn" data-theme-toggle aria-label="Switch to dark mode">
+          <svg class="ps-icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="ps-icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+          <span class="ps-theme-label">Dark</span>
+        </button>
+
+        <!-- Logout -->
+        <form action="<%= basePath %>/logout" method="POST" style="margin:0;">
+          <button type="submit" class="ps-logout-btn" aria-label="Log out">
+            <i class="fa fa-sign-out" aria-hidden="true"></i>
+            <span>Logout</span>
+          </button>
+        </form>
+      </div>
+    </header>
+
+    <main class="ps-content">
+      <div class="ps-page-head">
+        <div>
+          <div class="ps-eyebrow"><%= _eyebrow %></div>
+          <h1 class="ps-page-title"><%= _heading %></h1>
+          <% if (_subtitle) { %>
+            <p class="ps-page-subtitle"><%= _subtitle %></p>
+          <% } %>
+        </div>
+      </div>

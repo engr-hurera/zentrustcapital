@@ -1,0 +1,53 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 900px) { .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 480px) { .stats-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Command Center',
+  portalHeading: 'Admin Portal Overview',
+  portalSubtitle: 'Live queues, MT5 inventory, deposit volume, and recent audit activity.'
+}) %>
+
+<div class="stats-grid">
+  <div class="stat-card"><div class="stat-val"><%= stats.totalClients %></div><div class="stat-lbl">Total Clients</div></div>
+  <div class="stat-card"><div class="stat-val"><%= stats.pendingKyc %></div><div class="stat-lbl">Pending KYC</div></div>
+  <div class="stat-card"><div class="stat-val"><%= stats.availableMt5 %> / <%= stats.assignedMt5 %></div><div class="stat-lbl">MT5 Avail / Assigned</div></div>
+  <div class="stat-card"><div class="stat-val">$<%= Number(stats.totalApprovedDeposits || 0).toFixed(2) %></div><div class="stat-lbl">Approved Deposits</div></div>
+  <div class="stat-card"><div class="stat-val"><%= stats.pendingDeposits %></div><div class="stat-lbl">Pending Deposits</div></div>
+  <div class="stat-card"><div class="stat-val"><%= stats.pendingWithdrawals %></div><div class="stat-lbl">Pending Withdrawals</div></div>
+  <div class="stat-card"><div class="stat-val"><%= stats.pendingTransfers %></div><div class="stat-lbl">Pending Transfers</div></div>
+  <div class="stat-card"><div class="stat-val"><a href="/admin/clients" class="ps-helper-link" style="margin-top:0; font-size:1rem;">Directory →</a></div><div class="stat-lbl">Clients Oversight</div></div>
+</div>
+
+<div class="admin-card">
+  <h2>Recent Audit Log</h2>
+  <% if (!recentLogs || recentLogs.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No audit events recorded yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Action</th><th>Actor</th><th>Target</th><th>Details</th><th>Time</th></tr></thead>
+        <tbody>
+          <% recentLogs.forEach((log) => { %>
+            <tr>
+              <td><strong><%= log.action %></strong></td>
+              <td><%= log.actor?.fullName || log.actor?.email || 'System' %></td>
+              <td><%= log.targetType %> <%= log.targetId ? `(${log.targetId})` : '' %></td>
+              <td><%= log.details %></td>
+              <td style="white-space:nowrap;" class="ps-mono ps-time-cell"><%= typeof formatPortalDateTime === 'function' ? formatPortalDateTime(log.createdAt) : (log.createdAt ? new Date(log.createdAt).toISOString() : '—') %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

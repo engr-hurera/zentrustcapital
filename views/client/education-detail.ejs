@@ -1,0 +1,132 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: (currentUser && currentUser.role === 'admin') ? 'admin' : 'user',
+  portalEyebrow: 'Trading Academy',
+  portalHeading: lesson ? lesson.title : 'Lesson Not Found',
+  portalSubtitle: lesson ? (lesson.category + ' · ' + lesson.lessonCountLabel) : 'The requested lesson could not be found.'
+}) %>
+
+<% if (!lesson) { %>
+  <div class="portal-card">
+    <p class="portal-sub">This lesson may have been unpublished or moved.</p>
+    <a href="/portal/education" class="btn-primary">← Back to Academy</a>
+  </div>
+<% } else { %>
+  <%
+    const lvlClass = lesson.level === 'Advanced'
+      ? 'level-advanced'
+      : lesson.level === 'Intermediate'
+        ? 'level-intermediate'
+        : 'level-beginner';
+    const bodyParas = Array.isArray(paragraphs) ? paragraphs : [];
+    const relList = Array.isArray(relatedLessons) ? relatedLessons : [];
+  %>
+
+  <div class="ps-detail-bar">
+    <div class="ps-detail-bar-left">
+      <nav class="ps-breadcrumb" aria-label="Breadcrumb">
+        <a href="/portal/dashboard">Portal</a>
+        <span>/</span>
+        <a href="/portal/education">Academy</a>
+        <span>/</span>
+        <span><%= lesson.title %></span>
+      </nav>
+      <div class="ps-detail-title-row">
+        <h2><%= lesson.iconEmoji || '📘' %> <%= lesson.title %></h2>
+        <span class="level-badge <%= lvlClass %>"><%= lesson.level %></span>
+      </div>
+    </div>
+    <div class="ps-detail-actions">
+      <a href="/portal/education" class="btn-secondary">← Back to Academy</a>
+    </div>
+  </div>
+
+  <div class="ps-detail-grid">
+    <div class="ps-detail-main">
+      <article class="portal-card">
+        <% if (lesson.summary) { %>
+          <p class="ps-lead"><%= lesson.summary %></p>
+        <% } %>
+
+        <% if (lesson.safeVideoUrl) { %>
+          <div class="ps-video-box">
+            <div>
+              <span class="ps-kicker">Video Lesson</span>
+              <span class="portal-sub">Opens the verified HTTPS recording in a new tab.</span>
+            </div>
+            <a href="<%= lesson.safeVideoUrl %>" target="_blank" rel="noopener noreferrer" class="btn-primary">Watch Video →</a>
+          </div>
+        <% } %>
+
+        <hr class="ps-divider">
+
+        <div class="ps-prose">
+          <% bodyParas.forEach((para) => { %>
+            <p><%= para %></p>
+          <% }) %>
+        </div>
+      </article>
+
+      <% if (relList.length > 0) { %>
+        <div class="portal-card">
+          <span class="ps-kicker">Continue Learning</span>
+          <h2>More in This Track</h2>
+          <div class="ps-rel-grid">
+            <% relList.forEach((rel) => { %>
+              <a href="/portal/education/<%= rel.slug %>" class="ps-rel-card">
+                <div class="ps-kicker"><%= rel.iconEmoji || '📘' %> <%= rel.level %></div>
+                <div class="ps-spec-value"><%= rel.title %></div>
+                <div class="ps-meta-key"><%= rel.lessonCountLabel %></div>
+              </a>
+            <% }) %>
+          </div>
+        </div>
+      <% } %>
+    </div>
+
+    <aside class="ps-detail-rail" aria-label="Lesson overview and navigation">
+      <div class="portal-card">
+        <span class="ps-kicker">Lesson Overview</span>
+        <div class="ps-meta-list">
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Category</span>
+            <span class="ps-meta-val"><%= lesson.category || '—' %></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Level</span>
+            <span class="ps-meta-val"><span class="level-badge <%= lvlClass %>"><%= lesson.level %></span></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Format / Label</span>
+            <span class="ps-meta-val"><%= lesson.lessonCountLabel || '—' %></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Track</span>
+            <span class="ps-meta-val"><%= lesson.sectionType || '—' %></span>
+          </div>
+          <% if (typeof lesson.stepNumber === 'number') { %>
+            <div class="ps-meta-row">
+              <span class="ps-meta-key">Step</span>
+              <span class="ps-meta-val ps-mono">#<%= lesson.stepNumber %></span>
+            </div>
+          <% } %>
+        </div>
+      </div>
+
+      <div class="portal-card">
+        <span class="ps-kicker">Quick Navigation</span>
+        <div class="ps-meta-list">
+          <a href="/portal/education" class="btn-secondary">← Back to Academy</a>
+          <a href="/portal/signals" class="btn-primary">Open Trading Signals</a>
+          <a href="/portal/copy-trading" class="btn-secondary">Copy Trading</a>
+        </div>
+      </div>
+    </aside>
+  </div>
+<% } %>
+
+<%- include('../partials/portal-shell-end') %>

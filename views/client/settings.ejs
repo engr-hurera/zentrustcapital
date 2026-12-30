@@ -1,0 +1,13 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'user',
+  portalEyebrow: 'Account & Security',
+  portalHeading: 'Account Settings',
+  portalSubtitle: 'Manage your profile details, trading preferences, password, and verified email address.'
+}) %>
+<%- include('../partials/portal-settings-content') %>
+<%- include('../partials/portal-shell-end') %>

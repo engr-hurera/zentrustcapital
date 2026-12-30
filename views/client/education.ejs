@@ -1,0 +1,116 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .acad-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .acad-card {
+    background: var(--pages-card-bg);
+    border: 1px solid var(--pages-border);
+    border-radius: 14px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .acad-thumb {
+    height: 92px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center; font-size: 2.3rem;
+    background: linear-gradient(135deg, var(--pages-bg4), var(--pages-bg3));
+    margin-bottom: 10px;
+  }
+  .level-badge { padding: 3px 10px; border-radius: 50px; font-size: 0.72rem; font-weight: 700; }
+  .level-beginner { background: rgba(34,197,94,0.15); color: var(--pages-green); }
+  .level-intermediate { background: rgba(201,168,76,0.15); color: var(--pages-gold); }
+  .level-advanced { background: rgba(239,68,68,0.15); color: var(--pages-red); }
+  .acad-step {
+    display: flex; gap: 14px; align-items: flex-start;
+    padding: 14px 16px;
+    border: 1px solid var(--pages-border);
+    border-radius: 12px;
+    margin-bottom: 10px;
+    text-decoration: none;
+    color: inherit;
+    background: var(--pages-bg2);
+  }
+  .acad-step:hover { border-color: var(--pages-gold); }
+  .acad-num {
+    width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+    background: rgba(212,168,83,0.14); border: 1px solid var(--pages-gold);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; color: var(--pages-gold);
+  }
+  @media (max-width: 980px) { .acad-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .acad-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: (currentUser && currentUser.role === 'admin') ? 'admin' : 'user',
+  portalEyebrow: 'Tools & Social',
+  portalHeading: 'Trading Academy',
+  portalSubtitle: 'Structured forex learning path, risk playbooks, and strategy guides.'
+}) %>
+
+<div class="portal-card">
+  <h2>Recommended Learning Path</h2>
+  <p class="portal-sub">Step-by-step progression from core concepts to execution mastery.</p>
+  <% if (roadmapLessons && roadmapLessons.length > 0) { %>
+    <% roadmapLessons.forEach((step, idx) => { %>
+      <%
+        const sLvl = step.level === 'Advanced'
+          ? 'level-advanced'
+          : step.level === 'Intermediate'
+            ? 'level-intermediate'
+            : 'level-beginner';
+      %>
+      <a href="/portal/education/<%= step.slug %>" class="acad-step">
+        <div class="acad-num"><%= step.stepNumber || (idx + 1) %></div>
+        <div>
+          <strong style="color:var(--pages-text); display:block; margin-bottom:4px;"><%= step.title %></strong>
+          <div style="font-size:0.86rem; color:var(--pages-text2); margin-bottom:6px;"><%= step.summary %></div>
+          <span class="level-badge <%= sLvl %>"><%= step.level %></span>
+          <span style="font-size:0.78rem; color:var(--pages-text3); margin-left:8px;"><%= step.lessonCountLabel %></span>
+        </div>
+      </a>
+    <% }) %>
+  <% } else { %>
+    <p style="color:var(--pages-text2); margin:0;">No roadmap modules published yet.</p>
+  <% } %>
+</div>
+
+<div class="portal-card">
+  <h2>Courses &amp; Modules</h2>
+  <p class="portal-sub">Open any topic below to read the full lesson guide.</p>
+  <% if (courseLessons && courseLessons.length > 0) { %>
+    <div class="acad-grid">
+      <% courseLessons.forEach((course) => { %>
+        <%
+          const cLvl = course.level === 'Advanced'
+            ? 'level-advanced'
+            : course.level === 'Intermediate'
+              ? 'level-intermediate'
+              : 'level-beginner';
+        %>
+        <div class="acad-card">
+          <div>
+            <div class="acad-thumb"><%= course.iconEmoji || '📘' %></div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; font-size:0.76rem; color:var(--pages-text3);">
+              <span><%= course.lessonCountLabel %></span>
+              <span class="level-badge <%= cLvl %>"><%= course.level %></span>
+            </div>
+            <strong style="display:block; color:var(--pages-text); margin-bottom:6px;"><%= course.title %></strong>
+            <p style="font-size:0.84rem; color:var(--pages-text2); margin:0;"><%= course.summary %></p>
+          </div>
+          <a href="/portal/education/<%= course.slug %>" class="btn-primary" style="text-align:center; justify-content:center;">
+            <%= course.iconEmoji === '🎥' ? 'Watch Now →' : 'Open Lesson →' %>
+          </a>
+        </div>
+      <% }) %>
+    </div>
+  <% } else { %>
+    <p style="color:var(--pages-text2); margin:0;">No courses published yet.</p>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

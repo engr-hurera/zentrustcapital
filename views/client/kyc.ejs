@@ -1,0 +1,199 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .upload-box { border: 1px dashed var(--pages-border); border-radius: 12px; padding: 16px; background: var(--pages-bg3); }
+  .upload-box label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 6px; color: var(--pages-text); }
+  .upload-hint { font-size: 0.78rem; color: var(--pages-text3); margin-top: 6px; }
+  .portal-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px; align-items: center; }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'user',
+  portalEyebrow: 'Account & Security',
+  portalHeading: 'KYC Verification & Preferences',
+  portalSubtitle: 'Verify your identity and choose your preferred MT5 trading setup. Documents are stored in encrypted private storage.'
+}) %>
+
+<% const currentStatus = user?.kycStatus || 'not_submitted'; %>
+<% const isLockedKyc = currentStatus === 'approved' || currentStatus === 'pending'; %>
+<% const prefs = user?.tradingPreferences || {}; %>
+
+<% const _fe = (typeof fieldErrors === 'object' && fieldErrors) ? fieldErrors : {}; %>
+<% const _old = (typeof oldInput === 'object' && oldInput) ? oldInput : {}; %>
+<% const _hasFe = Object.keys(_fe).length > 0; %>
+<% const _kVal = (k, fallback) => (Object.prototype.hasOwnProperty.call(_old, k) ? _old[k] : (fallback || '')); %>
+
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage && !_hasFe) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<div class="portal-card">
+  <div class="status-row">
+    <div>
+      <h2>Verification Status</h2>
+      <p class="portal-sub" style="margin-bottom:0;">Client UID: <strong class="ps-mono"><%= user?.clientUid || 'Pending' %></strong></p>
+    </div>
+    <span class="status-pill status-<%= currentStatus %>"><%= currentStatus.replace('_', ' ') %></span>
+  </div>
+
+  <% if (currentStatus === 'rejected' && user?.kycRejectionReason) { %>
+    <div class="portal-status-callout portal-status-callout--error">
+      <strong>Rejection Reason:</strong> <%= user.kycRejectionReason %>
+    </div>
+  <% } else if (currentStatus === 'pending') { %>
+    <div class="portal-status-callout portal-status-callout--info">
+      Your documents are under review by our compliance team. Your country and trading preferences are locked until review finishes.
+    </div>
+  <% } else if (currentStatus === 'approved') { %>
+    <div class="portal-status-callout portal-status-callout--success">
+      Your identity is verified and your KYC details are locked. View your assigned MT5 accounts on the <a href="/portal/accounts" class="ps-helper-link" style="margin-top:0;">My MT5 Accounts</a> page, or submit a <a href="/portal/settings" class="ps-helper-link" style="margin-top:0;">Detail Change Request</a> if you need updates.
+    </div>
+  <% } %>
+</div>
+
+<% if (isLockedKyc) { %>
+  <div class="portal-card">
+    <h2>Trading Account Preferences (Locked)</h2>
+    <p class="portal-sub">
+      <%= currentStatus === 'approved'
+        ? 'Your verified country and trading setup are locked for compliance.'
+        : 'These preferences are locked while your KYC submission is being reviewed.' %>
+    </p>
+
+    <div class="ps-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="countryLocked">Country of Residence</label>
+        <input type="text" id="countryLocked" class="form-input ps-locked-field" value="<%= user?.country || '—' %>" readonly disabled>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="accountTypeLocked">Account Type</label>
+        <input type="text" id="accountTypeLocked" class="form-input ps-locked-field" value="<%= prefs.accountType || 'Standard' %>" readonly disabled>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="leverageLocked">Preferred Leverage</label>
+        <input type="text" id="leverageLocked" class="form-input ps-locked-field" value="<%= prefs.leverage || '1:100' %>" readonly disabled>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="currencyLocked">Base Currency</label>
+        <input type="text" id="currencyLocked" class="form-input ps-locked-field" value="<%= prefs.currency || 'USD' %>" readonly disabled>
+      </div>
+    </div>
+
+    <div class="portal-actions">
+      <a href="/portal/accounts" class="btn-primary">View My MT5 Accounts</a>
+      <a href="/portal/settings" class="btn-secondary">Request Detail Change</a>
+    </div>
+  </div>
+<% } else { %>
+  <form action="/portal/kyc" method="POST" enctype="multipart/form-data" class="portal-card" novalidate>
+    <h2>Trading Account Preferences</h2>
+    <p class="portal-sub">Choose your preferred jurisdiction and account settings.</p>
+
+    <div class="ps-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="country">Country of Residence *</label>
+        <select id="country" name="country" class="form-input<%= _fe.country ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.country ? 'true' : 'false' %>">
+          <option value="">Select country...</option>
+          <% const _selCountry = _kVal('country', user?.country); %>
+          <% countries.forEach((c) => { %>
+            <option value="<%= c.name %>" <%= _selCountry === c.name ? 'selected' : '' %>><%= c.name %></option>
+          <% }) %>
+        </select>
+        <% if (_fe.country) { %><small class="field-error" data-field="country"><%= _fe.country %></small><% } %>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="accountType">Account Type *</label>
+        <select id="accountType" name="accountType" class="form-input<%= _fe.accountType ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.accountType ? 'true' : 'false' %>">
+          <% const _selType = _kVal('accountType', prefs.accountType || 'Standard'); %>
+          <% accountTypes.forEach((type) => { %>
+            <option value="<%= type %>" <%= _selType === type ? 'selected' : '' %>><%= type %></option>
+          <% }) %>
+        </select>
+        <% if (_fe.accountType) { %><small class="field-error" data-field="accountType"><%= _fe.accountType %></small><% } %>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="leverage">Preferred Leverage *</label>
+        <select id="leverage" name="leverage" class="form-input<%= _fe.leverage ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.leverage ? 'true' : 'false' %>">
+          <% const _selLev = _kVal('leverage', prefs.leverage || '1:100'); %>
+          <% leverages.forEach((lev) => { %>
+            <option value="<%= lev %>" <%= _selLev === lev ? 'selected' : '' %>><%= lev %></option>
+          <% }) %>
+        </select>
+        <% if (_fe.leverage) { %><small class="field-error" data-field="leverage"><%= _fe.leverage %></small><% } %>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="currency">Base Currency *</label>
+        <select id="currency" name="currency" class="form-input<%= _fe.currency ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.currency ? 'true' : 'false' %>">
+          <% const _selCur = _kVal('currency', prefs.currency || 'USD'); %>
+          <% currencies.forEach((cur) => { %>
+            <option value="<%= cur %>" <%= _selCur === cur ? 'selected' : '' %>><%= cur %></option>
+          <% }) %>
+        </select>
+        <% if (_fe.currency) { %><small class="field-error" data-field="currency"><%= _fe.currency %></small><% } %>
+      </div>
+    </div>
+
+    <hr class="ps-divider">
+    <h2>Identity Documents</h2>
+    <p class="portal-sub">Upload clear JPG, PNG, WEBP, or PDF files (max 5MB each).</p>
+
+    <div class="form-group" style="max-width:300px; margin-bottom:18px;">
+      <label class="form-label" for="docType">Document Type *</label>
+      <% const _selDoc = _kVal('docType', latestSubmission?.docType || 'cnic'); %>
+      <select id="docType" name="docType" class="form-input<%= _fe.docType ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.docType ? 'true' : 'false' %>">
+        <option value="cnic" <%= _selDoc !== 'passport' ? 'selected' : '' %>>National ID / CNIC</option>
+        <option value="passport" <%= _selDoc === 'passport' ? 'selected' : '' %>>Passport</option>
+      </select>
+      <% if (_fe.docType) { %><small class="field-error" data-field="docType"><%= _fe.docType %></small><% } %>
+    </div>
+
+    <div class="ps-grid-2">
+      <div class="upload-box">
+        <label for="frontImage">1. ID Front Side *</label>
+        <input type="file" id="frontImage" name="frontImage" class="form-input<%= _fe.frontImage ? ' is-invalid' : '' %>" accept=".jpg,.jpeg,.png,.webp,.pdf" required aria-invalid="<%= _fe.frontImage ? 'true' : 'false' %>">
+        <% if (_fe.frontImage) { %><small class="field-error" data-field="frontImage"><%= _fe.frontImage %></small><% } %>
+        <div class="upload-hint">All four corners clearly visible</div>
+      </div>
+
+      <div class="upload-box">
+        <label for="backImage">2. ID Back Side *</label>
+        <input type="file" id="backImage" name="backImage" class="form-input<%= _fe.backImage ? ' is-invalid' : '' %>" accept=".jpg,.jpeg,.png,.webp,.pdf" required aria-invalid="<%= _fe.backImage ? 'true' : 'false' %>">
+        <% if (_fe.backImage) { %><small class="field-error" data-field="backImage"><%= _fe.backImage %></small><% } %>
+        <div class="upload-hint">Back of CNIC or passport bio/signature page</div>
+      </div>
+
+      <div class="upload-box">
+        <label for="selfieImage">3. Selfie Holding ID *</label>
+        <input type="file" id="selfieImage" name="selfieImage" class="form-input<%= _fe.selfieImage ? ' is-invalid' : '' %>" accept=".jpg,.jpeg,.png,.webp,.pdf" required aria-invalid="<%= _fe.selfieImage ? 'true' : 'false' %>">
+        <% if (_fe.selfieImage) { %><small class="field-error" data-field="selfieImage"><%= _fe.selfieImage %></small><% } %>
+        <div class="upload-hint">Your face and ID must be readable</div>
+      </div>
+
+      <div class="upload-box">
+        <label for="addressProof">4. Proof of Address *</label>
+        <input type="file" id="addressProof" name="addressProof" class="form-input<%= _fe.addressProof ? ' is-invalid' : '' %>" accept=".jpg,.jpeg,.png,.webp,.pdf" required aria-invalid="<%= _fe.addressProof ? 'true' : 'false' %>">
+        <% if (_fe.addressProof) { %><small class="field-error" data-field="addressProof"><%= _fe.addressProof %></small><% } %>
+        <div class="upload-hint">Utility bill or bank statement (last 3 months)</div>
+      </div>
+    </div>
+
+    <div class="portal-actions">
+      <button type="submit" class="btn-primary">Submit KYC for Verification</button>
+      <a href="/portal/accounts" class="btn-secondary">View My MT5 Accounts</a>
+    </div>
+  </form>
+<% } %>
+
+<%- include('../partials/portal-shell-end') %>

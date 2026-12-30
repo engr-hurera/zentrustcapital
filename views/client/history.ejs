@@ -1,0 +1,138 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .hist-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  .hist-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid var(--ps-btn-sec-border);
+    background: var(--ps-btn-sec-bg);
+    color: var(--ps-text-2);
+    font-size: 0.84rem;
+    font-weight: 500;
+    text-decoration: none;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  }
+  .hist-tab:hover {
+    background: var(--ps-btn-sec-hover);
+    border-color: var(--ps-border-strong);
+    color: var(--ps-text);
+  }
+  .hist-tab.active {
+    background: var(--ps-gold-soft);
+    border-color: var(--ps-gold-border);
+    color: var(--ps-text);
+    font-weight: 600;
+  }
+  .hist-count {
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--ps-tile);
+    border: 1px solid var(--ps-border);
+    color: var(--ps-text-2);
+  }
+  .type-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .type-deposit {
+    background: var(--ps-emerald-bg);
+    border-color: var(--ps-emerald-border);
+    color: var(--ps-emerald);
+  }
+  .type-withdrawal {
+    background: var(--ps-amber-bg);
+    border-color: var(--ps-amber-border);
+    color: var(--ps-amber);
+  }
+  .type-transfer {
+    background: var(--ps-slate-bg);
+    border-color: var(--ps-slate-border);
+    color: var(--ps-text-2);
+  }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'user',
+  portalEyebrow: 'Trading & Funds',
+  portalHeading: 'Transaction History',
+  portalSubtitle: 'Complete ledger of your deposits, withdrawals, and internal MT5 transfers.'
+}) %>
+
+<%
+  const _active = typeof activeFilter === 'string' ? activeFilter : 'all';
+  const _counts = (typeof counts === 'object' && counts) ? counts : { all: 0, deposits: 0, withdrawals: 0, transfers: 0 };
+  const _txs = Array.isArray(transactions) ? transactions : [];
+  const fmtUsd = (val) => '$' + Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+%>
+
+<div class="portal-card">
+  <nav class="hist-tabs" aria-label="Transaction type filters">
+    <a href="/portal/history?type=all" class="hist-tab <%= _active === 'all' ? 'active' : '' %>">
+      All <span class="hist-count"><%= _counts.all %></span>
+    </a>
+    <a href="/portal/history?type=deposits" class="hist-tab <%= _active === 'deposits' ? 'active' : '' %>">
+      Deposits <span class="hist-count"><%= _counts.deposits %></span>
+    </a>
+    <a href="/portal/history?type=withdrawals" class="hist-tab <%= _active === 'withdrawals' ? 'active' : '' %>">
+      Withdrawals <span class="hist-count"><%= _counts.withdrawals %></span>
+    </a>
+    <a href="/portal/history?type=transfers" class="hist-tab <%= _active === 'transfers' ? 'active' : '' %>">
+      Internal Transfers <span class="hist-count"><%= _counts.transfers %></span>
+    </a>
+  </nav>
+
+  <% if (_txs.length === 0) { %>
+    <p class="portal-sub" style="margin:0;">No transactions found for this filter.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="portal-table">
+        <thead>
+          <tr>
+            <th>Reference ID</th>
+            <th>Type</th>
+            <th>MT5 Account(s)</th>
+            <th>Method</th>
+            <th>Amount</th>
+            <th>Status</th>
+            <th>Admin Note</th>
+            <th>Timestamp</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% const _fmtDt = (v) => (typeof formatPortalDateTime === 'function' ? formatPortalDateTime(v) : (v ? new Date(v).toLocaleString('en-US') : '—')); %>
+          <% _txs.forEach((tx) => { %>
+            <tr id="item-<%= tx.referenceId %>">
+              <td class="ps-mono" data-label="Reference ID"><strong><%= tx.referenceId %></strong></td>
+              <td data-label="Type"><span class="type-badge type-<%= tx.type %>"><%= tx.typeLabel %></span></td>
+              <td class="ps-mono" data-label="MT5 Account(s)"><%= tx.mt5Display %></td>
+              <td data-label="Method"><%= tx.method %></td>
+              <td class="ps-mono" data-label="Amount"><strong><%= fmtUsd(tx.amount) %></strong></td>
+              <td data-label="Status"><span class="status-pill status-<%= tx.status %>"><%= tx.status %></span></td>
+              <td data-label="Admin Note"><%= tx.adminNote || '—' %></td>
+              <td class="ps-mono ps-time-cell" data-label="Timestamp"><%= _fmtDt(tx.createdAt) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

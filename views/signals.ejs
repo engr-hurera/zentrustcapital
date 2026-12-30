@@ -1,0 +1,122 @@
+<%- include('partials/head') %>
+
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/header.css">
+
+<style>
+  .signals-header { margin: 110px auto 10px; max-width: 1200px; padding: 0 5%; }
+  .signals-header h1 { font-family: var(--pages-font-display); font-size: clamp(1.8rem, 3vw, 2.4rem); margin-bottom: 8px; }
+  .signals-header p { color: var(--pages-text2); max-width: 580px; }
+  .live-dot {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.05em; color: var(--pages-green);
+    background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.3);
+    padding: 5px 12px; border-radius: 999px; margin-bottom: 16px;
+  }
+  .live-dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--pages-green); }
+  .signals-gate {
+    max-width: 1200px; margin: 18px auto 0; padding: 0 5%;
+  }
+  .signals-gate-box {
+    background: rgba(212, 168, 83, 0.14); border: 1px solid rgba(212, 168, 83, 0.4);
+    border-radius: 12px; padding: 14px 18px; color: var(--pages-text); font-size: 0.92rem;
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .signals-grid {
+    max-width: 1200px; margin: 24px auto 70px; padding: 0 5%;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px;
+  }
+  @media (max-width: 1024px) { .signals-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 640px) { .signals-grid { grid-template-columns: 1fr; } }
+  .signal-card {
+    position: relative; background: var(--pages-card-bg); border: 1px solid var(--border-card);
+    border-radius: var(--r14); padding: 22px; overflow: hidden; transition: all var(--pages-transition);
+  }
+  .signal-card.buy::before, .signal-card.sell::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 4px; }
+  .signal-card.buy::before { background: var(--pages-green); }
+  .signal-card.sell::before { background: var(--pages-red); }
+  .signal-card-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
+  .signal-pair { font-family: var(--pages-font-display); font-size: 1.15rem; font-weight: 800; }
+  .signal-action {
+    display: inline-flex; align-items: center; gap: 5px; padding: 6px 14px; border-radius: 999px;
+    font-size: 0.78rem; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap;
+  }
+  .signal-action.buy { color: var(--pages-green); background: rgba(34, 197, 94, 0.14); }
+  .signal-action.sell { color: var(--pages-red); background: rgba(239, 68, 68, 0.12); }
+  .locked-row {
+    background: var(--pages-bg2); border: 1px dashed var(--pages-border); border-radius: var(--r10);
+    padding: 12px; font-size: 0.84rem; color: var(--pages-text2); margin-bottom: 14px;
+  }
+  .signal-meta {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 0.76rem; color: var(--pages-text3); padding-top: 12px; border-top: 1px solid var(--pages-border);
+  }
+  .risk-disclaimer { max-width: 1200px; margin: 0 auto 60px; padding: 0 5%; }
+  .risk-disclaimer p {
+    font-size: 0.8rem; color: var(--pages-text3); background: var(--pages-bg2);
+    border: 1px solid var(--pages-border); border-radius: var(--r10); padding: 14px 18px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<%- include('partials/header') %>
+
+<div class="signals-header">
+  <span class="live-dot">Live Feed</span>
+  <h1>Live Trading <span class="text-gold">Signals</span></h1>
+  <p>Analyst trade setups across major forex pairs and gold, pulled live from our desk. Sign in to unlock full Entry, Stop Loss, and Take Profit levels with auto-refresh.</p>
+</div>
+
+<div class="signals-gate">
+  <div class="signals-gate-box">
+    <span><strong>Members Only:</strong> Entry Price, Stop Loss, Take Profit, and live quote updates are unlocked inside your Client Portal.</span>
+    <a href="/login" class="btn-primary">Log In to Unlock →</a>
+  </div>
+</div>
+
+<div class="signals-grid">
+  <% if (!signals || signals.length === 0) { %>
+    <div class="signal-card" style="grid-column: 1 / -1; color: var(--pages-text2);">
+      No active trading signals have been posted yet. Check back soon or open your Client Portal for real-time updates.
+    </div>
+  <% } else { %>
+    <% signals.forEach((s) => { %>
+      <% const isBuy = s.direction === 'BUY'; %>
+      <div class="signal-card <%= isBuy ? 'buy' : 'sell' %>">
+        <div class="signal-card-head">
+          <div>
+            <div class="signal-pair"><%= s.symbol %></div>
+            <div style="font-size:0.78rem; color:var(--pages-text3);"><%= s.timeframe || 'H1' %></div>
+          </div>
+          <span class="signal-action <%= isBuy ? 'buy' : 'sell' %>">
+            <%= isBuy ? '▲ BUY' : '▼ SELL' %>
+          </span>
+        </div>
+
+        <div class="locked-row">
+          Entry / Stop Loss / Take Profit protected — <a href="/login" class="text-gold">Log in to view →</a>
+        </div>
+
+        <div class="signal-meta">
+          <span><%= s.createdAt ? new Date(s.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Recent' %></span>
+          <span style="font-weight:700;"><%= String(s.status || 'active').replace('_', ' ').toUpperCase() %></span>
+        </div>
+      </div>
+    <% }) %>
+  <% } %>
+</div>
+
+<div class="risk-disclaimer">
+  <p>
+    Signals are published for informational and educational purposes only and do not constitute financial advice.
+    Past performance is not indicative of future results. Trading forex and CFDs carries a high level of risk and may
+    not be suitable for all investors — only trade with capital you can afford to lose.
+  </p>
+</div>
+
+<%- include('partials/footer') %>
+<script src="/js/theme.js"></script>
+<script src="/js/script.js"></script>
+</body>
+</html>

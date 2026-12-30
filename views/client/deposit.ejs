@@ -1,0 +1,218 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'user',
+  portalEyebrow: 'Trading & Funds',
+  portalHeading: 'Deposit Funds',
+  portalSubtitle: 'Select a funding method to view live payment instructions and submit your receipt.'
+}) %>
+
+<%
+  const _methods = Array.isArray(depositMethods) ? depositMethods : [];
+  const _selected = (typeof selectedMethod === 'object' && selectedMethod) ? selectedMethod : null;
+  const _qr = typeof qrCodeDataUrl === 'string' ? qrCodeDataUrl : '';
+  const _fd = (typeof formData === 'object' && formData) ? formData : {};
+  const _fmtDt = (v) => (typeof formatPortalDateTime === 'function' ? formatPortalDateTime(v) : (v ? new Date(v).toLocaleString('en-US') : '—'));
+%>
+
+<%
+  const _fe = (typeof fieldErrors === 'object' && fieldErrors) ? fieldErrors : {};
+  const _hasFe = Object.keys(_fe).length > 0;
+%>
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage && !_hasFe) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<!-- STEP 1: SELECT DEPOSIT METHOD TABLE -->
+<div class="portal-card">
+  <div class="ps-step-head">
+    <div>
+      <span class="ps-step-kicker">Step 1</span>
+      <h2>Select Deposit Method</h2>
+    </div>
+    <% if (_selected) { %>
+      <a href="/portal/deposit" class="ps-helper-link" style="margin-top:0;">Clear Selection</a>
+    <% } %>
+  </div>
+
+  <div class="table-wrap">
+    <table class="portal-table ps-method-table">
+      <thead>
+        <tr>
+          <th>Method</th>
+          <th>Network</th>
+          <th>Processing Time</th>
+          <th>Limits</th>
+          <th>Fee</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% _methods.forEach((m) => { %>
+          <% const isSelected = _selected && _selected.code === m.code; %>
+          <tr class="<%= isSelected ? 'ps-method-row--selected' : '' %>">
+            <td data-label="Method"><strong><%= m.label %></strong></td>
+            <td data-label="Network"><%= m.network %></td>
+            <td class="ps-mono" data-label="Processing Time"><%= m.processingTime %></td>
+            <td class="ps-mono" data-label="Limits"><%= m.limits %></td>
+            <td class="ps-mono" data-label="Fee"><%= m.fee %></td>
+            <td class="actions-cell" data-label="Action">
+              <% if (isSelected) { %>
+                <a href="/portal/deposit?method=<%= encodeURIComponent(m.code) %>#deposit-step-2" class="mini-btn ps-method-btn--selected" aria-current="true">Selected &#10003;</a>
+              <% } else { %>
+                <a href="/portal/deposit?method=<%= encodeURIComponent(m.code) %>#deposit-step-2" class="mini-btn ps-method-btn">Select</a>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- STEP 2: SELECTED PAYMENT DETAILS + PROOF FORM -->
+<% if (_selected) { %>
+  <div class="portal-card" id="deposit-step-2">
+    <div class="ps-step-head">
+      <div>
+        <span class="ps-step-kicker">Step 2</span>
+        <h2><%= _selected.label %> Payment Details</h2>
+      </div>
+      <a href="/portal/deposit" class="ps-helper-link" style="margin-top:0;">&larr; Change Method</a>
+    </div>
+
+    <div class="portal-alert portal-alert--warn ps-inline-note" role="note">
+      <strong><%= _selected.isCrypto ? 'Network Warning:' : 'Wire Reference:' %></strong> <%= _selected.warning %>
+    </div>
+
+    <div class="ps-dep-details-grid <%= _qr ? '' : 'ps-dep-details-grid--no-qr' %>">
+      <div class="ps-dep-addr-panel">
+        <div class="ps-dep-meta-row">
+          <span class="ps-dep-meta-label">Network</span>
+          <span class="ps-dep-meta-val"><%= _selected.network %></span>
+        </div>
+        <div class="ps-dep-meta-row">
+          <span class="ps-dep-meta-label">Estimated Time / Fee</span>
+          <span class="ps-dep-meta-val ps-mono"><%= _selected.processingTime %> · <%= _selected.fee %></span>
+        </div>
+
+        <div class="ps-dep-addr-label"><%= _selected.isCrypto ? 'Official Deposit Address' : 'Bank Wire Instructions' %></div>
+        <div class="ps-dep-addr-box ps-mono" id="selected-deposit-addr"><%= _selected.address || (_selected.isCrypto ? 'Not configured yet. Contact support.' : 'Contact support for wire instructions.') %></div>
+
+        <% if (_selected.address) { %>
+          <button type="button" class="btn-secondary js-copy-btn" data-copy-target="selected-deposit-addr">
+            <i class="fa fa-clone" aria-hidden="true"></i>
+            <span><%= _selected.isCrypto ? 'Copy Address' : 'Copy Details' %></span>
+          </button>
+        <% } %>
+      </div>
+
+      <% if (_qr) { %>
+        <div class="ps-dep-qr-panel">
+          <div class="ps-qr-frame">
+            <img src="<%= _qr %>" alt="<%= _selected.label %> deposit QR code" width="196" height="196">
+          </div>
+          <span class="ps-qr-caption">Scan with your <%= _selected.network %> wallet</span>
+        </div>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="portal-card">
+    <div class="ps-step-head">
+      <div>
+        <h2>Submit Deposit Proof</h2>
+        <p class="portal-sub" style="margin:4px 0 0;">All deposits require manual admin verification after submission.</p>
+      </div>
+      <a href="/portal/deposit" class="ps-helper-link" style="margin-top:0;">&larr; Change Method</a>
+    </div>
+
+    <% if (!accounts || accounts.length === 0) { %>
+      <p style="color:var(--pages-text2); margin:0;">You need an assigned MT5 account before submitting a deposit. <a href="/portal/kyc" class="ps-helper-link" style="margin-top:0;">Complete KYC &rarr;</a></p>
+    <% } else { %>
+      <form action="/portal/deposit" method="POST" enctype="multipart/form-data" novalidate>
+        <input type="hidden" name="method" value="<%= _selected.code %>">
+        <div class="ps-grid-2">
+          <div class="form-group">
+            <label class="form-label" for="targetMt5Login">Target MT5 Account *</label>
+            <select id="targetMt5Login" name="targetMt5Login" class="form-input<%= _fe.targetMt5Login ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.targetMt5Login ? 'true' : 'false' %>">
+              <option value="">Select account...</option>
+              <% accounts.forEach((acc) => { %>
+                <option value="<%= acc.loginNumber %>" <%= _fd.targetMt5Login === acc.loginNumber ? 'selected' : '' %>><%= acc.loginNumber %> (<%= acc.accountType %> · <%= acc.currency %>)</option>
+              <% }) %>
+            </select>
+            <% if (_fe.targetMt5Login) { %><small class="field-error" data-field="targetMt5Login"><%= _fe.targetMt5Login %></small><% } %>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="methodDisplay">Selected Method</label>
+            <input type="text" id="methodDisplay" class="form-input<%= _fe.method ? ' is-invalid' : '' %>" value="<%= _selected.label %> — <%= _selected.network %>" readonly>
+            <% if (_fe.method) { %><small class="field-error" data-field="method"><%= _fe.method %></small><% } %>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="amount">Amount (USD) *</label>
+            <input type="text" id="amount" name="amount" inputmode="decimal" autocomplete="off" data-max-decimals="2" class="form-input ps-mono js-decimal-input<%= _fe.amount ? ' is-invalid' : '' %>" value="<%= _fd.amount || '' %>" placeholder="0.00" required aria-invalid="<%= _fe.amount ? 'true' : 'false' %>">
+            <% if (_fe.amount) { %><small class="field-error" data-field="amount"><%= _fe.amount %></small><% } %>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="txId">Transaction Hash / TxID (Optional)</label>
+            <input type="text" id="txId" name="txId" class="form-input ps-mono js-wallet-input<%= _fe.txId ? ' is-invalid' : '' %>" placeholder="<%= _selected.isCrypto ? 'Paste blockchain TxID (optional)...' : 'Bank reference number (optional)...' %>" value="<%= _fd.txId || '' %>" aria-invalid="<%= _fe.txId ? 'true' : 'false' %>">
+            <% if (_fe.txId) { %><small class="field-error" data-field="txId"><%= _fe.txId %></small><% } %>
+            <div class="ps-field-hint">Optional if your payment screenshot clearly shows the transfer details.</div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="screenshot">Payment Screenshot / Receipt * (JPG, PNG, WEBP, PDF · max 5MB)</label>
+          <input type="file" id="screenshot" name="screenshot" class="form-input<%= _fe.screenshot ? ' is-invalid' : '' %>" accept=".jpg,.jpeg,.png,.webp,.pdf" required aria-invalid="<%= _fe.screenshot ? 'true' : 'false' %>">
+          <% if (_fe.screenshot) { %><small class="field-error" data-field="screenshot"><%= _fe.screenshot %></small><% } %>
+        </div>
+        <button type="submit" class="btn-primary">Submit Deposit Request</button>
+      </form>
+    <% } %>
+  </div>
+<% } %>
+
+<div class="portal-card">
+  <h2>Deposit History</h2>
+  <% if (!deposits || deposits.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No deposit requests yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="portal-table">
+        <thead>
+          <tr>
+            <th>Ref</th>
+            <th>MT5</th>
+            <th>Method</th>
+            <th>Amount</th>
+            <th>TxID</th>
+            <th>Status</th>
+            <th>Date &amp; Time</th>
+            <th>Admin Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% deposits.forEach((d) => { %>
+            <tr id="item-<%= d.referenceId %>">
+              <td class="ps-mono" data-label="Ref"><strong><%= d.referenceId %></strong></td>
+              <td class="ps-mono" data-label="MT5"><%= d.targetMt5Login %></td>
+              <td data-label="Method"><%= (d.method || '').replace(/_/g, ' ') %></td>
+              <td class="ps-mono" data-label="Amount">$<%= Number(d.amount).toFixed(2) %></td>
+              <td class="ps-mono" data-label="TxID"><%= d.txId || '—' %></td>
+              <td data-label="Status"><span class="status-pill status-<%= d.status %>"><%= d.status %></span></td>
+              <td class="ps-mono ps-time-cell" data-label="Date &amp; Time"><%= _fmtDt(d.createdAt) %></td>
+              <td data-label="Admin Note"><%= d.adminNote || '—' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end', { portalExtraScripts: ['/js/portal-accounts.js'] }) %>

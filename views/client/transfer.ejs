@@ -1,0 +1,157 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 720px) { .form-grid-3 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'user',
+  portalEyebrow: 'Trading & Funds',
+  portalHeading: 'Internal Transfer',
+  portalSubtitle: 'Move funds between your own assigned MT5 trading accounts.'
+}) %>
+
+<%
+  const fmtUsd = (val) => '$' + Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+%>
+
+<%
+  const _fe = (typeof fieldErrors === 'object' && fieldErrors) ? fieldErrors : {};
+  const _hasFe = Object.keys(_fe).length > 0;
+%>
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage && !_hasFe) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<% if (accounts && accounts.length > 0) { %>
+  <div class="portal-card">
+    <h2>Live Account Balances</h2>
+    <div class="table-wrap">
+      <table class="portal-table">
+        <thead>
+          <tr>
+            <th>MT5 Login</th>
+            <th>Type</th>
+            <th>Balance</th>
+            <th>Reserved / Held</th>
+            <th>Available to Transfer</th>
+            <th>Equity</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% accounts.forEach((acc) => { %>
+            <%
+              const accBal = Number(acc.balance || 0);
+              const accRes = Number(acc.reservedBalance || 0);
+              const accAvail = typeof acc.availableBalance === 'number'
+                ? acc.availableBalance
+                : Math.max(0, Math.round((accBal - accRes) * 100) / 100);
+              const accEq = Number(acc.equity || 0);
+            %>
+            <tr>
+              <td class="ps-mono"><strong><%= acc.loginNumber %></strong></td>
+              <td><%= acc.accountType %></td>
+              <td class="ps-mono"><%= fmtUsd(accBal) %></td>
+              <td class="ps-mono"><%= fmtUsd(accRes) %></td>
+              <td class="ps-mono"><strong><%= fmtUsd(accAvail) %></strong></td>
+              <td class="ps-mono"><%= fmtUsd(accEq) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% } %>
+
+<div class="portal-card">
+  <h2>Request Internal Transfer</h2>
+  <p class="portal-sub">Transfer amounts are atomically held from the source account's Available Balance until approved or blocked.</p>
+  <% if (!accounts || accounts.length < 2) { %>
+    <p class="portal-sub" style="margin:0;">You need at least 2 assigned MT5 accounts to transfer funds internally. <a href="/portal/kyc" class="ps-helper-link" style="margin-top:0;">Check KYC Status →</a></p>
+  <% } else { %>
+    <% const fd = formData || {}; %>
+    <form action="/portal/transfer" method="POST" novalidate>
+      <div class="form-grid-3">
+        <div class="form-group">
+          <label class="form-label" for="fromMt5Login">From Account *</label>
+          <select id="fromMt5Login" name="fromMt5Login" class="form-input<%= _fe.fromMt5Login ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.fromMt5Login ? 'true' : 'false' %>">
+            <option value="">Select source...</option>
+            <% accounts.forEach((acc) => { %>
+              <%
+                const accBal = Number(acc.balance || 0);
+                const accRes = Number(acc.reservedBalance || 0);
+                const accAvail = typeof acc.availableBalance === 'number'
+                  ? acc.availableBalance
+                  : Math.max(0, Math.round((accBal - accRes) * 100) / 100);
+                const accEq = Number(acc.equity || 0);
+              %>
+              <option value="<%= acc.loginNumber %>" <%= fd.fromMt5Login === acc.loginNumber ? 'selected' : '' %>>
+                <%= acc.loginNumber %> — Avail: <%= fmtUsd(accAvail) %> (Bal: <%= fmtUsd(accBal) %> | Eq: <%= fmtUsd(accEq) %>)
+              </option>
+            <% }) %>
+          </select>
+          <% if (_fe.fromMt5Login) { %><small class="field-error" data-field="fromMt5Login"><%= _fe.fromMt5Login %></small><% } %>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="toMt5Login">To Account *</label>
+          <select id="toMt5Login" name="toMt5Login" class="form-input<%= _fe.toMt5Login ? ' is-invalid' : '' %>" required aria-invalid="<%= _fe.toMt5Login ? 'true' : 'false' %>">
+            <option value="">Select destination...</option>
+            <% accounts.forEach((acc) => { %>
+              <%
+                const accBal = Number(acc.balance || 0);
+                const accRes = Number(acc.reservedBalance || 0);
+                const accAvail = typeof acc.availableBalance === 'number'
+                  ? acc.availableBalance
+                  : Math.max(0, Math.round((accBal - accRes) * 100) / 100);
+                const accEq = Number(acc.equity || 0);
+              %>
+              <option value="<%= acc.loginNumber %>" <%= fd.toMt5Login === acc.loginNumber ? 'selected' : '' %>>
+                <%= acc.loginNumber %> — Bal: <%= fmtUsd(accBal) %> (Held: <%= fmtUsd(accRes) %> | Avail: <%= fmtUsd(accAvail) %> | Eq: <%= fmtUsd(accEq) %>)
+              </option>
+            <% }) %>
+          </select>
+          <% if (_fe.toMt5Login) { %><small class="field-error" data-field="toMt5Login"><%= _fe.toMt5Login %></small><% } %>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="amount">Amount (USD) *</label>
+          <input type="text" id="amount" name="amount" inputmode="decimal" autocomplete="off" data-max-decimals="2" class="form-input ps-mono js-decimal-input<%= _fe.amount ? ' is-invalid' : '' %>" value="<%= fd.amount || '' %>" placeholder="0.00" required aria-invalid="<%= _fe.amount ? 'true' : 'false' %>">
+          <% if (_fe.amount) { %><small class="field-error" data-field="amount"><%= _fe.amount %></small><% } %>
+        </div>
+      </div>
+      <button type="submit" class="btn-primary">Submit Transfer Request</button>
+    </form>
+  <% } %>
+</div>
+
+<div class="portal-card">
+  <h2>Transfer History</h2>
+  <% if (!transfers || transfers.length === 0) { %>
+    <p class="portal-sub" style="margin:0;">No internal transfers yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="portal-table">
+        <thead><tr><th>Ref</th><th>From</th><th>To</th><th>Amount</th><th>Status</th><th>Admin Note</th></tr></thead>
+        <tbody>
+          <% transfers.forEach((t) => { %>
+            <tr>
+              <td class="ps-mono"><strong><%= t.referenceId %></strong></td>
+              <td class="ps-mono"><%= t.fromMt5Login %></td>
+              <td class="ps-mono"><%= t.toMt5Login %></td>
+              <td class="ps-mono"><%= fmtUsd(t.amount) %></td>
+              <td><span class="status-pill status-<%= t.status %>"><%= t.status %></span></td>
+              <td><%= t.adminNote || '—' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

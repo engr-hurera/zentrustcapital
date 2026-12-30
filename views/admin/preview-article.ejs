@@ -1,0 +1,149 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Admin Article Preview',
+  portalHeading: article ? article.articleTitle : 'Article Not Found',
+  portalSubtitle: article ? ((categoryName || 'Uncategorized') + ' · ' + Number(article.articleReadTime || 5) + ' min read') : 'The requested article could not be found.'
+}) %>
+
+<% if (!article) { %>
+  <div class="admin-card">
+    <p class="portal-sub">This article does not exist or may have been deleted.</p>
+    <a href="/admin/articles" class="btn-primary">← Back to Articles</a>
+  </div>
+<% } else { %>
+  <%
+    const aStatus = article.articleStatus || 'published';
+    const aTags = Array.isArray(article.articleTags) ? article.articleTags : [];
+    const aSections = Array.isArray(article.sections) ? article.sections : [];
+  %>
+
+  <div class="ps-detail-bar">
+    <div class="ps-detail-bar-left">
+      <nav class="ps-breadcrumb" aria-label="Breadcrumb">
+        <a href="/admin/portal">Admin</a>
+        <span>/</span>
+        <a href="/admin/articles">Articles</a>
+        <span>/</span>
+        <span><%= article.articleTitle %></span>
+      </nav>
+      <div class="ps-detail-title-row">
+        <h2><%= article.articleTitle %></h2>
+        <span class="status-pill status-<%= aStatus %>"><%= aStatus %></span>
+        <% if (article.articleIsFeatured) { %>
+          <span class="status-pill status-pending">Featured</span>
+        <% } %>
+      </div>
+    </div>
+    <div class="ps-detail-actions">
+      <a href="/admin/articles" class="btn-secondary">← Back to Articles</a>
+      <a href="/admin/edit-article/<%= article._id %>" class="btn-primary">Edit Article</a>
+    </div>
+  </div>
+
+  <div class="ps-detail-grid">
+    <div class="ps-detail-main">
+      <article class="admin-card">
+        <div class="ps-cover-frame">
+          <% if (article.safeCoverImage) { %>
+            <img src="<%= article.safeCoverImage %>" alt="<%= article.articleTitle %>">
+          <% } else { %>
+            <span class="ps-cover-emoji"><%= article.articleEmoji || '📊' %></span>
+          <% } %>
+        </div>
+
+        <% if (article.articleExcerpt) { %>
+          <p class="ps-lead"><%= article.articleExcerpt %></p>
+        <% } %>
+
+        <% if (article.articleKeyTakeaway) { %>
+          <div class="ps-takeaway">
+            <span class="ps-kicker">Key Takeaway</span>
+            <%= article.articleKeyTakeaway %>
+          </div>
+        <% } %>
+
+        <div class="ps-prose">
+          <% if (aSections.length > 0) { %>
+            <% aSections.forEach((sec) => { %>
+              <section>
+                <% if (sec.heading) { %>
+                  <h3><%= sec.heading %></h3>
+                <% } %>
+                <% if (sec.body) { %>
+                  <p><%= sec.body %></p>
+                <% } %>
+                <% if (Array.isArray(sec.bullets) && sec.bullets.length > 0) { %>
+                  <ul>
+                    <% sec.bullets.forEach((item) => { %>
+                      <li><%= item %></li>
+                    <% }) %>
+                  </ul>
+                <% } %>
+              </section>
+            <% }) %>
+          <% } else if (!article.articleExcerpt) { %>
+            <p>No body sections have been added to this article yet. Select <strong>Edit Article</strong> to write content.</p>
+          <% } %>
+        </div>
+      </article>
+    </div>
+
+    <aside class="ps-detail-rail" aria-label="Article metadata and actions">
+      <div class="admin-card">
+        <span class="ps-kicker">Article Metadata</span>
+        <div class="ps-meta-list">
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Author</span>
+            <span class="ps-meta-val"><%= article.articleAuthorName || 'Zain Ahmed' %></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Category</span>
+            <span class="ps-meta-val"><%= categoryName || 'Uncategorized' %></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Read Time</span>
+            <span class="ps-meta-val ps-mono"><%= Number(article.articleReadTime || 5) %> min</span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Status</span>
+            <span class="ps-meta-val"><span class="status-pill status-<%= aStatus %>"><%= aStatus %></span></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Sections</span>
+            <span class="ps-meta-val ps-mono"><%= aSections.length %></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Slug</span>
+            <span class="ps-meta-val ps-mono"><%= article.articleSlug || '—' %></span>
+          </div>
+        </div>
+      </div>
+
+      <% if (aTags.length > 0) { %>
+        <div class="admin-card">
+          <span class="ps-kicker">Topic Tags</span>
+          <div class="ps-tag-list">
+            <% aTags.forEach((tag) => { %>
+              <span class="ps-tag-chip">#<%= tag %></span>
+            <% }) %>
+          </div>
+        </div>
+      <% } %>
+
+      <div class="admin-card">
+        <span class="ps-kicker">Quick Actions</span>
+        <div class="ps-meta-list">
+          <a href="/admin/edit-article/<%= article._id %>" class="btn-primary">Edit Article</a>
+          <a href="/admin/articles" class="btn-secondary">← Back to Articles</a>
+        </div>
+      </div>
+    </aside>
+  </div>
+<% } %>
+
+<%- include('../partials/portal-shell-end') %>

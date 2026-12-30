@@ -1,0 +1,313 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .portal-banner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
+  .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .fund-note { font-size: 0.75rem; color: var(--ps-text-3); margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .prefs-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 12px; }
+  .mt5-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  .mt5-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--ps-border); }
+  .mt5-head h3 { font-size: 1.02rem; color: var(--ps-text); margin: 0; font-weight: 600; }
+  .mt5-bal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .cred-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--ps-border); }
+  .cred-label { font-size: 0.82rem; color: var(--ps-text-2); }
+  .cred-value-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .cred-val { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ps-text); word-break: break-all; }
+  .mt5-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+  @media (max-width: 960px) { .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 820px) { .mt5-grid { grid-template-columns: 1fr; } .prefs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 480px) { .stats-grid, .prefs-grid, .mt5-bal-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'user',
+  portalEyebrow: 'Trading & Funds',
+  portalHeading: 'My MT5 Accounts',
+  portalSubtitle: `Client UID: ${user?.clientUid || 'Pending'}`
+}) %>
+
+<%
+  const kycStatus = user?.kycStatus || 'not_submitted';
+  const prefs = user?.tradingPreferences || {};
+  const _funds = (typeof fundsSummary !== 'undefined' && fundsSummary)
+    ? fundsSummary
+    : { totalBalance: 0, totalReserved: 0, totalAvailable: 0, totalEquity: 0 };
+  const fmtUsd = (val) => '$' + Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+%>
+
+<% if (typeof noticeMessage !== 'undefined' && noticeMessage) { %>
+  <div class="portal-alert portal-alert--info" data-transient="1" role="status"><%= noticeMessage %></div>
+<% } %>
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<div class="stats-grid" aria-label="Live Funds Summary">
+  <div class="stat-card">
+    <div class="ps-stat-head">
+      <div class="stat-lbl">Total Funds</div>
+      <a href="/portal/accounts" class="ps-refresh-btn" title="Refresh live balances">↻ Refresh Balance</a>
+    </div>
+    <div class="stat-val ps-mono"><%= fmtUsd(_funds.totalBalance) %></div>
+    <div class="fund-note">Combined across <%= (accounts || []).length %> account(s)</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-lbl">Total Balance</div>
+    <div class="stat-val ps-mono"><%= fmtUsd(_funds.totalBalance) %></div>
+    <div class="fund-note">Held / Reserved: <%= fmtUsd(_funds.totalReserved) %></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-lbl">Available Balance</div>
+    <div class="stat-val ps-mono"><%= fmtUsd(_funds.totalAvailable) %></div>
+    <div class="fund-note">Ready to withdraw or transfer</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-lbl">Total Equity</div>
+    <div class="stat-val ps-mono"><%= fmtUsd(_funds.totalEquity) %></div>
+    <div class="fund-note">Live portfolio equity</div>
+  </div>
+</div>
+
+<div class="portal-card portal-banner">
+  <div>
+    <span class="status-pill status-<%= kycStatus %>">KYC: <%= kycStatus.replace('_', ' ') %></span>
+    <p class="portal-sub" style="margin:8px 0 0;">
+      <% if (kycStatus === 'approved') { %>
+        Your account is fully verified. Your assigned MT5 credentials and live balances are shown below.
+      <% } else if (kycStatus === 'pending') { %>
+        Your KYC documents are under review. Your live MT5 account will be assigned automatically upon approval.
+      <% } else if (kycStatus === 'rejected') { %>
+        Verification rejected: <%= user?.kycRejectionReason || 'Please re-submit clearer documents.' %>
+      <% } else { %>
+        Complete KYC verification to receive your live MT5 trading account (up to <%= typeof maxAccounts === 'number' ? maxAccounts : 3 %> total accounts).
+      <% } %>
+    </p>
+  </div>
+  <a href="/portal/kyc" class="btn-primary">
+    <%= (kycStatus === 'approved' || kycStatus === 'pending') ? 'View KYC Details' : 'Complete / View KYC' %>
+  </a>
+</div>
+
+<div class="portal-card">
+  <div class="ps-section-head">
+    <h2>Trading Preferences<%= (kycStatus === 'approved' || kycStatus === 'pending') ? ' (Locked)' : '' %></h2>
+    <% if (kycStatus === 'approved' || kycStatus === 'pending') { %>
+      <a href="/portal/settings" class="ps-helper-link" style="margin-top:0;">Request Change →</a>
+    <% } %>
+  </div>
+  <div class="prefs-grid">
+    <div class="ps-kv"><div class="ps-kv-label">Country</div><div class="ps-kv-value"><%= user?.country || 'N/A' %></div></div>
+    <div class="ps-kv"><div class="ps-kv-label">Account Type</div><div class="ps-kv-value"><%= prefs.accountType || 'Standard' %></div></div>
+    <div class="ps-kv"><div class="ps-kv-label">Leverage</div><div class="ps-kv-value"><%= prefs.leverage || '1:100' %></div></div>
+    <div class="ps-kv"><div class="ps-kv-label">Currency</div><div class="ps-kv-value"><%= prefs.currency || 'USD' %></div></div>
+  </div>
+</div>
+
+<% if (typeof canOpenAdditional !== 'undefined' && canOpenAdditional) { %>
+  <%
+    const _maxAcc = typeof maxAccounts === 'number' ? maxAccounts : 3;
+    const _types = Array.isArray(allowedAccountTypes) ? allowedAccountTypes : ['Standard', 'ECN', 'Raw Spread', 'Cent', 'Islamic'];
+    const _levs = Array.isArray(allowedLeverages) ? allowedLeverages : ['1:50', '1:100', '1:200', '1:500', '1:1000', '1:2000'];
+  %>
+  <div class="portal-card">
+    <div class="ps-step-head" style="margin-bottom:10px;">
+      <div>
+        <span class="ps-step-kicker">Additional Account</span>
+        <h2>Open Additional MT5 Account</h2>
+        <p class="portal-sub" style="margin:4px 0 0;">
+          Verified clients may hold up to <strong><%= _maxAcc %></strong> live MT5 accounts (<%= (accounts || []).length %> / <%= _maxAcc %> used).
+        </p>
+      </div>
+    </div>
+
+    <form
+      action="/portal/accounts/open-additional"
+      method="POST"
+      data-confirm="Open a new live MT5 trading account? One available account will be assigned to your profile and credentials will be emailed to you."
+      data-confirm-title="Open Additional MT5 Account"
+      data-confirm-btn="Open Account"
+    >
+      <div class="ps-grid-2" style="margin-bottom:14px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="newAccountType">Account Type</label>
+          <select id="newAccountType" name="accountType" class="form-input">
+            <% _types.forEach((t) => { %>
+              <option value="<%= t %>" <%= prefs.accountType === t ? 'selected' : '' %>><%= t %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="newLeverage">Leverage</label>
+          <select id="newLeverage" name="leverage" class="form-input">
+            <% _levs.forEach((lv) => { %>
+              <option value="<%= lv %>" <%= prefs.leverage === lv ? 'selected' : '' %>><%= lv %></option>
+            <% }) %>
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="btn-primary">Open Additional MT5 Account</button>
+    </form>
+  </div>
+<% } else if (kycStatus === 'approved' && (accounts || []).length >= (typeof maxAccounts === 'number' ? maxAccounts : 3)) { %>
+  <% const _limitMax = typeof maxAccounts === 'number' ? maxAccounts : 3; %>
+  <div class="portal-card" role="status">
+    <div class="portal-status-callout portal-status-callout--info" style="margin-top:0;">
+      <strong><%= (accounts || []).length %> / <%= _limitMax %> MT5 Accounts Active (Maximum Limit Reached)</strong>
+      <div style="margin-top:4px; color:var(--ps-text-2); font-size:0.82rem;">
+        To protect your financial and audit history, trading accounts cannot be self-deleted. Unused $0 accounts can only be archived by Admin/Support.
+      </div>
+    </div>
+  </div>
+<% } %>
+
+<% if (!accounts || accounts.length === 0) { %>
+  <div class="portal-card" style="text-align:center; padding:42px 24px;">
+    <h2 style="margin-bottom:10px;">No MT5 Accounts Assigned Yet</h2>
+    <p class="portal-sub" style="max-width:480px; margin:0 auto 20px;">
+      Once your KYC verification is approved by our compliance team, your MetaTrader 5 trading account will appear here automatically.
+    </p>
+    <a href="/portal/kyc" class="btn-secondary">Go to KYC Verification</a>
+  </div>
+<% } else { %>
+  <div class="mt5-grid">
+    <% accounts.forEach((acc, idx) => { %>
+      <%
+        const accBal = Number(acc.balance || 0);
+        const accRes = Number(acc.reservedBalance || 0);
+        const accAvail = typeof acc.availableBalance === 'number'
+          ? acc.availableBalance
+          : Math.max(0, Math.round((accBal - accRes) * 100) / 100);
+        const accEq = Number(acc.equity || 0);
+      %>
+      <div class="portal-card" id="item-<%= acc.loginNumber %>" style="margin-bottom:0;">
+        <div class="mt5-head">
+          <h3>MT5 Account #<%= idx + 1 %></h3>
+          <span class="status-pill status-approved"><%= acc.accountType %> · <%= acc.currency %></span>
+        </div>
+
+        <div class="mt5-bal-grid">
+          <div class="ps-kv">
+            <div class="ps-kv-label">Balance</div>
+            <div class="ps-kv-value ps-mono"><%= fmtUsd(accBal) %></div>
+          </div>
+          <div class="ps-kv">
+            <div class="ps-kv-label">Reserved / Held</div>
+            <div class="ps-kv-value ps-mono"><%= fmtUsd(accRes) %></div>
+          </div>
+          <div class="ps-kv">
+            <div class="ps-kv-label">Available Balance</div>
+            <div class="ps-kv-value ps-mono"><%= fmtUsd(accAvail) %></div>
+          </div>
+          <div class="ps-kv">
+            <div class="ps-kv-label">Equity</div>
+            <div class="ps-kv-value ps-mono"><%= fmtUsd(accEq) %></div>
+          </div>
+        </div>
+
+        <div class="cred-row">
+          <span class="cred-label">Login Number</span>
+          <div class="cred-value-group">
+            <span class="cred-val"><%= acc.loginNumber %></span>
+            <button type="button" class="mini-btn js-copy-btn" data-copy="<%= acc.loginNumber %>">Copy</button>
+          </div>
+        </div>
+
+        <%
+          const _mReset = Boolean(acc.masterPasswordResetAt);
+          const _mBadge = acc.masterSourceLabel || (_mReset && typeof formatPortalDateTime === 'function' ? 'Reset · ' + formatPortalDateTime(acc.masterPasswordResetAt) : 'Original · Imported');
+          const _iReset = Boolean(acc.investorPasswordResetAt);
+          const _iBadge = acc.investorSourceLabel || (_iReset && typeof formatPortalDateTime === 'function' ? 'Reset · ' + formatPortalDateTime(acc.investorPasswordResetAt) : 'Original · Imported');
+        %>
+        <div class="cred-row">
+          <div class="cred-label-stack">
+            <span class="cred-label">Master Password</span>
+            <span class="ps-source-badge <%= _mReset ? 'ps-source-badge--reset' : '' %>" id="master-source-<%= acc._id %>"><%= _mBadge %></span>
+          </div>
+          <div class="cred-value-group">
+            <span class="cred-val" id="master-pw-<%= acc._id %>">••••••••••••</span>
+            <button type="button" class="mini-btn js-toggle-secret" data-account-id="<%= acc._id %>" data-field="masterPassword" data-target="master-pw-<%= acc._id %>" data-source-target="master-source-<%= acc._id %>" aria-pressed="false">Show</button>
+            <button type="button" class="mini-btn js-copy-secret" data-account-id="<%= acc._id %>" data-field="masterPassword" data-source-target="master-source-<%= acc._id %>">Copy</button>
+          </div>
+        </div>
+
+        <div class="cred-row">
+          <div class="cred-label-stack">
+            <span class="cred-label">Investor Password</span>
+            <span class="ps-source-badge <%= _iReset ? 'ps-source-badge--reset' : '' %>" id="investor-source-<%= acc._id %>"><%= _iBadge %></span>
+          </div>
+          <div class="cred-value-group">
+            <span class="cred-val" id="investor-pw-<%= acc._id %>">••••••••••••</span>
+            <button type="button" class="mini-btn js-toggle-secret" data-account-id="<%= acc._id %>" data-field="investorPassword" data-target="investor-pw-<%= acc._id %>" data-source-target="investor-source-<%= acc._id %>" aria-pressed="false">Show</button>
+            <button type="button" class="mini-btn js-copy-secret" data-account-id="<%= acc._id %>" data-field="investorPassword" data-source-target="investor-source-<%= acc._id %>">Copy</button>
+          </div>
+        </div>
+
+        <div class="cred-row">
+          <span class="cred-label">Server Name</span>
+          <div class="cred-value-group">
+            <span class="cred-val"><%= acc.serverName %></span>
+            <button type="button" class="mini-btn js-copy-btn" data-copy="<%= acc.serverName %>">Copy</button>
+          </div>
+        </div>
+
+        <div class="cred-row">
+          <span class="cred-label">Leverage</span>
+          <span class="cred-val"><%= acc.leverage %></span>
+        </div>
+
+        <div class="cred-row" style="border-bottom:none;">
+          <span class="cred-label">Opened / Assigned</span>
+          <span class="cred-val ps-mono ps-time-cell">
+            <%= (typeof formatPortalDateTime === 'function' && acc.assignedAt) ? formatPortalDateTime(acc.assignedAt) : '—' %>
+          </span>
+        </div>
+
+        <div class="mt5-footer">
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <form
+              action="/portal/accounts/<%= acc._id %>/reset-password"
+              method="POST"
+              data-confirm="Securely generate a new 12-character Master Password for MT5 <%= acc.loginNumber %>? For security, no password is sent by email—you will receive a security alert and can view it here in your portal."
+              data-confirm-title="Reset Master Password"
+              data-confirm-btn="Reset Password"
+            >
+              <input type="hidden" name="passwordType" value="master">
+              <button type="submit" class="btn-secondary">Reset Master Password</button>
+            </form>
+            <form
+              action="/portal/accounts/<%= acc._id %>/reset-password"
+              method="POST"
+              data-confirm="Securely generate a new 12-character Investor Password for MT5 <%= acc.loginNumber %>? For security, no password is sent by email—you will receive a security alert and can view it here in your portal."
+              data-confirm-title="Reset Investor Password"
+              data-confirm-btn="Reset Password"
+            >
+              <input type="hidden" name="passwordType" value="investor">
+              <button type="submit" class="btn-secondary">Reset Investor Password</button>
+            </form>
+          </div>
+          <%
+            const _mSync = Boolean(acc.masterSyncPending) || (!acc.masterSyncPending && !acc.investorSyncPending && acc.passwordResetRequested && acc.passwordResetType === 'master');
+            const _iSync = Boolean(acc.investorSyncPending) || (!acc.masterSyncPending && !acc.investorSyncPending && acc.passwordResetRequested && acc.passwordResetType === 'investor');
+            const _anySync = _mSync || _iSync || Boolean(acc.passwordResetRequested);
+            const _syncLabel = (_mSync && _iSync)
+              ? 'MASTER + INVESTOR SYNC'
+              : (_mSync ? 'MASTER SYNC' : (_iSync ? 'INVESTOR SYNC' : 'MT5 Sync Pending'));
+          %>
+          <% if (_anySync) { %>
+            <% const _resetAt = (typeof formatPortalDateTime === 'function' && acc.passwordResetRequestedAt) ? formatPortalDateTime(acc.passwordResetRequestedAt) : ''; %>
+            <span class="status-pill <%= (_mSync && _iSync) ? 'ps-sync-badge--both' : 'status-pending' %>">
+              <%= _syncLabel %><%= _resetAt ? ' · ' + _resetAt : '' %>
+            </span>
+          <% } %>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+<% } %>
+
+<%- include('../partials/portal-shell-end', { portalExtraScripts: ['/js/portal-accounts.js'] }) %>

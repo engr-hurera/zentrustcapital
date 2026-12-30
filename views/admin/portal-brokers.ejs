@@ -1,0 +1,115 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+<style>
+  .dir-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .dir-search { display: flex; gap: 8px; flex: 1 1 280px; max-width: 440px; }
+  .dir-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .row-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  @media (max-width: 720px) { .dir-stats { grid-template-columns: 1fr; } }
+</style>
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Content Management',
+  portalHeading: 'Manage Brokers',
+  portalSubtitle: 'Add, review, edit, and track broker listings directly inside the Admin Portal.'
+}) %>
+
+<div class="dir-stats">
+  <div class="stat-tile">
+    <div class="stat-num"><%= brokers.length %></div>
+    <div class="stat-lbl">Listed Brokers</div>
+  </div>
+  <div class="stat-tile">
+    <div class="stat-num"><%= activeCount %></div>
+    <div class="stat-lbl">Active Listings</div>
+  </div>
+  <div class="stat-tile">
+    <div class="stat-num"><%= totalClicks %></div>
+    <div class="stat-lbl">Tracked Clicks</div>
+  </div>
+</div>
+
+<div class="admin-card">
+  <div class="dir-toolbar">
+    <form action="/admin/brokers" method="GET" class="dir-search">
+      <input
+        type="text"
+        name="q"
+        class="form-input"
+        placeholder="Search by broker name or slug..."
+        value="<%= searchQuery %>"
+        maxlength="80"
+        aria-label="Search brokers"
+      >
+      <button type="submit" class="btn-secondary">Search</button>
+    </form>
+    <div class="row-actions">
+      <% if (searchQuery) { %>
+        <a href="/admin/brokers" class="mini-btn">Clear</a>
+      <% } %>
+      <a href="/admin/add-broker" class="btn-primary">+ Add Broker</a>
+    </div>
+  </div>
+
+  <% if (!brokers || brokers.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No brokers found matching your search.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Broker</th>
+            <th>Status</th>
+            <th>Rating</th>
+            <th>Leverage / Deposit</th>
+            <th>Clicks</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% brokers.forEach((b) => { %>
+            <% const bStatus = b.status || 'active'; %>
+            <tr>
+              <td data-label="Broker">
+                <div class="ps-cell-val">
+                  <strong><%= b.brokerName %></strong>
+                  <div style="font-size:0.78rem; color:var(--pages-text3);"><%= b.brokerSlug || '—' %></div>
+                </div>
+              </td>
+              <td data-label="Status">
+                <span class="status-pill status-<%= bStatus %>"><%= bStatus %></span>
+              </td>
+              <td data-label="Rating"><%= typeof b.brokerRating === 'number' ? b.brokerRating.toFixed(1) : '—' %></td>
+              <td data-label="Leverage / Deposit">
+                <%= b.brokerLeverage || '—' %> / $<%= typeof b.brokerMinDeposit === 'number' ? b.brokerMinDeposit : 0 %>
+              </td>
+              <td class="ps-mono" data-label="Clicks"><%= Number(b.clickCount || 0) %></td>
+              <td class="actions-cell" data-label="Actions">
+                <div class="row-actions">
+                  <% if (bStatus !== 'paused' && bStatus !== 'draft') { %>
+                    <a href="/admin/brokers/<%= b._id %>/preview" class="mini-btn">View</a>
+                  <% } %>
+                  <a href="/admin/edit-broker/<%= b._id %>?editing=true" class="mini-btn">Edit</a>
+                  <form
+                    action="/admin/delete-broker/<%= b._id %>"
+                    method="POST"
+                    style="margin:0;"
+                    data-confirm="Delete broker &quot;<%= b.brokerName %>&quot;? This action cannot be undone."
+                    data-confirm-title="Delete Broker"
+                  >
+                    <button type="submit" class="mini-btn bad">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

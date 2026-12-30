@@ -1,0 +1,170 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Command Center',
+  portalHeading: 'Clients Directory',
+  portalSubtitle: 'Inspect and manage registered traders, KYC verification documents, email status, and assigned MT5 accounts.'
+}) %>
+
+<% if (typeof successMessage !== 'undefined' && successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (typeof errorMessage !== 'undefined' && errorMessage) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<% const _fmtDt = (v) => (typeof formatPortalDateTime === 'function' ? formatPortalDateTime(v) : (v ? new Date(v).toLocaleString('en-US') : '—')); %>
+<% const _reqFieldLabels = { fullName: 'Full Name', phone: 'Phone Number', country: 'Country', email: 'Email Address', tradingPreferences: 'Trading Preferences' }; %>
+
+<% if (typeof pendingChangeRequests !== 'undefined' && Array.isArray(pendingChangeRequests) && pendingChangeRequests.length > 0) { %>
+  <div class="admin-card" id="pending-change-requests">
+    <div class="ps-section-head">
+      <h2>Pending Detail Change Requests (<%= pendingChangeRequests.length %>)</h2>
+      <span class="status-pill status-pending">Action Required</span>
+    </div>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Client</th>
+            <th>Field</th>
+            <th>Current → Requested</th>
+            <th>Reason</th>
+            <th>Requested At</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% pendingChangeRequests.forEach((cr) => { %>
+            <% const crUser = cr.user || {}; %>
+            <tr id="item-<%= cr._id %>">
+              <td data-label="Client">
+                <div class="ps-cell-val">
+                  <% if (crUser._id) { %>
+                    <a href="/admin/clients/<%= crUser._id %>#change-requests" class="doc-link"><strong><%= crUser.fullName || 'Client' %></strong></a>
+                  <% } else { %>
+                    <strong><%= crUser.fullName || 'Client' %></strong>
+                  <% } %>
+                  <div class="ps-mono" style="font-size:0.74rem; color:var(--pages-text3);"><%= crUser.clientUid || crUser.email || '—' %></div>
+                </div>
+              </td>
+              <td data-label="Field"><strong><%= _reqFieldLabels[cr.field] || cr.field %></strong></td>
+              <td data-label="Current → New" style="font-size:0.82rem;">
+                <div class="ps-cell-val">
+                  <span style="color:var(--pages-text3);"><%= cr.currentValue || '—' %></span>
+                  <span style="margin:0 4px;">→</span>
+                  <strong><%= cr.requestedValue %></strong>
+                </div>
+              </td>
+              <td data-label="Reason" style="font-size:0.8rem; max-width:220px;"><div class="ps-cell-val"><%= cr.reason %></div></td>
+              <td data-label="Requested At" class="ps-mono ps-time-cell"><%= _fmtDt(cr.createdAt) %></td>
+              <td data-label="Actions" class="actions-cell">
+                <div class="action-stack">
+                  <form action="/admin/change-requests/<%= cr._id %>/approve" method="POST">
+                    <button type="submit" class="btn-primary btn-sm">Approve &amp; Apply</button>
+                  </form>
+                  <form action="/admin/change-requests/<%= cr._id %>/reject" method="POST" class="ps-revoke-form" style="margin-top:0;">
+                    <input type="text" name="adminNote" class="form-input ps-revoke-input" placeholder="Optional note..." maxlength="400">
+                    <button type="submit" class="btn-secondary btn-sm">Reject</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% } %>
+
+<div class="admin-card">
+  <form action="/admin/clients" method="GET" class="ps-search-bar" role="search">
+    <input
+      type="search"
+      id="clientSearchInput"
+      name="q"
+      class="form-input"
+      value="<%= searchQuery || '' %>"
+      placeholder="Search by name, email, or 8-digit Client UID..."
+      maxlength="80"
+    >
+    <button type="submit" class="btn-primary">Search</button>
+    <% if (searchQuery) { %>
+      <a href="/admin/clients" class="btn-secondary">Clear</a>
+    <% } %>
+    <span style="margin-left:auto; font-size:0.82rem; color:var(--pages-text2);">
+      Showing <strong><%= totalMatches %></strong> client(s)<%= searchQuery ? ` for "${searchQuery}"` : '' %>
+    </span>
+  </form>
+
+  <% if (!clients || clients.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:12px 0 0;">No clients matched your query.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table ps-table-compact">
+        <thead>
+          <tr>
+            <th>Client</th>
+            <th>Client UID</th>
+            <th>Country</th>
+            <th>Verification</th>
+            <th>MT5</th>
+            <th>Status</th>
+            <th>Joined</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% clients.forEach((c) => { %>
+            <tr>
+              <td data-label="Client">
+                <div class="ps-cell-val">
+                  <strong><%= c.fullName %></strong><br>
+                  <span style="color:var(--pages-text3); font-size:0.75rem;"><%= c.email %></span>
+                  <% const _pendCount = Number(c.pendingChangeCount || 0); %>
+                  <% if (_pendCount > 0) { %>
+                    <div>
+                      <a href="/admin/clients/<%= c._id %>#change-requests" class="ps-pending-badge">
+                        <%= _pendCount %> Pending <%= _pendCount === 1 ? 'Change' : 'Changes' %>
+                      </a>
+                    </div>
+                  <% } %>
+                </div>
+              </td>
+              <td data-label="Client UID" class="ps-mono"><%= c.clientUid || 'Pending' %></td>
+              <td data-label="Country"><%= c.country || '—' %></td>
+              <td data-label="Verification">
+                <div class="ps-verify-stack">
+                  <span class="status-pill <%= c.emailVerified ? 'status-verified' : 'status-unverified' %>">
+                    <%= c.emailVerified ? 'Email Verified' : 'Unverified' %>
+                  </span>
+                  <span class="status-pill status-<%= c.kycStatus || 'not_submitted' %>">
+                    KYC: <%= String(c.kycStatus || 'not_submitted').replace('_', ' ') %>
+                  </span>
+                </div>
+              </td>
+              <td data-label="MT5 Accounts"><strong><%= c.mt5Count %></strong></td>
+              <td data-label="Status">
+                <span class="status-pill status-<%= c.status || 'active' %>">
+                  <%= c.status || 'active' %>
+                </span>
+              </td>
+              <td data-label="Joined" class="ps-mono ps-time-cell">
+                <%= (typeof formatPortalDateTime === 'function' && c.createdAt) ? formatPortalDateTime(c.createdAt) : (c.createdAt ? new Date(c.createdAt).toLocaleString('en-US') : '—') %>
+              </td>
+              <td data-label="Actions" class="actions-cell">
+                <a href="/admin/clients/<%= c._id %>" class="btn-secondary btn-sm">View Details</a>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

@@ -1,0 +1,291 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<% if (isLoggedIn) { %>
+  <link rel="stylesheet" href="/css/portal-shell.css">
+<% } else { %>
+  <link rel="stylesheet" href="/css/header.css">
+<% } %>
+<style>
+  .sig-toolbar {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+    gap: 12px; margin-bottom: 18px;
+  }
+  .sig-live-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+    font-size: 0.76rem; font-weight: 700; background: rgba(34,197,94,0.14); color: var(--pages-green, #16a34a);
+  }
+  .sig-section-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin: 22px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--pages-border);
+  }
+  .sig-section-head--top { margin-top: 0; }
+  .sig-section-title {
+    margin: 0; font-size: 1rem; font-weight: 700; color: var(--pages-text);
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .sig-section-title--past { color: var(--pages-text2); }
+  .sig-count-badge {
+    font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    border: 1px solid var(--pages-border); color: var(--pages-text2); background: var(--pages-bg2);
+  }
+  .sig-count-badge--active {
+    border-color: rgba(34,197,94,0.4); color: var(--pages-green, #16a34a); background: rgba(34,197,94,0.12);
+  }
+  .signals-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .sig-card--active { border-color: rgba(212,175,55,0.45); }
+  .sig-card--past { opacity: 0.72; filter: grayscale(0.28); }
+  .sig-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; gap: 10px; }
+  .sig-symbol { font-size: 1.2rem; font-weight: 800; color: var(--pages-text); }
+  .sig-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .dir-pill { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; }
+  .dir-BUY { background: rgba(34,197,94,0.16); color: var(--pages-green, #16a34a); }
+  .dir-SELL { background: rgba(239,68,68,0.16); color: var(--pages-red, #ef4444); }
+  .sig-status-pill {
+    display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.68rem;
+    font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  }
+  .sig-status-pill--active { background: rgba(34,197,94,0.14); color: var(--pages-green, #16a34a); }
+  .sig-status-pill--expired, .sig-status-pill--closed { background: rgba(148,163,184,0.18); color: var(--pages-text2); }
+  .sig-status-pill--hit_tp { background: rgba(212,175,55,0.2); color: var(--pages-gold); }
+  .sig-status-pill--hit_sl { background: rgba(239,68,68,0.15); color: var(--pages-red, #ef4444); }
+  .sig-meta-time {
+    font-size: 0.74rem; color: var(--pages-text3); margin-top: 4px; line-height: 1.45;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+  }
+  .sig-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--pages-border); font-size: 0.9rem; gap: 10px; }
+  .sig-row:last-child { border-bottom: none; }
+  .sig-key { color: var(--pages-text2); }
+  .sig-val-wrap { display: flex; align-items: center; gap: 8px; }
+  .sig-val { font-weight: 700; color: var(--pages-text); font-family: 'JetBrains Mono', ui-monospace, monospace; }
+  .sig-copy-btn {
+    border: 1px solid var(--pages-border); background: var(--pages-bg2); color: var(--pages-text2);
+    border-radius: 6px; padding: 3px 8px; font-size: 0.72rem; font-weight: 600; cursor: pointer;
+  }
+  .sig-copy-btn:hover { border-color: var(--pages-gold); color: var(--pages-text); }
+  .sig-quote-chip {
+    display: inline-block; margin-top: 4px; font-size: 0.75rem; font-family: 'JetBrains Mono', ui-monospace, monospace;
+    color: var(--pages-gold);
+  }
+  .sig-notes { font-size: 0.84rem; color: var(--pages-text2); margin: 12px 0 0; }
+  .pub-card { background: var(--pages-card-bg); border: 1px solid var(--pages-border); border-radius: 14px; padding: 22px; margin-bottom: 18px; }
+  .pub-alert { padding: 14px 18px; border-radius: 10px; margin-bottom: 20px; background: rgba(212,168,83,0.14); border: 1px solid rgba(212,168,83,0.4); color: var(--pages-text); font-size: 0.9rem; }
+  @media (max-width: 720px) { .signals-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<%
+  const _allSignals = Array.isArray(signals) ? signals : [];
+  const _activeList = Array.isArray(activeSignals)
+    ? activeSignals
+    : _allSignals.filter((s) => (s.effectiveStatus || s.status || 'active') === 'active');
+  const _pastList = Array.isArray(pastSignals)
+    ? pastSignals
+    : _allSignals.filter((s) => (s.effectiveStatus || s.status || 'active') !== 'active');
+  const _statusLabel = function (st) {
+    return String(st || 'active').replace(/_/g, ' ').toUpperCase();
+  };
+%>
+<% if (isLoggedIn) { %>
+  <%- include('../partials/portal-shell-start', {
+    portalRole: (currentUser && currentUser.role === 'admin') ? 'admin' : 'user',
+    portalEyebrow: 'Tools & Social',
+    portalHeading: 'Live Trading Signals',
+    portalSubtitle: 'Auto-refreshing active trade setups with PKT timestamps and archived past signals.'
+  }) %>
+
+  <div class="sig-toolbar">
+    <span class="sig-live-pill" id="signalsLiveStatus">Live · Auto-refresh every 15s</span>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <span style="font-size:0.8rem; color:var(--pages-text3);" id="signalsUpdatedAt">Just loaded</span>
+      <button type="button" class="mini-btn" id="signalsRefreshBtn">Refresh Now</button>
+    </div>
+  </div>
+
+  <div class="sig-section-head sig-section-head--top">
+    <h2 class="sig-section-title">Live Active Signals</h2>
+    <span class="sig-count-badge sig-count-badge--active" id="activeSignalsCount"><%= _activeList.length %> Active</span>
+  </div>
+
+  <div class="signals-grid" id="portalActiveSignalsContainer">
+    <% if (_activeList.length === 0) { %>
+      <div class="portal-card" style="color:var(--pages-text2); grid-column:1 / -1; margin-bottom:0;">No live active trading signals right now.</div>
+    <% } else { %>
+      <% _activeList.forEach((s) => { %>
+        <div class="portal-card sig-card--active" style="margin-bottom:0;">
+          <div class="sig-head">
+            <div>
+              <div class="sig-symbol"><%= s.symbol %></div>
+              <div style="font-size:0.78rem; color:var(--pages-text3);"><%= s.timeframe %></div>
+              <div class="sig-meta-time">
+                <div>Generated: <%= s.createdAtFormatted || '—' %></div>
+                <div>Expires: <%= s.expiresAtFormatted || 'No Auto-Expiry' %></div>
+              </div>
+            </div>
+            <div class="sig-badges">
+              <span class="dir-pill dir-<%= s.direction %>"><%= s.direction %></span>
+              <span class="sig-status-pill sig-status-pill--active">ACTIVE</span>
+            </div>
+          </div>
+          <div class="sig-row">
+            <span class="sig-key">Entry Price</span>
+            <span class="sig-val-wrap">
+              <span class="sig-val"><%= s.entryPrice %></span>
+              <button type="button" class="sig-copy-btn" data-copy-value="<%= s.entryPrice %>">Copy</button>
+            </span>
+          </div>
+          <div class="sig-row">
+            <span class="sig-key">Stop Loss</span>
+            <span class="sig-val-wrap">
+              <span class="sig-val"><%= s.stopLoss %></span>
+              <button type="button" class="sig-copy-btn" data-copy-value="<%= s.stopLoss %>">Copy</button>
+            </span>
+          </div>
+          <div class="sig-row">
+            <span class="sig-key">Take Profit</span>
+            <span class="sig-val-wrap">
+              <span class="sig-val"><%= s.takeProfit %></span>
+              <button type="button" class="sig-copy-btn" data-copy-value="<%= s.takeProfit %>">Copy</button>
+            </span>
+          </div>
+          <% if (s.notes) { %>
+            <p class="sig-notes"><%= s.notes %></p>
+          <% } %>
+        </div>
+      <% }) %>
+    <% } %>
+  </div>
+
+  <div class="sig-section-head">
+    <h2 class="sig-section-title sig-section-title--past">Past / Closed Signals</h2>
+    <span class="sig-count-badge" id="pastSignalsCount"><%= _pastList.length %> Past</span>
+  </div>
+
+  <div class="signals-grid" id="portalPastSignalsContainer">
+    <% if (_pastList.length === 0) { %>
+      <div class="portal-card sig-card--past" style="color:var(--pages-text2); grid-column:1 / -1; margin-bottom:0;">No past or expired signals yet.</div>
+    <% } else { %>
+      <% _pastList.forEach((s) => { const eff = s.effectiveStatus || s.status || 'expired'; %>
+        <div class="portal-card sig-card--past" style="margin-bottom:0;">
+          <div class="sig-head">
+            <div>
+              <div class="sig-symbol"><%= s.symbol %></div>
+              <div style="font-size:0.78rem; color:var(--pages-text3);"><%= s.timeframe %></div>
+              <div class="sig-meta-time">
+                <div>Generated: <%= s.createdAtFormatted || '—' %></div>
+                <div>Expires: <%= s.expiresAtFormatted || '—' %></div>
+              </div>
+            </div>
+            <div class="sig-badges">
+              <span class="dir-pill dir-<%= s.direction %>"><%= s.direction %></span>
+              <span class="sig-status-pill sig-status-pill--<%= eff %>"><%= _statusLabel(eff) %></span>
+            </div>
+          </div>
+          <div class="sig-row">
+            <span class="sig-key">Entry Price</span>
+            <span class="sig-val"><%= s.entryPrice %></span>
+          </div>
+          <div class="sig-row">
+            <span class="sig-key">Stop Loss</span>
+            <span class="sig-val"><%= s.stopLoss %></span>
+          </div>
+          <div class="sig-row">
+            <span class="sig-key">Take Profit</span>
+            <span class="sig-val"><%= s.takeProfit %></span>
+          </div>
+          <% if (s.notes) { %>
+            <p class="sig-notes"><%= s.notes %></p>
+          <% } %>
+        </div>
+      <% }) %>
+    <% } %>
+  </div>
+
+  <%- include('../partials/portal-shell-end', { portalExtraScripts: ['/js/portal-signals.js'] }) %>
+<% } else { %>
+  <body>
+    <%- include('../partials/header') %>
+    <div class="page-wrapper">
+      <div class="page-header">
+        <div class="container">
+          <div class="breadcrumb"><a href="/">Home</a><span>/</span><span>Trading Signals</span></div>
+          <h1>Live Trading <span class="text-gold">Signals</span></h1>
+        </div>
+      </div>
+      <section class="section">
+        <div class="container">
+          <div class="pub-alert" role="note">
+            <strong>Members Only:</strong> Please <a href="/login" class="text-gold">log in</a> to unlock Entry Price, Stop Loss, Take Profit, and analyst notes.
+          </div>
+
+          <div class="sig-section-head sig-section-head--top">
+            <h2 class="sig-section-title">Live Active Signals</h2>
+            <span class="sig-count-badge sig-count-badge--active"><%= _activeList.length %> Active</span>
+          </div>
+          <% if (_activeList.length === 0) { %>
+            <div class="pub-card" style="color:var(--pages-text2);">No live active trading signals right now.</div>
+          <% } else { %>
+            <div class="signals-grid">
+              <% _activeList.forEach((s) => { %>
+                <div class="pub-card sig-card--active" style="margin-bottom:0;">
+                  <div class="sig-head">
+                    <div>
+                      <div class="sig-symbol"><%= s.symbol %></div>
+                      <div style="font-size:0.78rem; color:var(--pages-text3);"><%= s.timeframe %></div>
+                      <div class="sig-meta-time">
+                        <div>Generated: <%= s.createdAtFormatted || '—' %></div>
+                        <div>Expires: <%= s.expiresAtFormatted || 'No Auto-Expiry' %></div>
+                      </div>
+                    </div>
+                    <div class="sig-badges">
+                      <span class="dir-pill dir-<%= s.direction %>"><%= s.direction %></span>
+                      <span class="sig-status-pill sig-status-pill--active">ACTIVE</span>
+                    </div>
+                  </div>
+                  <p style="font-size:0.86rem; color:var(--pages-text2); margin:10px 0 0;">
+                    Entry / SL / TP hidden — <a href="/login" class="text-gold">Log in to view →</a>
+                  </p>
+                </div>
+              <% }) %>
+            </div>
+          <% } %>
+
+          <div class="sig-section-head">
+            <h2 class="sig-section-title sig-section-title--past">Past / Closed Signals</h2>
+            <span class="sig-count-badge"><%= _pastList.length %> Past</span>
+          </div>
+          <% if (_pastList.length === 0) { %>
+            <div class="pub-card sig-card--past" style="color:var(--pages-text2);">No past or expired signals yet.</div>
+          <% } else { %>
+            <div class="signals-grid">
+              <% _pastList.forEach((s) => { const eff = s.effectiveStatus || s.status || 'expired'; %>
+                <div class="pub-card sig-card--past" style="margin-bottom:0;">
+                  <div class="sig-head">
+                    <div>
+                      <div class="sig-symbol"><%= s.symbol %></div>
+                      <div style="font-size:0.78rem; color:var(--pages-text3);"><%= s.timeframe %></div>
+                      <div class="sig-meta-time">
+                        <div>Generated: <%= s.createdAtFormatted || '—' %></div>
+                        <div>Expires: <%= s.expiresAtFormatted || '—' %></div>
+                      </div>
+                    </div>
+                    <div class="sig-badges">
+                      <span class="dir-pill dir-<%= s.direction %>"><%= s.direction %></span>
+                      <span class="sig-status-pill sig-status-pill--<%= eff %>"><%= _statusLabel(eff) %></span>
+                    </div>
+                  </div>
+                  <p style="font-size:0.86rem; color:var(--pages-text2); margin:10px 0 0;">
+                    Entry / SL / TP hidden — <a href="/login" class="text-gold">Log in to view →</a>
+                  </p>
+                </div>
+              <% }) %>
+            </div>
+          <% } %>
+        </div>
+      </section>
+    </div>
+    <%- include('../partials/footer') %>
+    <script src="/js/theme.js"></script>
+    <script src="/js/script.js"></script>
+  </body>
+  </html>
+<% } %>

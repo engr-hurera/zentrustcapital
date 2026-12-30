@@ -1,0 +1,136 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Admin Lesson Preview',
+  portalHeading: lesson ? lesson.title : 'Lesson Not Found',
+  portalSubtitle: lesson ? (lesson.category + ' · ' + lesson.lessonCountLabel) : 'The requested lesson could not be found.'
+}) %>
+
+<% if (!lesson) { %>
+  <div class="admin-card">
+    <p class="portal-sub">This lesson does not exist or may have been deleted.</p>
+    <a href="/admin/education" class="btn-primary">← Back to Education</a>
+  </div>
+<% } else { %>
+  <%
+    const lvlClass = lesson.level === 'Advanced'
+      ? 'level-advanced'
+      : lesson.level === 'Intermediate'
+        ? 'level-intermediate'
+        : 'level-beginner';
+    const bodyParas = Array.isArray(paragraphs) ? paragraphs : [];
+  %>
+
+  <div class="ps-detail-bar">
+    <div class="ps-detail-bar-left">
+      <nav class="ps-breadcrumb" aria-label="Breadcrumb">
+        <a href="/admin/portal">Admin</a>
+        <span>/</span>
+        <a href="/admin/education">Education</a>
+        <span>/</span>
+        <span><%= lesson.title %></span>
+      </nav>
+      <div class="ps-detail-title-row">
+        <h2><%= lesson.iconEmoji || '📘' %> <%= lesson.title %></h2>
+        <span class="status-pill <%= lesson.isPublished ? 'status-published' : 'status-hidden' %>">
+          <%= lesson.isPublished ? 'Published' : 'Hidden' %>
+        </span>
+        <span class="level-badge <%= lvlClass %>"><%= lesson.level %></span>
+      </div>
+    </div>
+    <div class="ps-detail-actions">
+      <a href="/admin/education" class="btn-secondary">← Back to Education</a>
+      <a href="/admin/education?edit=<%= lesson._id %>" class="btn-primary">Edit Lesson</a>
+    </div>
+  </div>
+
+  <div class="ps-detail-grid">
+    <div class="ps-detail-main">
+      <article class="admin-card">
+        <% if (lesson.summary) { %>
+          <p class="ps-lead"><%= lesson.summary %></p>
+        <% } %>
+
+        <% if (lesson.safeVideoUrl) { %>
+          <div class="ps-video-box">
+            <div>
+              <span class="ps-kicker">Attached Video Recording</span>
+              <span class="ps-mono portal-sub"><%= lesson.safeVideoUrl %></span>
+            </div>
+            <a href="<%= lesson.safeVideoUrl %>" target="_blank" rel="noopener noreferrer" class="btn-secondary">Open Video →</a>
+          </div>
+        <% } %>
+
+        <hr class="ps-divider">
+
+        <div class="ps-prose">
+          <% if (bodyParas.length > 0) { %>
+            <% bodyParas.forEach((para) => { %>
+              <p><%= para %></p>
+            <% }) %>
+          <% } else { %>
+            <p>No lesson content has been added yet. Select <strong>Edit Lesson</strong> to draft the curriculum body.</p>
+          <% } %>
+        </div>
+      </article>
+    </div>
+
+    <aside class="ps-detail-rail" aria-label="Lesson specs and actions">
+      <div class="admin-card">
+        <span class="ps-kicker">Lesson Specifications</span>
+        <div class="ps-meta-list">
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Track</span>
+            <span class="ps-meta-val"><%= lesson.sectionType || '—' %></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Level</span>
+            <span class="ps-meta-val"><span class="level-badge <%= lvlClass %>"><%= lesson.level %></span></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Category</span>
+            <span class="ps-meta-val"><%= lesson.category || '—' %></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Step</span>
+            <span class="ps-meta-val ps-mono">#<%= lesson.stepNumber %></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Sort Order</span>
+            <span class="ps-meta-val ps-mono"><%= lesson.sortOrder %></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Label</span>
+            <span class="ps-meta-val"><%= lesson.lessonCountLabel || '—' %></span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Status</span>
+            <span class="ps-meta-val">
+              <span class="status-pill <%= lesson.isPublished ? 'status-published' : 'status-hidden' %>">
+                <%= lesson.isPublished ? 'Published' : 'Hidden' %>
+              </span>
+            </span>
+          </div>
+          <div class="ps-meta-row">
+            <span class="ps-meta-key">Slug</span>
+            <span class="ps-meta-val ps-mono"><%= lesson.slug %></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <span class="ps-kicker">Quick Actions</span>
+        <div class="ps-meta-list">
+          <a href="/admin/education?edit=<%= lesson._id %>" class="btn-primary">Edit Lesson</a>
+          <a href="/admin/education" class="btn-secondary">← Back to Education</a>
+        </div>
+      </div>
+    </aside>
+  </div>
+<% } %>
+
+<%- include('../partials/portal-shell-end') %>

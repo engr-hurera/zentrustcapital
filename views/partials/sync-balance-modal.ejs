@@ -1,0 +1,161 @@
+<%
+  const _sfe = (typeof syncFieldErrors === 'object' && syncFieldErrors) ? syncFieldErrors : {};
+  const _sold = (typeof syncOldInput === 'object' && syncOldInput) ? syncOldInput : {};
+  const _sAutoId = (typeof syncModalAccountId === 'string' && syncModalAccountId) ? syncModalAccountId : '';
+%>
+<!-- Labeled Admin Sync Balance Modal with MT5 Deposit Ledger -->
+<div
+  class="ps-modal-backdrop"
+  id="syncBalanceModal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="syncBalanceModalTitle"
+  aria-hidden="true"
+  data-auto-open-account-id="<%= _sAutoId %>"
+>
+  <div class="ps-modal ps-modal--sync">
+    <div class="ps-modal-head">
+      <div>
+        <span class="ps-sync-kicker">MT5 Account Balance Sync</span>
+        <h2 id="syncBalanceModalTitle">Sync Balance &amp; Equity</h2>
+      </div>
+      <button type="button" class="ps-modal-close" id="syncBalanceCloseBtn" aria-label="Close balance sync modal">
+        <i class="fa fa-times" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <!-- 1. Account & Client Summary Header -->
+    <div class="ps-sync-summary">
+      <div class="ps-sync-stat">
+        <span class="ps-sync-stat-lbl">MT5 Login</span>
+        <strong class="ps-sync-stat-val ps-mono" id="syncModalLogin">—</strong>
+      </div>
+      <div class="ps-sync-stat">
+        <span class="ps-sync-stat-lbl">Server</span>
+        <strong class="ps-sync-stat-val" id="syncModalServer">—</strong>
+      </div>
+      <div class="ps-sync-stat ps-sync-stat--wide">
+        <span class="ps-sync-stat-lbl">Assigned Client</span>
+        <strong class="ps-sync-stat-val" id="syncModalClient">—</strong>
+      </div>
+      <div class="ps-sync-stat">
+        <span class="ps-sync-stat-lbl">Current Balance</span>
+        <strong class="ps-sync-stat-val ps-mono" id="syncModalCurrBalance">$0.00</strong>
+      </div>
+      <div class="ps-sync-stat">
+        <span class="ps-sync-stat-lbl">Current Equity</span>
+        <strong class="ps-sync-stat-val ps-mono" id="syncModalCurrEquity">$0.00</strong>
+      </div>
+    </div>
+
+    <!-- 2. Deposit History for This MT5 Account -->
+    <div class="ps-sync-ledger">
+      <div class="ps-sync-ledger-head">
+        <h3>Deposit History for This MT5 Account</h3>
+        <div class="ps-sync-badges">
+          <span class="ps-wa-status ps-wa-status--ok">
+            Approved Deposits: <strong class="ps-mono" id="syncModalApprovedTotal">$0.00</strong>
+          </span>
+          <span class="ps-sync-withdraw-badge">
+            Approved Withdrawals: <strong class="ps-mono" id="syncModalApprovedWithdrawals">$0.00</strong>
+          </span>
+          <span class="ps-sync-pending-badge">
+            Pending Deposits: <strong class="ps-mono" id="syncModalPendingSummary">0 ($0.00)</strong>
+          </span>
+        </div>
+      </div>
+
+      <p class="ps-sync-ledger-empty" id="syncModalLedgerEmpty" hidden>
+        No deposits recorded for this MT5 account yet.
+      </p>
+
+      <div class="ps-ledger-scroll" id="syncModalLedgerWrap" hidden>
+        <table class="ps-ledger-table">
+          <thead>
+            <tr>
+              <th>Ref ID</th>
+              <th>Method</th>
+              <th>Amount</th>
+              <th>Status</th>
+              <th>PKT Date &amp; Time</th>
+            </tr>
+          </thead>
+          <tbody id="syncModalLedgerBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 3. Clearly Labeled Sync Form -->
+    <form id="syncBalanceForm" method="POST" action="#" class="ps-sync-modal-form" novalidate>
+      <% if (typeof syncReturnTo !== 'undefined' && syncReturnTo) { %>
+        <input type="hidden" name="returnTo" value="<%= syncReturnTo %>">
+      <% } %>
+
+      <div class="ps-grid-2">
+        <div class="form-group" style="margin-bottom:12px;">
+          <label class="form-label" for="syncNewBalance">New MT5 Balance (USD)</label>
+          <input
+            id="syncNewBalance"
+            name="balance"
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            data-max-decimals="2"
+            class="form-input ps-mono js-decimal-input<%= _sfe.balance ? ' is-invalid' : '' %>"
+            value="<%= Object.prototype.hasOwnProperty.call(_sold, 'balance') ? _sold.balance : '' %>"
+            placeholder="0.00"
+            required
+            aria-invalid="<%= _sfe.balance ? 'true' : 'false' %>"
+          >
+          <% if (_sfe.balance) { %><small class="field-error" data-field="balance"><%= _sfe.balance %></small><% } %>
+        </div>
+        <div class="form-group" style="margin-bottom:12px;">
+          <label class="form-label" for="syncNewEquity">New MT5 Equity (USD)</label>
+          <input
+            id="syncNewEquity"
+            name="equity"
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            data-max-decimals="2"
+            class="form-input ps-mono js-decimal-input<%= _sfe.equity ? ' is-invalid' : '' %>"
+            value="<%= Object.prototype.hasOwnProperty.call(_sold, 'equity') ? _sold.equity : '' %>"
+            placeholder="0.00"
+            required
+            aria-invalid="<%= _sfe.equity ? 'true' : 'false' %>"
+          >
+          <% if (_sfe.equity) { %><small class="field-error" data-field="equity"><%= _sfe.equity %></small><% } %>
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-bottom:14px;">
+        <label class="form-label" for="syncReason">Audit Reason / Sync Note</label>
+        <input
+          id="syncReason"
+          name="reason"
+          type="text"
+          minlength="2"
+          maxlength="200"
+          class="form-input<%= _sfe.reason ? ' is-invalid' : '' %>"
+          value="<%= Object.prototype.hasOwnProperty.call(_sold, 'reason') ? _sold.reason : '' %>"
+          placeholder="e.g., Weekly MT5 P&L adjustment"
+          required
+          aria-invalid="<%= _sfe.reason ? 'true' : 'false' %>"
+        >
+        <% if (_sfe.reason) { %><small class="field-error" data-field="reason"><%= _sfe.reason %></small><% } %>
+      </div>
+
+      <div class="ps-sync-silent-note" role="note">
+        <i class="fa fa-shield" aria-hidden="true"></i>
+        <span>
+          <strong>Silent Sync:</strong> Updates portal Balance &amp; Equity and records an AuditLog entry without sending an email or bell notification to the client.
+        </span>
+      </div>
+
+      <div class="ps-modal-actions" style="margin-top:16px;">
+        <button type="button" class="btn-secondary" id="syncBalanceCancelBtn">Cancel</button>
+        <button type="submit" class="btn-primary">Save Silent Sync</button>
+      </div>
+    </form>
+  </div>
+</div>
