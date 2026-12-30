@@ -54,7 +54,7 @@
       <a href="/portal/accounts" class="ps-refresh-btn" title="Refresh live balances">↻ Refresh Balance</a>
     </div>
     <div class="stat-val ps-mono"><%= fmtUsd(_funds.totalBalance) %></div>
-    <div class="fund-note">Combined across <%= (accounts || []).length %> account(s)</div>
+    <div class="fund-note"><%= (accounts || []).length %> / <%= Math.max(3, (accounts || []).length) %> MT5 Accounts Active</div>
   </div>
   <div class="stat-card">
     <div class="stat-lbl">Total Balance</div>

@@ -10,7 +10,8 @@ const CLIENT_NOTIF_FALLBACKS = Object.freeze({
   signal: "/portal/signals",
   copy: "/portal/copy-trading",
   profile: "/portal/settings",
-  security: "/portal/settings",
+  security: "/portal/security-alerts",
+  support: "/portal/support",
 });
 
 const ADMIN_NOTIF_FALLBACKS = Object.freeze({
@@ -21,7 +22,8 @@ const ADMIN_NOTIF_FALLBACKS = Object.freeze({
   mt5: "/admin/mt5-pool",
   copy: "/admin/copy-trading",
   profile: "/admin/clients",
-  security: "/admin/settings",
+  security: "/admin/security-alerts",
+  support: "/admin/support",
 });
 
 const TX_REF_IN_MESSAGE_REGEX = /\b((?:DEP|WDR|TRF)-[A-Za-z0-9-]+)\b/i;
@@ -179,6 +181,7 @@ async function getAdminPendingBadges() {
       mt5Syncs: 0,
       changeRequests: 0,
       securityAlerts: 0,
+      supportTickets: 0,
     };
   }
   const Deposit = require("../models/Deposit");
@@ -188,24 +191,34 @@ async function getAdminPendingBadges() {
   const Mt5Account = require("../models/Mt5Account");
   const ProfileChangeRequest = require("../models/ProfileChangeRequest");
   const SecurityAlert = require("../models/SecurityAlert");
+  const SupportTicket = require("../models/SupportTicket");
 
-  const [deposits, withdrawals, transfers, kyc, mt5Syncs, changeRequests, securityAlerts] =
-    await Promise.all([
-      Deposit.countDocuments({ status: "pending" }),
-      Withdrawal.countDocuments({ status: "pending" }),
-      InternalTransfer.countDocuments({ status: "pending" }),
-      KycSubmission.countDocuments({ status: "pending" }),
-      Mt5Account.countDocuments({
-        status: "assigned",
-        $or: [
-          { masterSyncPending: true },
-          { investorSyncPending: true },
-          { passwordResetRequested: true },
-        ],
-      }),
-      ProfileChangeRequest.countDocuments({ status: "pending" }),
-      SecurityAlert.countDocuments({ status: "open" }),
-    ]);
+  const [
+    deposits,
+    withdrawals,
+    transfers,
+    kyc,
+    mt5Syncs,
+    changeRequests,
+    securityAlerts,
+    supportTickets,
+  ] = await Promise.all([
+    Deposit.countDocuments({ status: "pending" }),
+    Withdrawal.countDocuments({ status: "pending" }),
+    InternalTransfer.countDocuments({ status: "pending" }),
+    KycSubmission.countDocuments({ status: "pending" }),
+    Mt5Account.countDocuments({
+      status: "assigned",
+      $or: [
+        { masterSyncPending: true },
+        { investorSyncPending: true },
+        { passwordResetRequested: true },
+      ],
+    }),
+    ProfileChangeRequest.countDocuments({ status: "pending" }),
+    SecurityAlert.countDocuments({ status: "open" }),
+    SupportTicket.countDocuments({ unreadByAdmin: true }),
+  ]);
 
   return {
     deposits: Number(deposits || 0),
@@ -215,6 +228,7 @@ async function getAdminPendingBadges() {
     mt5Syncs: Number(mt5Syncs || 0),
     changeRequests: Number(changeRequests || 0),
     securityAlerts: Number(securityAlerts || 0),
+    supportTickets: Number(supportTickets || 0),
   };
 }
 
@@ -243,6 +257,17 @@ const attachPortalContext = async (req, res, next) => {
       res.locals.portalUser = pUser;
       if (pUser.role === "admin") {
         res.locals.portalAdminBadges = await getAdminPendingBadges();
+      } else {
+        const SupportTicket = require("../models/SupportTicket");
+        const ClientSecurityEvent = require("../models/ClientSecurityEvent");
+        const [unreadTickets, unreadSecurityEvents] = await Promise.all([
+          SupportTicket.countDocuments({ user: sessionUserId, unreadByClient: true }),
+          ClientSecurityEvent.countDocuments({ user: sessionUserId, isRead: false }),
+        ]);
+        res.locals.portalClientBadges = {
+          unreadTickets: Number(unreadTickets || 0),
+          unreadSecurityEvents: Number(unreadSecurityEvents || 0),
+        };
       }
     }
     res.locals.portalUnreadCount = unreadCount;

@@ -1,0 +1,104 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'user',
+  portalEyebrow: 'Account Safety',
+  portalHeading: 'Security & Activity Alerts',
+  portalSubtitle: 'Track sign-ins, OTP lockouts, password resets, and profile updates with plain-English safety tips.'
+}) %>
+
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<div class="portal-card ps-sec-summary">
+  <div>
+    <h2 style="margin:0;">Recent Security Timeline</h2>
+    <p class="portal-sub" style="margin:4px 0 0;">
+      <% if (unreadCount > 0) { %>
+        You have <strong><%= unreadCount %></strong> unread security alert(s) to review.
+      <% } else { %>
+        All security alerts are acknowledged. We automatically record important account events here.
+      <% } %>
+    </p>
+  </div>
+  <div class="ps-sec-actions">
+    <% if (unreadCount > 0) { %>
+      <form action="/portal/security-alerts/mark-read" method="POST">
+        <button type="submit" class="btn-primary">Acknowledge / Mark All Read</button>
+      </form>
+    <% } %>
+    <a href="/portal/support" class="btn-secondary">Need Help? Support Desk</a>
+  </div>
+</div>
+
+<div class="portal-card">
+  <h2 style="margin-bottom:14px;">Activity Log</h2>
+  <% if (!events || events.length === 0) { %>
+    <div class="ps-empty-state">
+      <p style="margin:0;">No security events recorded yet. Future sign-ins, password resets, OTP checks, and profile changes will appear here automatically.</p>
+    </div>
+  <% } else { %>
+    <div class="ps-sec-feed">
+      <% events.forEach((ev) => { %>
+        <%
+          const _sev = (ev.severity === 'critical' || ev.severity === 'warning') ? ev.severity : 'info';
+          const _sevLabel = _sev === 'critical' ? 'Critical' : (_sev === 'warning' ? 'Warning' : 'Info');
+          const _dt = (typeof formatPortalDateTime === 'function' && ev.createdAt) ? formatPortalDateTime(ev.createdAt) : '—';
+        %>
+        <article class="ps-sec-item ps-sec-item--<%= _sev %><%= ev.isRead ? '' : ' is-unread' %>">
+          <div class="ps-sec-item-head">
+            <div class="ps-sec-item-title-wrap">
+              <span class="ps-sec-sev ps-sec-sev--<%= _sev %>"><%= _sevLabel %></span>
+              <h3><%= ev.title %></h3>
+              <% if (!ev.isRead) { %>
+                <span class="ps-sec-new-dot">New</span>
+              <% } %>
+            </div>
+            <span class="ps-mono ps-time-cell"><%= _dt %></span>
+          </div>
+          <p class="ps-sec-message"><%= ev.message %></p>
+          <% if (ev.ipAddress) { %>
+            <div class="ps-sec-meta ps-mono">Source IP: <%= ev.ipAddress %></div>
+          <% } %>
+          <% if (ev.learningTip) { %>
+            <div class="ps-sec-tip">
+              <strong class="ps-sec-tip-label">Safety &amp; Learning Tip:</strong>
+              <span><%= ev.learningTip %></span>
+            </div>
+          <% } %>
+        </article>
+      <% }) %>
+    </div>
+  <% } %>
+</div>
+
+<div class="portal-card ps-tips-card">
+  <h2 style="margin-bottom:12px;">Security &amp; Trading Safety Tips</h2>
+  <div class="ps-tips-grid">
+    <div class="ps-tip-box">
+      <h3>Never Share Your OTP or Master Password</h3>
+      <p>Our team will never ask for your email OTP code, portal password, or MT5 Master Password over WhatsApp, Telegram, or phone.</p>
+    </div>
+    <div class="ps-tip-box">
+      <h3>Understand the 15-Minute OTP Lockout</h3>
+      <p>Entering 5 wrong withdrawal codes pauses verification for 15 minutes to stop unauthorized access. Always open the latest email code before retrying.</p>
+    </div>
+    <div class="ps-tip-box">
+      <h3>MT5 Password Sync Timing</h3>
+      <p>When you reset an MT5 Master or Investor password, your portal updates immediately and queues MT5 Manager sync. Wait for confirmation before reconnecting.</p>
+    </div>
+    <div class="ps-tip-box">
+      <h3>Spot Unfamiliar Sign-Ins Early</h3>
+      <p>Review source IPs and timestamps above regularly. If an alert looks unfamiliar, update your password in Profile &amp; Security and open a Support Ticket right away.</p>
+    </div>
+  </div>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

@@ -827,6 +827,259 @@ document.addEventListener("DOMContentLoaded", () => {
     syncClientAssignAction();
   }
 
+  // Admin MT5 Assign Lookup Modal (Client Eligibility & Financial Biodata — Zero Passwords, Zero innerHTML)
+  function getAssignModal() {
+    return document.getElementById("assignMt5Modal");
+  }
+
+  function readAssignClients() {
+    const el = document.getElementById("assignMt5ClientsData");
+    if (!el) return [];
+    try {
+      const parsed = JSON.parse(el.textContent || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  let assignClientsList = readAssignClients();
+  let selectedAssignClient = null;
+  let assignActiveAccountId = "";
+
+  function closeAssignModal() {
+    const modal = getAssignModal();
+    if (!modal) return;
+    modal.classList.remove("open", "is-open");
+    modal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("ps-modal-open");
+  }
+
+  function renderAssignBiodata(client) {
+    selectedAssignClient = client || null;
+    const card = document.getElementById("assignBiodataCard");
+    const userIdInput = document.getElementById("assignSelectedUserId");
+    const submitBtn = document.getElementById("assignMt5SubmitBtn");
+    const limitWarn = document.getElementById("bioLimitWarn");
+    if (!card || !userIdInput || !submitBtn) return;
+
+    if (!client) {
+      card.hidden = true;
+      userIdInput.value = "";
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Assign Account & Email Client";
+      if (limitWarn) limitWarn.hidden = true;
+      return;
+    }
+
+    card.hidden = false;
+    userIdInput.value = client.id || "";
+
+    const setText = (id, text) => {
+      const node = document.getElementById(id);
+      if (node) node.textContent = text;
+    };
+
+    const maxAcc = Number(client.maxAccounts || 3);
+    const assignedAccounts = Array.isArray(client.assignedAccounts)
+      ? client.assignedAccounts
+      : [];
+    const assignedCount = assignedAccounts.length;
+    const atLimit = assignedCount >= maxAcc;
+
+    setText("bioFullName", client.fullName || "Client");
+    setText("bioClientUid", `UID: ${client.clientUid || "Pending"}`);
+    setText("bioKycBadge", `KYC: ${String(client.kycStatus || "APPROVED").toUpperCase()}`);
+    setText("bioStatusBadge", String(client.status || "ACTIVE").toUpperCase());
+    setText("bioEmail", client.email || "—");
+    const verEl = document.getElementById("bioEmailVerified");
+    if (verEl) verEl.hidden = !client.emailVerified;
+    setText("bioPhone", client.phone || "—");
+    setText("bioCountry", client.country || "—");
+    setText(
+      "bioSlotUsage",
+      atLimit
+        ? `${assignedCount}/${maxAcc} Limit Reached`
+        : `${assignedCount}/${maxAcc} Accounts`
+    );
+    const slotEl = document.getElementById("bioSlotUsage");
+    if (slotEl) slotEl.classList.toggle("is-limit-hit", atLimit);
+
+    setText("bioTotalDeposits", formatUsd(client.totalApprovedDeposits));
+    setText("bioTotalWithdrawals", formatUsd(client.totalApprovedWithdrawals));
+    setText("bioPendingCount", String(Number(client.pendingRequestsCount || 0)));
+
+    const accEmpty = document.getElementById("bioAccountsEmpty");
+    const accWrap = document.getElementById("bioAccountsWrap");
+    const accBody = document.getElementById("bioAccountsBody");
+    if (accBody) {
+      while (accBody.firstChild) accBody.removeChild(accBody.firstChild);
+      assignedAccounts.forEach((acc) => {
+        const tr = document.createElement("tr");
+        const tdLogin = document.createElement("td");
+        tdLogin.className = "ps-mono";
+        tdLogin.textContent = String(acc.loginNumber || "—");
+        const tdType = document.createElement("td");
+        tdType.textContent = String(acc.accountType || "Standard");
+        const tdBal = document.createElement("td");
+        tdBal.className = "ps-mono";
+        tdBal.textContent = formatUsd(acc.balance);
+        const tdAt = document.createElement("td");
+        tdAt.className = "ps-mono";
+        tdAt.textContent = String(acc.assignedAtText || "—");
+        tr.append(tdLogin, tdType, tdBal, tdAt);
+        accBody.appendChild(tr);
+      });
+    }
+    if (accEmpty) accEmpty.hidden = assignedCount > 0;
+    if (accWrap) accWrap.hidden = assignedCount === 0;
+
+    if (limitWarn) limitWarn.hidden = !atLimit;
+    submitBtn.disabled = atLimit || !assignActiveAccountId;
+    submitBtn.textContent = atLimit
+      ? "3/3 Limit Reached"
+      : "Assign Account & Email Client";
+  }
+
+  function renderAssignClientResults(query) {
+    const listEl = document.getElementById("assignClientResults");
+    const emptyEl = document.getElementById("assignClientEmpty");
+    if (!listEl) return;
+
+    const q = String(query || "").trim().toLowerCase();
+    const filtered = assignClientsList.filter((cl) => {
+      if (!q) return true;
+      return (
+        String(cl.fullName || "").toLowerCase().includes(q) ||
+        String(cl.clientUid || "").toLowerCase().includes(q) ||
+        String(cl.email || "").toLowerCase().includes(q)
+      );
+    });
+
+    while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+    filtered.slice(0, 40).forEach((cl) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ps-assign-result-row";
+      btn.setAttribute("role", "option");
+      const isSelected = selectedAssignClient && selectedAssignClient.id === cl.id;
+      btn.setAttribute("aria-selected", isSelected ? "true" : "false");
+      if (isSelected) btn.classList.add("is-selected");
+
+      const left = document.createElement("div");
+      left.className = "ps-assign-result-main";
+      const nameEl = document.createElement("strong");
+      nameEl.textContent = cl.fullName || "Client";
+      const subEl = document.createElement("span");
+      subEl.className = "ps-assign-result-sub ps-mono";
+      subEl.textContent = `${cl.clientUid ? "UID " + cl.clientUid + " · " : ""}${cl.email || ""}`;
+      left.append(nameEl, subEl);
+
+      const maxAcc = Number(cl.maxAccounts || 3);
+      const count = Number(cl.assignedCount || 0);
+      const badge = document.createElement("span");
+      badge.className =
+        count >= maxAcc
+          ? "status-pill status-rejected"
+          : "status-pill status-approved";
+      badge.textContent =
+        count >= maxAcc ? `${count}/${maxAcc} Full` : `${count}/${maxAcc}`;
+
+      btn.append(left, badge);
+      btn.addEventListener("click", () => {
+        renderAssignBiodata(cl);
+        renderAssignClientResults(
+          document.getElementById("assignClientSearch")?.value || ""
+        );
+      });
+      listEl.appendChild(btn);
+    });
+
+    if (emptyEl) emptyEl.hidden = filtered.length > 0;
+  }
+
+  function openAssignModal(trigger) {
+    const modal = getAssignModal();
+    if (!modal || !trigger) return;
+    assignClientsList = readAssignClients();
+    assignActiveAccountId = String(trigger.dataset.accountId || "").trim();
+    if (!/^[a-f0-9]{24}$/i.test(assignActiveAccountId)) return;
+
+    const form = document.getElementById("assignMt5Form");
+    if (form) {
+      form.action = `/admin/mt5-pool/${encodeURIComponent(assignActiveAccountId)}/assign`;
+    }
+
+    const setText = (id, text) => {
+      const node = document.getElementById(id);
+      if (node) node.textContent = text;
+    };
+    setText("assignModalLogin", trigger.dataset.login || "—");
+    setText("assignModalServer", trigger.dataset.server || "—");
+    setText("assignModalSpec", trigger.dataset.spec || "—");
+
+    const searchInput = document.getElementById("assignClientSearch");
+    if (searchInput) searchInput.value = "";
+    renderAssignBiodata(null);
+    renderAssignClientResults("");
+
+    modal.classList.add("open", "is-open");
+    modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("ps-modal-open");
+    if (searchInput) {
+      setTimeout(() => searchInput.focus(), 40);
+    }
+  }
+
+  const assignSearchInput = document.getElementById("assignClientSearch");
+  if (assignSearchInput) {
+    assignSearchInput.addEventListener("input", () => {
+      renderAssignClientResults(assignSearchInput.value);
+    });
+  }
+
+  const assignMt5Form = document.getElementById("assignMt5Form");
+  if (assignMt5Form) {
+    assignMt5Form.addEventListener("submit", (e) => {
+      if (
+        !selectedAssignClient ||
+        Number(selectedAssignClient.assignedCount || 0) >=
+          Number(selectedAssignClient.maxAccounts || 3)
+      ) {
+        e.preventDefault();
+      }
+    });
+  }
+
+  document.addEventListener("click", (e) => {
+    const assignTrigger = e.target.closest(".js-open-assign-modal");
+    if (assignTrigger) {
+      e.preventDefault();
+      openAssignModal(assignTrigger);
+      return;
+    }
+    const modal = getAssignModal();
+    if (!modal) return;
+    if (
+      e.target === modal ||
+      e.target.closest("#assignMt5CloseBtn") ||
+      e.target.closest("#assignMt5CancelBtn")
+    ) {
+      closeAssignModal();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    const modal = getAssignModal();
+    if (
+      e.key === "Escape" &&
+      modal &&
+      (modal.classList.contains("open") || modal.classList.contains("is-open"))
+    ) {
+      closeAssignModal();
+    }
+  });
+
   window.addEventListener("pagehide", () => {
     maskTimers.forEach((timer) => clearTimeout(timer));
     maskTimers.clear();

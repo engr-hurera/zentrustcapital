@@ -522,7 +522,19 @@
               <td class="ps-mono" data-label="Reserved">$<%= _fmtMoney(acc.reservedBalance) %></td>
               <td class="ps-mono" data-label="Available"><strong>$<%= _fmtMoney(acc.availableBalance) %></strong></td>
               <td class="ps-mono" data-label="Equity">$<%= _fmtMoney(acc.equity) %></td>
-              <td class="ps-mono ps-time-cell" data-label="Assigned At"><%= _fmtDt(acc.assignedAt) %></td>
+              <td class="ps-mono ps-time-cell" data-label="Assigned At">
+                <div><%= _fmtDt(acc.assignedAt) %></div>
+                <%
+                  const _cdSrc = acc.assignedSource === 'admin_manual'
+                    ? `Assigned by Admin: ${acc.assignedByAdminName || 'Admin'}`
+                    : (acc.assignedSource === 'kyc_auto'
+                      ? `Auto-assigned (KYC approved by ${acc.assignedByAdminName || 'Admin'})`
+                      : (acc.assignedSource === 'client_self' ? 'Self-opened by Client' : ''));
+                %>
+                <% if (_cdSrc) { %>
+                  <div class="ps-assign-attribution"><%= _cdSrc %></div>
+                <% } %>
+              </td>
               <td data-label="Reset Status">
                 <% if (acc.passwordResetRequested) { %>
                   <% const _resetLabel = acc.passwordResetType === 'investor' ? 'Investor Sync' : (acc.passwordResetType === 'master' ? 'Master Sync' : 'Sync Needed'); %>

@@ -266,6 +266,8 @@ async function rollbackClaimedAccounts(accountIds) {
         status: "available",
         assignedTo: null,
         assignedAt: null,
+        assignedSource: "",
+        assignedByAdminName: "",
       },
     }
   );
@@ -316,6 +318,8 @@ function serializeAccountMetadata(doc) {
     currency: doc.currency,
     status: doc.status,
     assignedAt: doc.assignedAt,
+    assignedSource: doc.assignedSource || "",
+    assignedByAdminName: doc.assignedByAdminName || "",
     balance,
     reservedBalance,
     availableBalance: getAccountAvailableBalance({ balance, reservedBalance }),
@@ -399,11 +403,24 @@ async function assignSingleAccountToUser(userId, overrides = {}) {
     throw new Error("Invalid user ID.");
   }
 
+  const allowedSources = ["", "kyc_auto", "client_self", "admin_manual"];
+  const safeSource =
+    typeof overrides.assignedSource === "string" &&
+    allowedSources.includes(overrides.assignedSource.trim())
+      ? overrides.assignedSource.trim()
+      : "";
+  const safeAdminName =
+    typeof overrides.assignedByAdminName === "string"
+      ? overrides.assignedByAdminName.trim().slice(0, 120)
+      : "";
+
   const now = new Date();
   const setPayload = {
     status: "assigned",
     assignedTo: userId,
     assignedAt: now,
+    assignedSource: safeSource,
+    assignedByAdminName: safeAdminName,
   };
   if (typeof overrides.accountType === "string" && overrides.accountType.trim()) {
     setPayload.accountType = overrides.accountType.trim();
@@ -549,7 +566,7 @@ async function getUserAccountsMetadata(userId) {
     status: "assigned",
   })
     .select(
-      "loginNumber serverName accountType leverage currency status assignedAt balance reservedBalance equity passwordResetRequested passwordResetRequestedAt passwordResetType masterSyncPending investorSyncPending masterPasswordResetAt investorPasswordResetAt"
+      "loginNumber serverName accountType leverage currency status assignedAt assignedSource assignedByAdminName balance reservedBalance equity passwordResetRequested passwordResetRequestedAt passwordResetType masterSyncPending investorSyncPending masterPasswordResetAt investorPasswordResetAt"
     )
     .sort({ assignedAt: 1, createdAt: 1 })
     .lean();

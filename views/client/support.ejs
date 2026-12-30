@@ -1,0 +1,165 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'user',
+  portalEyebrow: 'Help & Assistance',
+  portalHeading: 'Support Desk',
+  portalSubtitle: 'Submit inquiries directly to our desk with optional screenshot attachments and track replies in real time.'
+}) %>
+
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<div class="portal-card">
+  <h2 style="margin-bottom:6px;">Open a New Support Ticket</h2>
+  <p class="portal-sub" style="margin-bottom:14px;">Our team replies inside this ticket thread and sends you an email &amp; portal alert when updated.</p>
+
+  <form action="/portal/support" method="POST" enctype="multipart/form-data" class="ps-ticket-form">
+    <div class="ps-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="ticketCategory">Category</label>
+        <select id="ticketCategory" name="category" class="form-input" required>
+          <option value="deposit">Deposit</option>
+          <option value="withdrawal">Withdrawal</option>
+          <option value="mt5">MT5 Account</option>
+          <option value="kyc">KYC Verification</option>
+          <option value="general" selected>General Inquiry</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ticketSubject">Subject</label>
+        <input
+          id="ticketSubject"
+          name="subject"
+          type="text"
+          minlength="3"
+          maxlength="160"
+          class="form-input"
+          placeholder="Brief summary of your request"
+          required
+        >
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="ticketBody">Message</label>
+      <textarea
+        id="ticketBody"
+        name="body"
+        rows="4"
+        minlength="5"
+        maxlength="2000"
+        class="form-input"
+        placeholder="Describe your question, MT5 login number, or transaction reference..."
+        required
+      ></textarea>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="ticketAttachment">Screenshot / Attachment (Optional · JPG, PNG, WEBP, PDF · Max 5MB)</label>
+      <input id="ticketAttachment" name="attachment" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" class="form-input">
+    </div>
+
+    <button type="submit" class="btn-primary">Submit Support Ticket</button>
+  </form>
+</div>
+
+<div class="portal-card">
+  <h2 style="margin-bottom:14px;">My Tickets (<%= (tickets || []).length %>)</h2>
+  <% if (!tickets || tickets.length === 0) { %>
+    <div class="ps-empty-state">
+      <p style="margin:0;">You have not opened any support tickets yet.</p>
+    </div>
+  <% } else { %>
+    <div class="ps-ticket-list">
+      <% tickets.forEach((ticket, idx) => { %>
+        <%
+          const _catLabel = (categoryLabels && categoryLabels[ticket.category]) || ticket.category || 'General';
+          const _stClass = ticket.status === 'answered' ? 'status-approved' : (ticket.status === 'closed' ? 'status-disabled' : 'status-pending');
+          const _lastDt = (typeof formatPortalDateTime === 'function' && ticket.lastMessageAt) ? formatPortalDateTime(ticket.lastMessageAt) : '—';
+        %>
+        <details class="ps-ticket-card" id="item-<%= ticket.ticketCode %>" <%= idx === 0 ? 'open' : '' %>>
+          <summary class="ps-ticket-summary">
+            <div class="ps-ticket-head-left">
+              <div class="ps-ticket-title-row">
+                <span class="ps-mono ps-ticket-code"><%= ticket.ticketCode %></span>
+                <span class="status-pill <%= _stClass %>"><%= ticket.status %></span>
+                <span class="ps-ticket-cat"><%= _catLabel %></span>
+              </div>
+              <strong class="ps-ticket-subject"><%= ticket.subject %></strong>
+            </div>
+            <div class="ps-ticket-head-right ps-mono ps-time-cell">
+              Updated: <%= _lastDt %>
+            </div>
+          </summary>
+
+          <div class="ps-ticket-body">
+            <div class="ps-ticket-thread">
+              <% (ticket.messages || []).forEach((msg) => { %>
+                <%
+                  const _isAdmin = msg.senderRole === 'admin';
+                  const _mDt = (typeof formatPortalDateTime === 'function' && msg.createdAt) ? formatPortalDateTime(msg.createdAt) : '—';
+                  const _attUrl = msg.attachmentFilename
+                    ? `/portal/support/attachment/${encodeURIComponent(ticket._id)}/${encodeURIComponent(msg.attachmentFilename)}`
+                    : '';
+                %>
+                <div class="ps-msg-bubble <%= _isAdmin ? 'ps-msg-bubble--admin' : 'ps-msg-bubble--user' %>">
+                  <div class="ps-msg-meta">
+                    <strong><%= _isAdmin ? `${msg.senderName} · Support Team` : 'You' %></strong>
+                    <span class="ps-mono ps-time-cell"><%= _mDt %></span>
+                  </div>
+                  <p class="ps-msg-text"><%= msg.body %></p>
+                  <% if (_attUrl) { %>
+                    <div class="ps-msg-att">
+                      <a
+                        href="<%= _attUrl %>"
+                        class="ps-doc-chip js-proof-preview"
+                        data-proof-url="<%= _attUrl %>"
+                        data-proof-title="Attachment — <%= ticket.ticketCode %>"
+                      >View Attachment</a>
+                    </div>
+                  <% } %>
+                </div>
+              <% }) %>
+            </div>
+
+            <% if (ticket.status !== 'closed') { %>
+              <form action="/portal/support/<%= ticket._id %>/reply" method="POST" enctype="multipart/form-data" class="ps-ticket-reply-form">
+                <div class="form-group" style="margin-bottom:10px;">
+                  <label class="form-label" for="reply-<%= ticket._id %>">Add a Reply</label>
+                  <textarea
+                    id="reply-<%= ticket._id %>"
+                    name="body"
+                    rows="3"
+                    minlength="2"
+                    maxlength="2000"
+                    class="form-input"
+                    placeholder="Write your reply..."
+                    required
+                  ></textarea>
+                </div>
+                <div class="ps-ticket-reply-footer">
+                  <input type="file" name="attachment" accept=".jpg,.jpeg,.png,.webp,.pdf" class="form-input" style="max-width:300px;" aria-label="Optional reply attachment">
+                  <button type="submit" class="btn-primary">Send Reply</button>
+                </div>
+              </form>
+            <% } else { %>
+              <div class="ps-ticket-closed-note">
+                This ticket is closed. Open a new ticket above if you need additional assistance.
+              </div>
+            <% } %>
+          </div>
+        </details>
+      <% }) %>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/portal-shell-end') %>

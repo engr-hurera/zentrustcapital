@@ -1,0 +1,132 @@
+<!-- Admin MT5 Assign Lookup Modal with Client Eligibility & Financial Biodata (Zero Passwords) -->
+<div
+  class="ps-modal-backdrop"
+  id="assignMt5Modal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="assignMt5ModalTitle"
+  aria-hidden="true"
+>
+  <div class="ps-modal ps-modal--assign">
+    <div class="ps-modal-head">
+      <div>
+        <span class="ps-sync-kicker">MT5 Pool Assignment &amp; Eligibility Verification</span>
+        <h2 id="assignMt5ModalTitle">Assign MT5 Account to Client</h2>
+      </div>
+      <button type="button" class="ps-modal-close" id="assignMt5CloseBtn" aria-label="Close assign MT5 modal">
+        <i class="fa fa-times" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="ps-sync-summary ps-assign-acc-summary">
+      <div class="ps-sync-stat">
+        <span class="ps-sync-stat-lbl">MT5 Login</span>
+        <strong class="ps-sync-stat-val ps-mono" id="assignModalLogin">—</strong>
+      </div>
+      <div class="ps-sync-stat">
+        <span class="ps-sync-stat-lbl">Server</span>
+        <strong class="ps-sync-stat-val" id="assignModalServer">—</strong>
+      </div>
+      <div class="ps-sync-stat ps-sync-stat--wide">
+        <span class="ps-sync-stat-lbl">Specification</span>
+        <strong class="ps-sync-stat-val" id="assignModalSpec">—</strong>
+      </div>
+    </div>
+
+    <form id="assignMt5Form" method="POST" action="#" class="ps-sync-modal-form" novalidate>
+      <input type="hidden" name="userId" id="assignSelectedUserId" value="">
+
+      <div class="form-group" style="margin-bottom:10px;">
+        <label class="form-label" for="assignClientSearch">Search Approved Client</label>
+        <input
+          type="search"
+          id="assignClientSearch"
+          class="form-input"
+          placeholder="Search by Client UID, Name, or Email..."
+          autocomplete="off"
+        >
+      </div>
+
+      <div class="ps-assign-results" id="assignClientResults" role="listbox" aria-label="Approved clients"></div>
+      <p class="ps-sync-ledger-empty" id="assignClientEmpty" hidden>No matching active KYC-approved clients found.</p>
+
+      <div class="ps-biodata-card" id="assignBiodataCard" hidden>
+        <div class="ps-biodata-head">
+          <div>
+            <span class="ps-sync-kicker">Client Eligibility &amp; Financial Biodata</span>
+            <h3 id="bioFullName">—</h3>
+            <div class="ps-biodata-uid ps-mono" id="bioClientUid">UID: —</div>
+          </div>
+          <div class="ps-biodata-badges">
+            <span class="status-pill status-approved" id="bioKycBadge">KYC: APPROVED</span>
+            <span class="status-pill status-approved" id="bioStatusBadge">ACTIVE</span>
+          </div>
+        </div>
+
+        <div class="ps-biodata-grid">
+          <div class="ps-kv">
+            <div class="ps-kv-label">Email</div>
+            <div class="ps-kv-value">
+              <span id="bioEmail">—</span>
+              <span class="ps-verified-chip" id="bioEmailVerified" hidden>Verified</span>
+            </div>
+          </div>
+          <div class="ps-kv">
+            <div class="ps-kv-label">Phone</div>
+            <div class="ps-kv-value ps-mono" id="bioPhone">—</div>
+          </div>
+          <div class="ps-kv">
+            <div class="ps-kv-label">Country</div>
+            <div class="ps-kv-value" id="bioCountry">—</div>
+          </div>
+          <div class="ps-kv">
+            <div class="ps-kv-label">MT5 Account Slot Usage</div>
+            <div class="ps-kv-value ps-mono" id="bioSlotUsage">0 / 3 Accounts</div>
+          </div>
+        </div>
+
+        <div class="ps-biodata-finance">
+          <div class="ps-bio-fin-box">
+            <span class="ps-kv-label">Total Approved Deposits</span>
+            <strong class="ps-mono" id="bioTotalDeposits">$0.00</strong>
+          </div>
+          <div class="ps-bio-fin-box">
+            <span class="ps-kv-label">Total Approved Withdrawals</span>
+            <strong class="ps-mono" id="bioTotalWithdrawals">$0.00</strong>
+          </div>
+          <div class="ps-bio-fin-box">
+            <span class="ps-kv-label">Pending Requests</span>
+            <strong class="ps-mono" id="bioPendingCount">0</strong>
+          </div>
+        </div>
+
+        <div class="ps-biodata-accounts">
+          <div class="ps-biodata-subhead">Currently Assigned MT5 Accounts</div>
+          <p class="ps-sync-ledger-empty" id="bioAccountsEmpty" hidden>No MT5 accounts currently assigned to this client.</p>
+          <div class="ps-ledger-scroll" id="bioAccountsWrap" hidden>
+            <table class="ps-ledger-table">
+              <thead>
+                <tr>
+                  <th>Login</th>
+                  <th>Type</th>
+                  <th>Balance</th>
+                  <th>Assigned At</th>
+                </tr>
+              </thead>
+              <tbody id="bioAccountsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="ps-bio-limit-warn" id="bioLimitWarn" role="alert" hidden>
+          3/3 Limit Reached — This client already holds the maximum of 3 active MT5 accounts. Unassign an unused $0.00 account before assigning another.
+        </div>
+      </div>
+
+      <div class="ps-modal-actions" style="margin-top:16px;">
+        <button type="button" class="btn-secondary" id="assignMt5CancelBtn">Cancel</button>
+        <button type="submit" class="btn-primary" id="assignMt5SubmitBtn" disabled>Assign Account &amp; Email Client</button>
+      </div>
+    </form>
+  </div>
+</div>

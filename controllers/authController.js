@@ -9,6 +9,9 @@ const EmailVerification = require("../models/emailVerification.js");
 const PasswordReset = require("../models/passwordReset.js");
 const AuditLog = require("../models/AuditLog");
 const {
+  createSafeClientSecurityEvent,
+} = require("../services/clientSecurityEventService");
+const {
   sendVerificationEmail,
   sendPasswordResetEmail,
 } = require("../utils/mailer.js");
@@ -280,7 +283,19 @@ exports.postLogInPageController = async (req, res) => {
         }
 
         writeAuthAuditLog(req, user._id, "USER_LOGIN_PASSWORD");
-        void recordUserIp(User, user._id, extractClientIp(req), { isLogin: true });
+        const loginIp = extractClientIp(req);
+        void recordUserIp(User, user._id, loginIp, { isLogin: true });
+        if (user.role !== "admin") {
+          void createSafeClientSecurityEvent({
+            user: user._id,
+            severity: "info",
+            title: "New Portal Sign-In",
+            message: `Your client portal was accessed from IP ${loginIp || "unknown"}.`,
+            learningTip:
+              "If you recognize this sign-in, no action is needed. If you ever see an unfamiliar location or IP address, change your password immediately and message our Support Desk.",
+            ipAddress: loginIp,
+          });
+        }
         console.log("Login success:", email);
         return res.redirect(redirectTarget);
       });

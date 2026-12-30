@@ -173,7 +173,17 @@
               <td data-label="Status"><span class="status-pill status-<%= acc.status %>"><%= acc.status %></span></td>
               <td data-label="Assigned To">
                 <% if (acc.assignedTo) { %>
-                  <%= acc.assignedTo.fullName %> (<%= acc.assignedTo.clientUid || acc.assignedTo.email %>)
+                  <div><%= acc.assignedTo.fullName %> (<%= acc.assignedTo.clientUid || acc.assignedTo.email %>)</div>
+                  <%
+                    const _srcLabel = acc.assignedSource === 'admin_manual'
+                      ? `Assigned by Admin: ${acc.assignedByAdminName || 'Admin'}`
+                      : (acc.assignedSource === 'kyc_auto'
+                        ? `Auto-assigned (KYC approved by ${acc.assignedByAdminName || 'Admin'})`
+                        : (acc.assignedSource === 'client_self' ? 'Self-opened by Client' : ''));
+                  %>
+                  <% if (_srcLabel) { %>
+                    <div class="ps-assign-attribution"><%= _srcLabel %></div>
+                  <% } %>
                 <% } else { %>—<% } %>
               </td>
               <td class="ps-mono ps-time-cell" data-label="Assigned At">
@@ -217,24 +227,16 @@
                     </form>
                   <% } %>
                   <% if (acc.status === 'available') { %>
-                    <% const _approvedClients = Array.isArray(approvedClients) ? approvedClients : []; %>
+                    <% const _approvedClients = Array.isArray(assignClientsPayload) ? assignClientsPayload : []; %>
                     <% if (_approvedClients.length > 0) { %>
-                      <form
-                        action="/admin/mt5-pool/<%= acc._id %>/assign"
-                        method="POST"
-                        class="ps-assign-inline-form"
-                        data-confirm="Manually assign MT5 account <%= acc.loginNumber %> to the selected client and email their credentials?"
-                        data-confirm-title="Assign MT5 Account"
-                        data-confirm-btn="Yes, Assign"
-                      >
-                        <select name="userId" class="form-input ps-assign-select" aria-label="Select approved client for MT5 <%= acc.loginNumber %>" required>
-                          <option value="">Assign to client...</option>
-                          <% _approvedClients.forEach((cl) => { %>
-                            <option value="<%= cl._id %>"><%= cl.fullName %> (#<%= cl.clientUid || cl.email %>)</option>
-                          <% }) %>
-                        </select>
-                        <button type="submit" class="mini-btn ok">Assign</button>
-                      </form>
+                      <button
+                        type="button"
+                        class="mini-btn ok js-open-assign-modal"
+                        data-account-id="<%= acc._id %>"
+                        data-login="<%= acc.loginNumber %>"
+                        data-server="<%= acc.serverName %>"
+                        data-spec="<%= acc.accountType %> · <%= acc.leverage %> · <%= acc.currency %>"
+                      >Assign to Client</button>
                     <% } %>
                     <form
                       action="/admin/mt5-pool/<%= acc._id %>/status"
@@ -312,8 +314,11 @@
       </table>
     </div>
     <script type="application/json" id="mt5SyncAccountsData"><%- JSON.stringify(_syncPayload).replace(/</g, '\\u003c') %></script>
+    <script type="application/json" id="assignMt5ClientsData"><%- JSON.stringify(Array.isArray(assignClientsPayload) ? assignClientsPayload : []).replace(/</g, '\\u003c') %></script>
   <% } %>
 </div>
+
+<%- include('../partials/assign-mt5-modal') %>
 
 <%- include('../partials/sync-balance-modal', {
   syncReturnTo: '',

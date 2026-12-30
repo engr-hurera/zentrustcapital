@@ -7,6 +7,22 @@ const portalController = require("../controllers/portalKycMt5Controller");
 const financeController = require("../controllers/portalFinanceController");
 const settingsController = require("../controllers/portalSettingsController");
 const educationPortalController = require("../controllers/portalEducationController");
+const supportController = require("../controllers/portalSupportController");
+
+const handleSupportUpload = (req, res, next) => {
+  const middleware = privateUpload.single("attachment");
+  middleware(req, res, (err) => {
+    if (!err) return next();
+    const message =
+      err.code === "LIMIT_FILE_SIZE"
+        ? "Attachment must be 5MB or smaller."
+        : err.message || "Invalid attachment file.";
+    const base = req.originalUrl && req.originalUrl.startsWith("/admin/")
+      ? "/admin/support"
+      : "/portal/support";
+    return res.redirect(`${base}?error=${encodeURIComponent(message)}`);
+  });
+};
 
 const portalRouter = express.Router();
 
@@ -255,6 +271,45 @@ portalRouter.post(
   resendOtpLimiter,
   attachPortalContext,
   settingsController.postRequestDetailChange
+);
+
+portalRouter.get(
+  "/portal/security-alerts",
+  isAuthenticated,
+  attachPortalContext,
+  settingsController.getClientSecurityAlerts
+);
+portalRouter.post(
+  "/portal/security-alerts/mark-read",
+  isAuthenticated,
+  attachPortalContext,
+  settingsController.postMarkSecurityAlertsRead
+);
+
+portalRouter.get(
+  "/portal/support",
+  isAuthenticated,
+  attachPortalContext,
+  supportController.getClientSupport
+);
+portalRouter.post(
+  "/portal/support",
+  isAuthenticated,
+  handleSupportUpload,
+  attachPortalContext,
+  supportController.postCreateTicket
+);
+portalRouter.post(
+  "/portal/support/:id/reply",
+  isAuthenticated,
+  handleSupportUpload,
+  attachPortalContext,
+  supportController.postClientReplyTicket
+);
+portalRouter.get(
+  "/portal/support/attachment/:ticketId/:filename",
+  isAuthenticated,
+  supportController.getClientTicketAttachment
 );
 
 // ============================================================
@@ -634,6 +689,28 @@ portalRouter.post(
   isAuthenticated,
   isRole("admin"),
   financeController.postResolveSecurityAlert
+);
+
+portalRouter.get(
+  "/admin/support",
+  isAuthenticated,
+  isRole("admin"),
+  attachPortalContext,
+  supportController.getAdminSupport
+);
+portalRouter.post(
+  "/admin/support/:id/reply",
+  isAuthenticated,
+  isRole("admin"),
+  handleSupportUpload,
+  attachPortalContext,
+  supportController.postAdminReplyTicket
+);
+portalRouter.post(
+  "/admin/support/:id/close",
+  isAuthenticated,
+  isRole("admin"),
+  supportController.postAdminCloseTicket
 );
 
 module.exports = portalRouter;

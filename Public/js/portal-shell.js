@@ -1760,7 +1760,20 @@
 
       if (data.role === "admin" && data.adminBadges) {
         updateAdminSidebarBadges(data.adminBadges);
+      } else if (data.clientBadges) {
+        updateAdminSidebarBadges(data.clientBadges);
       }
+
+      const assignedLoginsSig = Array.isArray(data.assignedLogins)
+        ? data.assignedLogins.join(",")
+        : "";
+      const accountStatusesSig =
+        data.accountStatuses && typeof data.accountStatuses === "object"
+          ? Object.keys(data.accountStatuses)
+              .sort()
+              .map((k) => `${k}:${data.accountStatuses[k]}`)
+              .join(",")
+          : "";
 
       const nextSignature =
         data.role === "admin" && data.adminBadges
@@ -1772,6 +1785,7 @@
               data.adminBadges.mt5Syncs,
               data.adminBadges.changeRequests,
               data.adminBadges.securityAlerts,
+              data.adminBadges.supportTickets,
             ].join("|")
           : [
               data.kycStatus || "",
@@ -1779,6 +1793,11 @@
               Number(data.pendingWithdrawals || 0),
               Number(data.pendingTransfers || 0),
               Number(data.totalAvailableBalance || 0).toFixed(2),
+              Number(data.clientBadges?.unreadTickets || 0),
+              Number(data.clientBadges?.unreadSecurityEvents || 0),
+              assignedLoginsSig,
+              accountStatusesSig,
+              String(data.latestSignalId || ""),
             ].join("|");
 
       if (!liveStateInitialized) {

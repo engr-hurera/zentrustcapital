@@ -24,6 +24,9 @@ const {
   resolveSecurityAlertsByRef,
 } = require("../services/securityAlertService");
 const {
+  createSafeClientSecurityEvent,
+} = require("../services/clientSecurityEventService");
+const {
   uploadToBunnyStorage,
   deleteFromBunnyStorage,
 } = require("../middleware/privateUpload");
@@ -457,6 +460,8 @@ exports.postOpenAdditionalAccount = async (req, res, next) => {
       accountType,
       leverage,
       currency,
+      assignedSource: "client_self",
+      assignedByAdminName: "",
     });
 
     // Deterministic rank guard prevents concurrent spam-clicks from exceeding the cap of 3
@@ -621,6 +626,15 @@ exports.postResetAccountPassword = async (req, res, next) => {
         referenceCode: String(account.loginNumber || ""),
         clientIp,
         actionUrl: `/admin/mt5-pool#item-${encodeURIComponent(account.loginNumber)}`,
+      }),
+      createSafeClientSecurityEvent({
+        user: req.user._id,
+        severity: "warning",
+        title: `MT5 ${label} Password Reset Initiated`,
+        message: `A fresh ${label} password was generated for MT5 login ${account.loginNumber} on ${account.serverName || "MT5"}.`,
+        learningTip:
+          "Password resets update your portal vault immediately and queue MT5 Manager server sync. Allow a few minutes before signing in to your MT5 terminal with the new password, and alert Support immediately if you did not request this.",
+        ipAddress: clientIp,
       }),
     ]);
 
@@ -911,7 +925,9 @@ async function renderMt5Pool(req, res, options = {}) {
         kycStatus: "approved",
         status: { $ne: "suspended" },
       })
-        .select("fullName email clientUid")
+        .select(
+          "fullName email emailVerified phone country clientUid kycStatus status"
+        )
         .sort({ fullName: 1 })
         .lean(),
     ]);
@@ -942,6 +958,106 @@ async function renderMt5Pool(req, res, options = {}) {
 
   const accounts = await attachMt5DepositLedgers(rawAccounts);
 
+  // Build zero-password Client Eligibility & Financial Biodata lookup map for #assignMt5Modal
+  const approvedClientIds = approvedClients.map((c) => c._id);
+  const assignStatsByUser = new Map();
+  if (approvedClientIds.length > 0) {
+    const [depAgg, wdAgg, pendingDepAgg, pendingWdAgg, pendingTrAgg] =
+      await Promise.all([
+        Deposit.aggregate([
+          { $match: { user: { $in: approvedClientIds }, status: "approved" } },
+          { $group: { _id: "$user", total: { $sum: "$amount" } } },
+        ]),
+        Withdrawal.aggregate([
+          { $match: { user: { $in: approvedClientIds }, status: "approved" } },
+          { $group: { _id: "$user", total: { $sum: "$amount" } } },
+        ]),
+        Deposit.aggregate([
+          { $match: { user: { $in: approvedClientIds }, status: "pending" } },
+          { $group: { _id: "$user", count: { $sum: 1 } } },
+        ]),
+        Withdrawal.aggregate([
+          { $match: { user: { $in: approvedClientIds }, status: "pending" } },
+          { $group: { _id: "$user", count: { $sum: 1 } } },
+        ]),
+        InternalTransfer.aggregate([
+          { $match: { user: { $in: approvedClientIds }, status: "pending" } },
+          { $group: { _id: "$user", count: { $sum: 1 } } },
+        ]),
+      ]);
+
+    const ensureBucket = (uid) => {
+      const key = String(uid);
+      if (!assignStatsByUser.has(key)) {
+        assignStatsByUser.set(key, {
+          totalApprovedDeposits: 0,
+          totalApprovedWithdrawals: 0,
+          pendingRequestsCount: 0,
+          assignedAccounts: [],
+        });
+      }
+      return assignStatsByUser.get(key);
+    };
+
+    for (const r of depAgg || []) {
+      ensureBucket(r._id).totalApprovedDeposits =
+        Math.round(Number(r.total || 0) * 100) / 100;
+    }
+    for (const r of wdAgg || []) {
+      ensureBucket(r._id).totalApprovedWithdrawals =
+        Math.round(Number(r.total || 0) * 100) / 100;
+    }
+    for (const r of pendingDepAgg || []) {
+      ensureBucket(r._id).pendingRequestsCount += Number(r.count || 0);
+    }
+    for (const r of pendingWdAgg || []) {
+      ensureBucket(r._id).pendingRequestsCount += Number(r.count || 0);
+    }
+    for (const r of pendingTrAgg || []) {
+      ensureBucket(r._id).pendingRequestsCount += Number(r.count || 0);
+    }
+    for (const acc of rawAccounts) {
+      if (acc.status === "assigned" && acc.assignedTo) {
+        const ownerId = acc.assignedTo._id || acc.assignedTo;
+        ensureBucket(ownerId).assignedAccounts.push({
+          loginNumber: String(acc.loginNumber || ""),
+          accountType: String(acc.accountType || "Standard"),
+          balance: Math.round(Number(acc.balance || 0) * 100) / 100,
+          assignedAtText: acc.assignedAt
+            ? formatPortalDateTime(acc.assignedAt)
+            : "—",
+        });
+      }
+    }
+  }
+
+  const assignClientsPayload = approvedClients.map((cl) => {
+    const key = String(cl._id);
+    const stats = assignStatsByUser.get(key) || {
+      totalApprovedDeposits: 0,
+      totalApprovedWithdrawals: 0,
+      pendingRequestsCount: 0,
+      assignedAccounts: [],
+    };
+    return {
+      id: key,
+      fullName: String(cl.fullName || "Client"),
+      clientUid: String(cl.clientUid || ""),
+      email: String(cl.email || ""),
+      emailVerified: Boolean(cl.emailVerified),
+      phone: String(cl.phone || "—"),
+      country: String(cl.country || "—"),
+      kycStatus: String(cl.kycStatus || "approved").toUpperCase(),
+      status: String(cl.status || "active").toUpperCase(),
+      totalApprovedDeposits: stats.totalApprovedDeposits,
+      totalApprovedWithdrawals: stats.totalApprovedWithdrawals,
+      pendingRequestsCount: stats.pendingRequestsCount,
+      assignedAccounts: stats.assignedAccounts,
+      assignedCount: stats.assignedAccounts.length,
+      maxAccounts: MAX_ACCOUNTS_PER_USER,
+    };
+  });
+
   const pendingSyncAccounts = accounts
     .filter(
       (acc) =>
@@ -968,6 +1084,7 @@ async function renderMt5Pool(req, res, options = {}) {
     accounts,
     pendingSyncAccounts,
     approvedClients,
+    assignClientsPayload,
     importResult: options.importResult || null,
     fieldErrors: options.fieldErrors || {},
     oldInput: options.oldInput || {},
@@ -1316,7 +1433,10 @@ exports.postApproveKyc = async (req, res, next) => {
     }
 
     // Atomically assign 1 MT5 account before flipping status to approved
-    const assignedAccount = await assignSingleAccountToUser(clientUser._id);
+    const assignedAccount = await assignSingleAccountToUser(clientUser._id, {
+      assignedSource: "kyc_auto",
+      assignedByAdminName: String(req.user?.fullName || "Admin").trim(),
+    });
     claimedAccounts = [assignedAccount];
 
     const updatedSubmission = await KycSubmission.findOneAndUpdate(
@@ -1536,7 +1656,10 @@ exports.postReapproveKyc = async (req, res, next) => {
     });
 
     if (existingAssignedCount === 0) {
-      const assignedAccount = await assignSingleAccountToUser(clientUser._id);
+      const assignedAccount = await assignSingleAccountToUser(clientUser._id, {
+        assignedSource: "kyc_auto",
+        assignedByAdminName: String(req.user?.fullName || "Admin").trim(),
+      });
       claimedAccounts = [assignedAccount];
     }
 
@@ -2008,6 +2131,15 @@ exports.postAdminSyncMt5Balance = async (req, res, next) => {
           message: `$${deltaAmount.toFixed(2)} was deducted from your MT5 account (${account.loginNumber}) as a compliance adjustment. Reason: ${syncReason}.`,
           type: "mt5",
           link: `/portal/accounts#item-${account.loginNumber}`,
+        }),
+        createSafeClientSecurityEvent({
+          user: account.assignedTo,
+          severity: "warning",
+          title: "Account / Profile Updated",
+          message: `A compliance balance adjustment of -$${deltaAmount.toFixed(2)} was applied to MT5 login ${account.loginNumber}. Reason: ${syncReason}.`,
+          learningTip:
+            "Compliance adjustments are audited and recorded in your account history. If you have questions about this balance change, contact our Support Desk directly.",
+          ipAddress: extractClientIp(req),
         })
       );
     }
@@ -2073,10 +2205,24 @@ exports.postAdminAssignMt5Account = async (req, res, next) => {
       );
     }
 
+    const currentAssignedCount = await Mt5Account.countDocuments({
+      assignedTo: targetUser._id,
+      status: "assigned",
+    });
+    if (currentAssignedCount >= MAX_ACCOUNTS_PER_USER) {
+      return redirectWith(
+        "error",
+        `Cannot assign: ${targetUser.fullName} already holds the maximum of ${MAX_ACCOUNTS_PER_USER} active MT5 accounts (3/3 Limit Reached).`
+      );
+    }
+
+    const adminName = String(req.user?.fullName || "Admin").trim().slice(0, 120);
     const setPayload = {
       status: "assigned",
       assignedTo: targetUser._id,
       assignedAt: new Date(),
+      assignedSource: "admin_manual",
+      assignedByAdminName: adminName,
     };
     const prefs = targetUser.tradingPreferences || {};
     if (
@@ -2104,6 +2250,25 @@ exports.postAdminAssignMt5Account = async (req, res, next) => {
       return redirectWith(
         "error",
         "This MT5 account was already assigned or disabled. Please refresh."
+      );
+    }
+
+    // Deterministic cap guard against concurrent manual assignments
+    const assignedIds = await Mt5Account.find({
+      assignedTo: targetUser._id,
+      status: "assigned",
+    })
+      .sort({ assignedAt: 1, createdAt: 1, _id: 1 })
+      .select("_id")
+      .lean();
+    const assignedRank = assignedIds.findIndex(
+      (doc) => String(doc._id) === String(assigned._id)
+    );
+    if (assignedRank === -1 || assignedRank >= MAX_ACCOUNTS_PER_USER) {
+      await rollbackClaimedAccounts([assigned._id]);
+      return redirectWith(
+        "error",
+        `Cannot assign: ${targetUser.fullName} already holds the maximum of ${MAX_ACCOUNTS_PER_USER} active MT5 accounts.`
       );
     }
 
@@ -2265,6 +2430,8 @@ exports.postAdminUnassignMt5Account = async (req, res, next) => {
           status: "available",
           assignedTo: null,
           assignedAt: null,
+          assignedSource: "",
+          assignedByAdminName: "",
           masterSyncPending: false,
           investorSyncPending: false,
           passwordResetRequested: false,

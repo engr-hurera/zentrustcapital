@@ -85,6 +85,19 @@ const mt5AccountSchema = new mongoose.Schema(
       default: null,
     },
 
+    assignedSource: {
+      type: String,
+      enum: ["", "kyc_auto", "client_self", "admin_manual"],
+      default: "",
+    },
+
+    assignedByAdminName: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 120,
+    },
+
     balance: {
       type: Number,
       default: 0,

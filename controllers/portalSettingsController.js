@@ -4,6 +4,7 @@ const User = require("../models/user");
 const AuditLog = require("../models/AuditLog");
 const Notification = require("../models/Notification");
 const ProfileChangeRequest = require("../models/ProfileChangeRequest");
+const ClientSecurityEvent = require("../models/ClientSecurityEvent");
 const AppSetting = require("../models/AppSetting");
 const countries = require("../helpers/countries");
 const { normalizeEmail } = require("../helpers/emailNormalizer");
@@ -1120,4 +1121,45 @@ exports.postRequestDetailChange = async (req, res, next) => {
 
 exports.postProfileChangeRequest = exports.postRequestDetailChange;
 
+exports.getClientSecurityAlerts = async (req, res, next) => {
+  try {
+    const events = await ClientSecurityEvent.find({ user: req.user._id })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+    const unreadCount = events.reduce(
+      (sum, ev) => sum + (ev && !ev.isRead ? 1 : 0),
+      0
+    );
 
+    const successMessage = cleanOptionalText(req.query?.success, 200, false) || null;
+    const errorMessage = cleanOptionalText(req.query?.error, 200, false) || null;
+
+    return res.render("client/security-alerts", {
+      currentPage: "portal-security-alerts",
+      title: "Security & Activity Alerts",
+      isLoggedIn: req.isLoggedIn,
+      events,
+      unreadCount,
+      successMessage,
+      errorMessage,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postMarkSecurityAlertsRead = async (req, res, next) => {
+  try {
+    await ClientSecurityEvent.updateMany(
+      { user: req.user._id, isRead: false },
+      { $set: { isRead: true } }
+    );
+    return res.redirect(
+      "/portal/security-alerts?success=" +
+        encodeURIComponent("All security alerts marked as acknowledged.")
+    );
+  } catch (error) {
+    return next(error);
+  }
+};

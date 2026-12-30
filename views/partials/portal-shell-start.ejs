@@ -22,7 +22,8 @@
   const _siteNameParts = String(_siteName).trim().split(/\s+/).filter(Boolean);
   const _siteNameFirst = _siteNameParts.length > 1 ? _siteNameParts.slice(0, -1).join(' ') : (_siteNameParts[0] || '');
   const _siteNameLast = _siteNameParts.length > 1 ? _siteNameParts[_siteNameParts.length - 1] : '';
-  const _adminBadges = (typeof portalAdminBadges !== 'undefined' && portalAdminBadges) ? portalAdminBadges : { deposits: 0, withdrawals: 0, transfers: 0, kyc: 0, mt5Syncs: 0, changeRequests: 0, securityAlerts: 0 };
+  const _adminBadges = (typeof portalAdminBadges !== 'undefined' && portalAdminBadges) ? portalAdminBadges : { deposits: 0, withdrawals: 0, transfers: 0, kyc: 0, mt5Syncs: 0, changeRequests: 0, securityAlerts: 0, supportTickets: 0 };
+  const _clientBadges = (typeof portalClientBadges !== 'undefined' && portalClientBadges) ? portalClientBadges : { unreadTickets: 0, unreadSecurityEvents: 0 };
 %>
 <body class="portal-body" data-portal-role="<%= _isAdminPortal ? 'admin' : 'user' %>">
 <div class="portal-app">
@@ -58,6 +59,10 @@
           <a href="/admin/security-alerts" class="ps-nav-link <%= _activePage === 'admin-security-alerts' ? 'active' : '' %>">
             <i class="fa fa-exclamation-triangle" aria-hidden="true"></i><span>Security Alerts</span>
             <span class="ps-nav-badge ps-nav-badge--danger" data-badge-key="securityAlerts"<%= _adminBadges.securityAlerts > 0 ? '' : ' hidden' %>><%= _adminBadges.securityAlerts > 99 ? '99+' : (_adminBadges.securityAlerts || '') %></span>
+          </a>
+          <a href="/admin/support" class="ps-nav-link <%= _activePage === 'admin-support' ? 'active' : '' %>">
+            <i class="fa fa-life-ring" aria-hidden="true"></i><span>Support Tickets</span>
+            <span class="ps-nav-badge" data-badge-key="supportTickets"<%= _adminBadges.supportTickets > 0 ? '' : ' hidden' %>><%= _adminBadges.supportTickets > 99 ? '99+' : (_adminBadges.supportTickets || '') %></span>
           </a>
         </div>
 
@@ -158,8 +163,16 @@
           <a href="/portal/kyc" class="ps-nav-link <%= _activePage === 'portal-kyc' ? 'active' : '' %>">
             <i class="fa fa-id-card-o" aria-hidden="true"></i><span>KYC Verification</span>
           </a>
+          <a href="/portal/security-alerts" class="ps-nav-link <%= _activePage === 'portal-security-alerts' ? 'active' : '' %>">
+            <i class="fa fa-exclamation-circle" aria-hidden="true"></i><span>Security &amp; Alerts</span>
+            <span class="ps-nav-badge ps-nav-badge--danger" data-badge-key="unreadSecurityEvents"<%= _clientBadges.unreadSecurityEvents > 0 ? '' : ' hidden' %>><%= _clientBadges.unreadSecurityEvents > 99 ? '99+' : (_clientBadges.unreadSecurityEvents || '') %></span>
+          </a>
           <a href="/portal/settings" class="ps-nav-link <%= _activePage === 'portal-settings' ? 'active' : '' %>">
             <i class="fa fa-shield" aria-hidden="true"></i><span>Account &amp; Security</span>
+          </a>
+          <a href="/portal/support" class="ps-nav-link <%= _activePage === 'portal-support' ? 'active' : '' %>">
+            <i class="fa fa-life-ring" aria-hidden="true"></i><span>Support Desk</span>
+            <span class="ps-nav-badge" data-badge-key="unreadTickets"<%= _clientBadges.unreadTickets > 0 ? '' : ' hidden' %>><%= _clientBadges.unreadTickets > 99 ? '99+' : (_clientBadges.unreadTickets || '') %></span>
           </a>
         </div>
       <% } %>

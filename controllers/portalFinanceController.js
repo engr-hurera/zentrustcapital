@@ -15,10 +15,15 @@ const Signal = require("../models/Signal");
 const MasterTrader = require("../models/MasterTrader");
 const CopySubscription = require("../models/CopySubscription");
 const SecurityAlert = require("../models/SecurityAlert");
+const SupportTicket = require("../models/SupportTicket");
+const ClientSecurityEvent = require("../models/ClientSecurityEvent");
 const {
   createSafeSecurityAlert,
   sanitizeInternalActionUrl,
 } = require("../services/securityAlertService");
+const {
+  createSafeClientSecurityEvent,
+} = require("../services/clientSecurityEventService");
 const {
   getSiteName,
   buildInstitutionalEmail,
@@ -973,6 +978,17 @@ async function lockWithdrawalOtp(req) {
     clientIp,
     actionUrl: `/admin/clients/${encodeURIComponent(String(req.user._id))}`,
   });
+
+  void createSafeClientSecurityEvent({
+    user: req.user._id,
+    severity: "critical",
+    title: "Withdrawal OTP Temporarily Locked",
+    message:
+      "5 incorrect withdrawal verification codes were entered, triggering a 15-minute safety cooldown.",
+    learningTip:
+      "This automatic lockout protects your funds if someone tries to guess your code. Always wait for the newest 6-digit email OTP, check your Spam/Promotions folder if delayed, and contact Support if you did not request a withdrawal.",
+    ipAddress: clientIp,
+  });
 }
 
 function hashWithdrawalOtp(otp) {
@@ -1885,31 +1901,62 @@ exports.getLiveStateApi = async (req, res, next) => {
       });
     }
 
-    const [freshUser, pendingDeposits, pendingWithdrawals, pendingTransfers, accounts] =
-      await Promise.all([
-        User.findById(userId).select("kycStatus").lean(),
-        Deposit.countDocuments({ user: userId, status: "pending" }),
-        Withdrawal.countDocuments({ user: userId, status: "pending" }),
-        InternalTransfer.countDocuments({ user: userId, status: "pending" }),
-        Mt5Account.find({ assignedTo: userId, status: "assigned" })
-          .select("balance reservedBalance equity")
-          .lean(),
-      ]);
+    const [
+      freshUser,
+      pendingDeposits,
+      pendingWithdrawals,
+      pendingTransfers,
+      accounts,
+      unreadTickets,
+      unreadSecurityEvents,
+      latestSignalDoc,
+    ] = await Promise.all([
+      User.findById(userId).select("kycStatus").lean(),
+      Deposit.countDocuments({ user: userId, status: "pending" }),
+      Withdrawal.countDocuments({ user: userId, status: "pending" }),
+      InternalTransfer.countDocuments({ user: userId, status: "pending" }),
+      Mt5Account.find({ assignedTo: userId, status: "assigned" })
+        .select("loginNumber status balance reservedBalance equity")
+        .lean(),
+      SupportTicket.countDocuments({ user: userId, unreadByClient: true }),
+      ClientSecurityEvent.countDocuments({ user: userId, isRead: false }),
+      Signal.findOne({ status: "active" })
+        .sort({ createdAt: -1 })
+        .select("_id")
+        .lean(),
+    ]);
 
     const totalAvailableBalance = Math.round(
       accounts.reduce((sum, acc) => sum + getAccountAvailableBalance(acc), 0) * 100
     ) / 100;
+
+    const assignedLogins = accounts
+      .map((a) => String(a.loginNumber || "").trim())
+      .filter(Boolean)
+      .sort();
+    const accountStatuses = {};
+    for (const a of accounts) {
+      const loginKey = String(a.loginNumber || "").trim();
+      if (loginKey) accountStatuses[loginKey] = String(a.status || "assigned");
+    }
 
     return res.json({
       success: true,
       role: "user",
       unreadNotificationsCount: Number(unreadNotificationsCount || 0),
       latestNotifications,
+      clientBadges: {
+        unreadTickets: Number(unreadTickets || 0),
+        unreadSecurityEvents: Number(unreadSecurityEvents || 0),
+      },
       kycStatus: String(freshUser?.kycStatus || req.user.kycStatus || "unverified"),
       pendingDeposits: Number(pendingDeposits || 0),
       pendingWithdrawals: Number(pendingWithdrawals || 0),
       pendingTransfers: Number(pendingTransfers || 0),
       totalAvailableBalance,
+      assignedLogins,
+      accountStatuses,
+      latestSignalId: latestSignalDoc ? String(latestSignalDoc._id) : "",
       serverTime: new Date().toISOString(),
     });
   } catch (error) {
@@ -4299,6 +4346,15 @@ exports.postApproveChangeRequest = async (req, res, next) => {
         message: `Your request to update ${fieldLabel} to "${appliedValue}" has been approved and applied.`,
         type: "profile",
         link: "/portal/settings",
+      }),
+      createSafeClientSecurityEvent({
+        user: client._id,
+        severity: "info",
+        title: "Account / Profile Updated",
+        message: `Your approved change request for ${fieldLabel} was applied (${appliedValue}).`,
+        learningTip:
+          "Keeping your verified email and profile accurate ensures you always receive withdrawal OTPs and security notices. Contact Support immediately if you did not authorize this update.",
+        ipAddress: extractClientIp(req),
       }),
     ]);
 
