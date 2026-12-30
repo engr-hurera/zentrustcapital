@@ -14,6 +14,11 @@ const InternalTransfer = require("../models/InternalTransfer");
 const Signal = require("../models/Signal");
 const MasterTrader = require("../models/MasterTrader");
 const CopySubscription = require("../models/CopySubscription");
+const SecurityAlert = require("../models/SecurityAlert");
+const {
+  createSafeSecurityAlert,
+  sanitizeInternalActionUrl,
+} = require("../services/securityAlertService");
 const {
   getSiteName,
   buildInstitutionalEmail,
@@ -936,6 +941,10 @@ async function lockWithdrawalOtp(req) {
   req.session.withdrawalOtpLockedUntil = Date.now() + WITHDRAWAL_OTP_LOCKOUT_MS;
   await new Promise((resolve) => req.session.save(() => resolve()));
 
+  const clientIp = extractClientIp(req);
+  const clientLabel =
+    req.user?.fullName || req.user?.email || String(req.user?._id || "Client");
+
   try {
     await AuditLog.create({
       actor: req.user._id,
@@ -944,7 +953,7 @@ async function lockWithdrawalOtp(req) {
       targetId: String(req.user._id),
       details: JSON.stringify({
         userId: String(req.user._id),
-        ip: extractClientIp(req),
+        ip: clientIp,
         lockedMinutes: 15,
         reason: "Exceeded 5 invalid withdrawal OTP attempts",
       }),
@@ -952,6 +961,17 @@ async function lockWithdrawalOtp(req) {
   } catch (auditErr) {
     console.error("WITHDRAWAL_OTP_LOCKED audit log error:", auditErr.message);
   }
+
+  void createSafeSecurityAlert({
+    severity: "high",
+    category: "otp_lockout",
+    title: `Withdrawal OTP Lockout — ${clientLabel}`,
+    summary: `${clientLabel} triggered the 15-minute withdrawal OTP lockout after 5 failed verification attempts.`,
+    user: req.user._id,
+    referenceCode: String(req.user._id),
+    clientIp,
+    actionUrl: `/admin/clients/${encodeURIComponent(String(req.user._id))}`,
+  });
 }
 
 function hashWithdrawalOtp(otp) {
@@ -1344,9 +1364,10 @@ exports.postWithdrawRequest = async (req, res, next) => {
       ipIsp: "",
     });
 
-    // Non-blocking IP history & VPN/proxy/hosting enrichment (strictly skips private/loopback IPs)
+    // Non-blocking IP history, VPN/proxy/hosting enrichment, and fraud alert detection
     void recordUserIp(User, req.user._id, clientIp);
     void enrichWithdrawalIpIntel(withdrawal._id, clientIp);
+    void checkAndAlertWithdrawalFraud(withdrawal._id);
 
     const clientLabel = req.user.clientUid || req.user.fullName || req.user.email || "Client";
     await Promise.all([
@@ -2602,6 +2623,56 @@ function annotateWithdrawalsWithFraud(withdrawals, correlationRecords, usersWith
 }
 
 exports.annotateWithdrawalsWithFraud = annotateWithdrawalsWithFraud;
+
+async function checkAndAlertWithdrawalFraud(withdrawalId) {
+  try {
+    if (!withdrawalId || !mongoose.isValidObjectId(withdrawalId)) return;
+    const [target, correlationRecords, usersWithIps] = await Promise.all([
+      Withdrawal.findById(withdrawalId)
+        .select("+clientIp +ipIsVpn +ipIsp +addressFingerprint")
+        .populate("user", "fullName email clientUid")
+        .lean(),
+      Withdrawal.find()
+        .select("user +clientIp +addressFingerprint walletOrBankDetails")
+        .populate("user", "fullName email clientUid")
+        .sort({ createdAt: -1 })
+        .limit(2000)
+        .lean(),
+      User.find({ role: "user" })
+        .select("fullName email clientUid +registrationIp +lastLoginIp +knownIps")
+        .lean(),
+    ]);
+
+    if (!target) return;
+    const [annotated] = annotateWithdrawalsWithFraud(
+      [target],
+      correlationRecords,
+      usersWithIps
+    );
+    if (!annotated || annotated.fraudLevel === "clean") return;
+
+    const severity =
+      annotated.fraudLabel === "High Risk - Cheating" ? "critical" : "high";
+    const refCode = String(annotated.referenceId || withdrawalId);
+    const clientName = annotated.user?.fullName || "Client";
+    const clientUid = annotated.user?.clientUid ? ` (#${annotated.user.clientUid})` : "";
+    const detail = annotated.matchSummary || `${annotated.fraudLabel} detected on withdrawal.`;
+
+    await createSafeSecurityAlert({
+      severity,
+      category: "withdrawal_fraud",
+      title: `${annotated.fraudLabel} — ${refCode}`,
+      summary: `${clientName}${clientUid} submitted $${Number(annotated.amount || 0).toFixed(2)} withdrawal (${annotated.method || "—"}). ${detail}`,
+      user: annotated.user?._id || null,
+      referenceCode: refCode,
+      clientIp: String(annotated.clientIp || ""),
+      actionUrl: `/admin/withdrawals#item-${encodeURIComponent(refCode)}`,
+      dedupeOpenByRef: true,
+    });
+  } catch (err) {
+    console.error("[Withdrawal Fraud Alert Check Failed]", err && err.message ? err.message : err);
+  }
+}
 
 exports.getAdminWithdrawals = async (req, res, next) => {
   try {
@@ -4286,3 +4357,142 @@ exports.postRejectChangeRequest = async (req, res, next) => {
 
 
 
+// ============================================================
+// ADMIN: SECURITY & RISK ALERTS COMMAND CENTER
+// ============================================================
+
+const SECURITY_SEVERITY_RANK = Object.freeze({
+  critical: 0,
+  high: 1,
+  warning: 2,
+});
+
+const SECURITY_CATEGORY_LABELS = Object.freeze({
+  withdrawal_fraud: "Withdrawal Fraud",
+  otp_lockout: "OTP Lockout",
+  mt5_password_reset: "MT5 Password Reset",
+  injection_blocked: "Injection Blocked",
+  kyc_revoked: "KYC Revoked",
+});
+
+function decorateSecurityAlert(doc) {
+  return {
+    ...doc,
+    actionUrl: sanitizeInternalActionUrl(doc.actionUrl),
+    categoryLabel: SECURITY_CATEGORY_LABELS[doc.category] || String(doc.category || "Security"),
+    createdAtFormatted: doc.createdAt ? formatPortalDateTime(doc.createdAt) : "—",
+    resolvedAtFormatted: doc.resolvedAt ? formatPortalDateTime(doc.resolvedAt) : "—",
+  };
+}
+
+exports.getAdminSecurityAlerts = async (req, res, next) => {
+  try {
+    const [rawOpen, rawResolved, totalResolvedCount] = await Promise.all([
+      SecurityAlert.find({ status: "open" })
+        .populate("user", "fullName email clientUid")
+        .sort({ createdAt: -1 })
+        .limit(200)
+        .lean(),
+      SecurityAlert.find({ status: "resolved" })
+        .populate("user", "fullName email clientUid")
+        .populate("resolvedBy", "fullName email")
+        .sort({ resolvedAt: -1, updatedAt: -1 })
+        .limit(100)
+        .lean(),
+      SecurityAlert.countDocuments({ status: "resolved" }),
+    ]);
+
+    const openAlerts = rawOpen.map(decorateSecurityAlert).sort((a, b) => {
+      const rankA = Object.prototype.hasOwnProperty.call(SECURITY_SEVERITY_RANK, a.severity)
+        ? SECURITY_SEVERITY_RANK[a.severity]
+        : 3;
+      const rankB = Object.prototype.hasOwnProperty.call(SECURITY_SEVERITY_RANK, b.severity)
+        ? SECURITY_SEVERITY_RANK[b.severity]
+        : 3;
+      if (rankA !== rankB) return rankA - rankB;
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+    });
+
+    const resolvedAlerts = rawResolved.map(decorateSecurityAlert);
+
+    const stats = {
+      open: openAlerts.length,
+      critical: openAlerts.filter((a) => a.severity === "critical").length,
+      high: openAlerts.filter((a) => a.severity === "high").length,
+      warning: openAlerts.filter((a) => a.severity === "warning").length,
+      resolved: Number(totalResolvedCount || 0),
+    };
+
+    const successMessage =
+      req.query.resolved === "1"
+        ? "Security alert marked as resolved."
+        : null;
+
+    return res.render("admin/security-alerts", {
+      currentPage: "admin-security-alerts",
+      title: "Security & Risk Alerts",
+      isLoggedIn: req.isLoggedIn,
+      openAlerts,
+      resolvedAlerts,
+      stats,
+      successMessage,
+      errorMessage: safeQueryMsg(req.query.error),
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postResolveSecurityAlert = async (req, res, next) => {
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.redirect("/admin/security-alerts?error=Invalid+alert+ID");
+    }
+
+    const noteCheck = sanitizeStrictText(req.body?.resolutionNote, {
+      min: 0,
+      max: 300,
+      allowNewlines: false,
+      rejectMarkup: true,
+    });
+    if (!noteCheck.valid) {
+      return res.redirect(
+        `/admin/security-alerts?error=${encodeURIComponent(
+          noteCheck.reason || "Invalid resolution note."
+        )}`
+      );
+    }
+
+    const updated = await SecurityAlert.findOneAndUpdate(
+      { _id: idCheck.value, status: "open" },
+      {
+        $set: {
+          status: "resolved",
+          resolvedBy: req.user._id,
+          resolvedAt: new Date(),
+          resolutionNote: noteCheck.value,
+        },
+      },
+      { new: true }
+    );
+
+    if (!updated) {
+      return res.redirect("/admin/security-alerts?error=Open+security+alert+not+found");
+    }
+
+    await createSafeAuditLog({
+      actor: req.user._id,
+      action: "SECURITY_ALERT_RESOLVED",
+      targetType: "SecurityAlert",
+      targetId: updated._id,
+      details: `Resolved [${updated.severity}] ${updated.category}: ${updated.title}${
+        noteCheck.value ? ` — Note: ${noteCheck.value}` : ""
+      }`,
+    });
+
+    return res.redirect("/admin/security-alerts?resolved=1");
+  } catch (error) {
+    return next(error);
+  }
+};

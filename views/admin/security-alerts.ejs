@@ -1,0 +1,198 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/styles-pages.css">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/portal-shell.css">
+</head>
+<%- include('../partials/portal-shell-start', {
+  portalRole: 'admin',
+  portalEyebrow: 'Account & Security',
+  portalHeading: 'Security & Risk Alerts',
+  portalSubtitle: 'Review open fraud flags, OTP lockouts, MT5 credential resets, and revoked KYC events.'
+}) %>
+
+<% const _stats = stats || { open: 0, critical: 0, high: 0, warning: 0, resolved: 0 }; %>
+<% const _open = Array.isArray(openAlerts) ? openAlerts : []; %>
+<% const _resolved = Array.isArray(resolvedAlerts) ? resolvedAlerts : []; %>
+
+<% if (successMessage) { %>
+  <div class="portal-alert portal-alert--success" role="status"><%= successMessage %></div>
+<% } %>
+<% if (errorMessage) { %>
+  <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
+<% } %>
+
+<section class="sec-kpi-grid" aria-label="Security alert summary">
+  <div class="admin-card sec-kpi-card">
+    <span class="sec-kpi-label">Open Alerts</span>
+    <strong class="sec-kpi-value"><%= _stats.open %></strong>
+  </div>
+  <div class="admin-card sec-kpi-card sec-kpi-card--critical">
+    <span class="sec-kpi-label">Critical</span>
+    <strong class="sec-kpi-value"><%= _stats.critical %></strong>
+  </div>
+  <div class="admin-card sec-kpi-card sec-kpi-card--high">
+    <span class="sec-kpi-label">High</span>
+    <strong class="sec-kpi-value"><%= _stats.high %></strong>
+  </div>
+  <div class="admin-card sec-kpi-card sec-kpi-card--warning">
+    <span class="sec-kpi-label">Warning</span>
+    <strong class="sec-kpi-value"><%= _stats.warning %></strong>
+  </div>
+  <div class="admin-card sec-kpi-card sec-kpi-card--resolved">
+    <span class="sec-kpi-label">Resolved Total</span>
+    <strong class="sec-kpi-value"><%= _stats.resolved %></strong>
+  </div>
+</section>
+
+<section class="admin-card sec-alerts-card">
+  <div class="sec-card-header">
+    <div>
+      <h2>Open Security &amp; Risk Alerts</h2>
+      <p class="sec-card-sub">Sorted by severity (Critical &rarr; High &rarr; Warning), newest first.</p>
+    </div>
+    <% if (_stats.open > 0) { %>
+      <span class="sec-count-chip sec-count-chip--danger"><%= _stats.open %> open</span>
+    <% } else { %>
+      <span class="sec-count-chip sec-count-chip--clear">All clear</span>
+    <% } %>
+  </div>
+
+  <% if (_open.length === 0) { %>
+    <div class="sec-empty-state">
+      <i class="fa fa-shield" aria-hidden="true"></i>
+      <p>No open security or risk alerts. All monitored queues are clear.</p>
+    </div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table sec-alerts-table">
+        <thead>
+          <tr>
+            <th>Severity &amp; Type</th>
+            <th>Alert Details</th>
+            <th>Client</th>
+            <th>Client IP / Ref</th>
+            <th>Detected (PKT)</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% _open.forEach((a) => {
+            const sev = (a.severity === 'critical' || a.severity === 'high' || a.severity === 'warning') ? a.severity : 'high';
+            const sevLabel = sev.toUpperCase();
+            const safeActionUrl = (typeof a.actionUrl === 'string' && a.actionUrl.startsWith('/') && !a.actionUrl.startsWith('//')) ? a.actionUrl : '/admin/security-alerts';
+          %>
+            <tr id="alert-<%= a._id %>" class="sec-row sec-row--<%= sev %>">
+              <td>
+                <span class="sec-sev-pill sec-sev-pill--<%= sev %>"><%= sevLabel %></span>
+                <div class="sec-meta"><%= a.categoryLabel || a.category %></div>
+              </td>
+              <td>
+                <div class="sec-alert-title"><%= a.title %></div>
+                <div class="sec-alert-summary"><%= a.summary %></div>
+              </td>
+              <td>
+                <% if (a.user && a.user._id) { %>
+                  <a href="/admin/clients/<%= a.user._id %>" class="sec-user-link">
+                    <span><%= a.user.fullName || a.user.email || 'Client' %></span>
+                    <% if (a.user.clientUid) { %>
+                      <small class="ps-mono">UID <%= a.user.clientUid %></small>
+                    <% } %>
+                  </a>
+                <% } else { %>
+                  <span class="sec-meta">System / Unlinked</span>
+                <% } %>
+              </td>
+              <td>
+                <div class="ps-mono sec-meta-strong"><%= a.clientIp || '—' %></div>
+                <% if (a.referenceCode) { %>
+                  <div class="ps-mono sec-meta">Ref: <%= a.referenceCode %></div>
+                <% } %>
+              </td>
+              <td class="sec-meta"><%= a.createdAtFormatted || '—' %></td>
+              <td>
+                <div class="sec-action-stack">
+                  <a href="<%= safeActionUrl %>" class="btn-secondary sec-btn-sm">Inspect Issue</a>
+                  <form action="/admin/security-alerts/<%= a._id %>/resolve" method="POST" class="sec-resolve-form">
+                    <input
+                      type="text"
+                      name="resolutionNote"
+                      class="form-input sec-note-input"
+                      maxlength="300"
+                      placeholder="Resolution note (optional)"
+                      aria-label="Resolution note for <%= a.title %>"
+                    >
+                    <button type="submit" class="btn-primary sec-btn-sm">Mark Resolved</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<section class="admin-card sec-alerts-card">
+  <details class="sec-resolved-details">
+    <summary class="sec-resolved-summary">
+      <span>Resolved History</span>
+      <span class="sec-count-chip"><%= _stats.resolved %> total<% if (_stats.resolved > _resolved.length) { %> &middot; showing latest <%= _resolved.length %><% } %></span>
+    </summary>
+    <div class="sec-resolved-body">
+      <% if (_resolved.length === 0) { %>
+        <p class="sec-meta sec-empty-inline">No resolved alerts recorded yet.</p>
+      <% } else { %>
+        <div class="table-wrap">
+          <table class="admin-table sec-alerts-table sec-alerts-table--resolved">
+            <thead>
+              <tr>
+                <th>Severity &amp; Type</th>
+                <th>Alert</th>
+                <th>Client</th>
+                <th>Resolved (PKT)</th>
+                <th>Resolved By</th>
+                <th>Note</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% _resolved.forEach((a) => {
+                const sev = (a.severity === 'critical' || a.severity === 'high' || a.severity === 'warning') ? a.severity : 'high';
+              %>
+                <tr>
+                  <td>
+                    <span class="sec-sev-pill sec-sev-pill--resolved"><%= sev.toUpperCase() %></span>
+                    <div class="sec-meta"><%= a.categoryLabel || a.category %></div>
+                  </td>
+                  <td>
+                    <div class="sec-alert-title"><%= a.title %></div>
+                    <% if (a.referenceCode) { %>
+                      <div class="ps-mono sec-meta">Ref: <%= a.referenceCode %></div>
+                    <% } %>
+                  </td>
+                  <td>
+                    <% if (a.user && a.user._id) { %>
+                      <a href="/admin/clients/<%= a.user._id %>" class="sec-user-link">
+                        <span><%= a.user.fullName || a.user.email || 'Client' %></span>
+                        <% if (a.user.clientUid) { %>
+                          <small class="ps-mono">UID <%= a.user.clientUid %></small>
+                        <% } %>
+                      </a>
+                    <% } else { %>
+                      <span class="sec-meta">—</span>
+                    <% } %>
+                  </td>
+                  <td class="sec-meta"><%= a.resolvedAtFormatted || '—' %></td>
+                  <td class="sec-meta"><%= (a.resolvedBy && (a.resolvedBy.fullName || a.resolvedBy.email)) || 'System' %></td>
+                  <td class="sec-meta"><%= a.resolutionNote || '—' %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+    </div>
+  </details>
+</section>
+
+<%- include('../partials/portal-shell-end') %>

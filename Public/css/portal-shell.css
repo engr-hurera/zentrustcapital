@@ -3954,8 +3954,243 @@ body.portal-body .ps-nav-badge {
   letter-spacing: 0.01em;
   flex-shrink: 0;
 }
+body.portal-body .ps-nav-badge.ps-nav-badge--danger {
+  background: #dc2626;
+  color: #ffffff;
+}
 body.portal-body .ps-nav-badge[hidden] {
   display: none !important;
+}
+
+/* ── SECURITY & RISK ALERTS COMMAND CENTER ── */
+body.portal-body .sec-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+body.portal-body .sec-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  margin-bottom: 0;
+}
+body.portal-body .sec-kpi-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ps-text-muted, var(--pages-text2));
+}
+body.portal-body .sec-kpi-value {
+  font-size: 1.55rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--ps-text, var(--pages-text1));
+}
+body.portal-body .sec-kpi-card--critical .sec-kpi-value { color: #ef4444; }
+body.portal-body .sec-kpi-card--high .sec-kpi-value { color: #f97316; }
+body.portal-body .sec-kpi-card--warning .sec-kpi-value { color: var(--ps-gold, #d4af37); }
+body.portal-body .sec-kpi-card--resolved .sec-kpi-value { color: #22c55e; }
+body.portal-body .sec-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+body.portal-body .sec-card-header h2 {
+  margin: 0;
+}
+body.portal-body .sec-card-sub {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  color: var(--ps-text-muted, var(--pages-text2));
+}
+body.portal-body .sec-count-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--ps-text-muted, var(--pages-text2));
+  white-space: nowrap;
+}
+body.portal-body .sec-count-chip--danger {
+  background: rgba(220, 38, 38, 0.18);
+  color: #f87171;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+}
+body.portal-body .sec-count-chip--clear {
+  background: rgba(34, 197, 94, 0.16);
+  color: #4ade80;
+  border: 1px solid rgba(34, 197, 94, 0.3);
+}
+body.portal-body .sec-empty-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 10px;
+  background: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.22);
+  color: var(--ps-text, var(--pages-text1));
+}
+body.portal-body .sec-empty-state i {
+  font-size: 1.2rem;
+  color: #4ade80;
+}
+body.portal-body .sec-empty-state p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+body.portal-body .sec-empty-inline {
+  margin: 0;
+  padding: 8px 0 2px;
+}
+body.portal-body .sec-sev-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-bottom: 5px;
+}
+body.portal-body .sec-sev-pill--critical {
+  background: rgba(220, 38, 38, 0.2);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+}
+body.portal-body .sec-sev-pill--high {
+  background: rgba(249, 115, 22, 0.18);
+  color: #fb923c;
+  border: 1px solid rgba(249, 115, 22, 0.4);
+}
+body.portal-body .sec-sev-pill--warning {
+  background: rgba(212, 175, 55, 0.18);
+  color: var(--ps-gold, #d4af37);
+  border: 1px solid rgba(212, 175, 55, 0.4);
+}
+body.portal-body .sec-sev-pill--resolved {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--ps-text-muted, var(--pages-text2));
+}
+body.portal-body .sec-row--critical {
+  box-shadow: inset 3px 0 0 #dc2626;
+}
+body.portal-body .sec-row--high {
+  box-shadow: inset 3px 0 0 #f97316;
+}
+body.portal-body .sec-row--warning {
+  box-shadow: inset 3px 0 0 var(--ps-gold, #d4af37);
+}
+body.portal-body .sec-alert-title {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--ps-text, var(--pages-text1));
+  margin-bottom: 3px;
+}
+body.portal-body .sec-alert-summary {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--ps-text-muted, var(--pages-text2));
+  max-width: 360px;
+}
+body.portal-body .sec-meta {
+  font-size: 0.76rem;
+  color: var(--ps-text-muted, var(--pages-text2));
+  line-height: 1.4;
+}
+body.portal-body .sec-meta-strong {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ps-text, var(--pages-text1));
+}
+body.portal-body .sec-user-link {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ps-gold, #d4af37);
+  font-weight: 600;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+body.portal-body .sec-user-link:hover {
+  text-decoration: underline;
+}
+body.portal-body .sec-user-link small {
+  font-size: 0.72rem;
+  color: var(--ps-text-muted, var(--pages-text2));
+  font-weight: 500;
+}
+body.portal-body .sec-action-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 185px;
+}
+body.portal-body .sec-resolve-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+body.portal-body .sec-note-input {
+  padding: 6px 9px;
+  font-size: 0.78rem;
+}
+body.portal-body .sec-btn-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+body.portal-body .sec-resolved-details {
+  width: 100%;
+}
+body.portal-body .sec-resolved-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--ps-text, var(--pages-text1));
+  list-style: none;
+}
+body.portal-body .sec-resolved-summary::-webkit-details-marker {
+  display: none;
+}
+body.portal-body .sec-resolved-body {
+  margin-top: 14px;
+}
+body.portal-body .sec-alerts-table--resolved tbody tr {
+  opacity: 0.85;
+}
+@media (max-width: 1024px) {
+  body.portal-body .sec-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  body.portal-body .sec-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body.portal-body .sec-card-header {
+    flex-direction: column;
+  }
 }
 body.portal-body .ps-live-sync-banner {
   position: fixed;

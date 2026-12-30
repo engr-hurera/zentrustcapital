@@ -178,6 +178,7 @@ async function getAdminPendingBadges() {
       kyc: 0,
       mt5Syncs: 0,
       changeRequests: 0,
+      securityAlerts: 0,
     };
   }
   const Deposit = require("../models/Deposit");
@@ -186,8 +187,9 @@ async function getAdminPendingBadges() {
   const KycSubmission = require("../models/KycSubmission");
   const Mt5Account = require("../models/Mt5Account");
   const ProfileChangeRequest = require("../models/ProfileChangeRequest");
+  const SecurityAlert = require("../models/SecurityAlert");
 
-  const [deposits, withdrawals, transfers, kyc, mt5Syncs, changeRequests] =
+  const [deposits, withdrawals, transfers, kyc, mt5Syncs, changeRequests, securityAlerts] =
     await Promise.all([
       Deposit.countDocuments({ status: "pending" }),
       Withdrawal.countDocuments({ status: "pending" }),
@@ -202,6 +204,7 @@ async function getAdminPendingBadges() {
         ],
       }),
       ProfileChangeRequest.countDocuments({ status: "pending" }),
+      SecurityAlert.countDocuments({ status: "open" }),
     ]);
 
   return {
@@ -211,6 +214,7 @@ async function getAdminPendingBadges() {
     kyc: Number(kyc || 0),
     mt5Syncs: Number(mt5Syncs || 0),
     changeRequests: Number(changeRequests || 0),
+    securityAlerts: Number(securityAlerts || 0),
   };
 }
 

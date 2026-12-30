@@ -1771,6 +1771,7 @@
               data.adminBadges.kyc,
               data.adminBadges.mt5Syncs,
               data.adminBadges.changeRequests,
+              data.adminBadges.securityAlerts,
             ].join("|")
           : [
               data.kycStatus || "",

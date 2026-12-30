@@ -598,4 +598,18 @@ portalRouter.post(
   portalController.postRevokeKyc
 );
 
+portalRouter.get(
+  "/admin/security-alerts",
+  isAuthenticated,
+  isRole("admin"),
+  attachPortalContext,
+  financeController.getAdminSecurityAlerts
+);
+portalRouter.post(
+  "/admin/security-alerts/:id/resolve",
+  isAuthenticated,
+  isRole("admin"),
+  financeController.postResolveSecurityAlert
+);
+
 module.exports = portalRouter;

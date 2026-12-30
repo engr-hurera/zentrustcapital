@@ -22,7 +22,7 @@
   const _siteNameParts = String(_siteName).trim().split(/\s+/).filter(Boolean);
   const _siteNameFirst = _siteNameParts.length > 1 ? _siteNameParts.slice(0, -1).join(' ') : (_siteNameParts[0] || '');
   const _siteNameLast = _siteNameParts.length > 1 ? _siteNameParts[_siteNameParts.length - 1] : '';
-  const _adminBadges = (typeof portalAdminBadges !== 'undefined' && portalAdminBadges) ? portalAdminBadges : { deposits: 0, withdrawals: 0, transfers: 0, kyc: 0, mt5Syncs: 0, changeRequests: 0 };
+  const _adminBadges = (typeof portalAdminBadges !== 'undefined' && portalAdminBadges) ? portalAdminBadges : { deposits: 0, withdrawals: 0, transfers: 0, kyc: 0, mt5Syncs: 0, changeRequests: 0, securityAlerts: 0 };
 %>
 <body class="portal-body" data-portal-role="<%= _isAdminPortal ? 'admin' : 'user' %>">
 <div class="portal-app">
@@ -54,6 +54,10 @@
           <a href="/admin/clients" class="ps-nav-link <%= _activePage === 'admin-clients' ? 'active' : '' %>">
             <i class="fa fa-users" aria-hidden="true"></i><span>Clients Directory</span>
             <span class="ps-nav-badge" data-badge-key="changeRequests"<%= _adminBadges.changeRequests > 0 ? '' : ' hidden' %>><%= _adminBadges.changeRequests > 99 ? '99+' : (_adminBadges.changeRequests || '') %></span>
+          </a>
+          <a href="/admin/security-alerts" class="ps-nav-link <%= _activePage === 'admin-security-alerts' ? 'active' : '' %>">
+            <i class="fa fa-exclamation-triangle" aria-hidden="true"></i><span>Security Alerts</span>
+            <span class="ps-nav-badge ps-nav-badge--danger" data-badge-key="securityAlerts"<%= _adminBadges.securityAlerts > 0 ? '' : ' hidden' %>><%= _adminBadges.securityAlerts > 99 ? '99+' : (_adminBadges.securityAlerts || '') %></span>
           </a>
         </div>
 

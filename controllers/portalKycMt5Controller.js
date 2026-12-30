@@ -6,15 +6,21 @@ const Deposit = require("../models/Deposit");
 const Withdrawal = require("../models/Withdrawal");
 const Notification = require("../models/Notification");
 const AuditLog = require("../models/AuditLog");
+const AppSetting = require("../models/AppSetting");
 const countries = require("../helpers/countries");
 const { formatPortalDateTime } = require("../middleware/portalContext");
 const {
   getSiteName,
   buildInstitutionalEmail,
   buildMt5PasswordResetAlertEmail,
+  buildMt5AccountSyncedEmail,
   sendEmail,
   sendAdminAlertEmail,
 } = require("../services/emailServices");
+const {
+  createSafeSecurityAlert,
+  resolveSecurityAlertsByRef,
+} = require("../services/securityAlertService");
 const {
   uploadToBunnyStorage,
   deleteFromBunnyStorage,
@@ -37,6 +43,7 @@ const {
   validateObjectIdStrict,
   validateMt5LoginStrict,
   validateMoneyCents,
+  extractClientIp,
 } = require("../utils/inputSanitizer");
 
 const ALLOWED_LEVERAGES = ["1:50", "1:100", "1:200", "1:500", "1:1000", "1:2000"];
@@ -561,10 +568,14 @@ exports.postResetAccountPassword = async (req, res, next) => {
     }
 
     const { account, resetAt } = result;
+    const clientIp = extractClientIp(req);
     // Always query authoritative email/fullName/clientUid directly from MongoDB
-    const freshUser = await User.findById(req.user._id)
-      .select("email fullName clientUid")
-      .lean();
+    const [freshUser, siteCfg] = await Promise.all([
+      User.findById(req.user._id).select("email fullName clientUid").lean(),
+      AppSetting.findOne({ key: "singleton" })
+        .select("supportWhatsappNumber")
+        .lean(),
+    ]);
     const clientEmail = String(freshUser?.email || req.user?.email || "")
       .trim()
       .toLowerCase();
@@ -574,6 +585,9 @@ exports.postResetAccountPassword = async (req, res, next) => {
     const resetAtDate = resetAt instanceof Date ? resetAt : new Date();
     const resetAtIso = resetAtDate.toISOString();
     const resetAtPkt = formatPortalDateTime(resetAtDate);
+    const supportDigits = String(siteCfg?.supportWhatsappNumber || "").replace(/\D/g, "");
+    const supportUrl =
+      supportDigits.length >= 7 ? `https://wa.me/${supportDigits}` : "/portal/settings";
 
     await Promise.all([
       createSafeAuditLog({
@@ -585,8 +599,8 @@ exports.postResetAccountPassword = async (req, res, next) => {
       }),
       createSafeNotification({
         user: req.user._id,
-        title: `MT5 ${label} Password Reset`,
-        message: `A new ${label} password was generated securely for MT5 account ${account.loginNumber}. Use Show or Copy in My MT5 Accounts to retrieve it.`,
+        title: `MT5 ${label} Password Reset Initiated`,
+        message: `A new ${label} password was generated for MT5 account ${account.loginNumber}. Use Show or Copy in My MT5 Accounts while live server sync completes.`,
         type: "mt5",
         link: `/portal/accounts#item-${account.loginNumber}`,
       }),
@@ -595,6 +609,16 @@ exports.postResetAccountPassword = async (req, res, next) => {
         message: `${clientLabel} auto-reset the ${label} password for MT5 login ${account.loginNumber}. Please sync MT5 Manager.`,
         type: "mt5",
         link: `/admin/mt5-pool#item-${account.loginNumber}`,
+      }),
+      createSafeSecurityAlert({
+        severity: "warning",
+        category: "mt5_password_reset",
+        title: `MT5 ${label} Password Reset — Login ${account.loginNumber}`,
+        summary: `${clientFullName || clientLabel} (${clientUid || "No UID"}) reset the ${label} password for MT5 login ${account.loginNumber} on ${account.serverName || "MT5"}. Sync MT5 Manager and click Mark Synced.`,
+        user: req.user._id,
+        referenceCode: String(account.loginNumber || ""),
+        clientIp,
+        actionUrl: `/admin/mt5-pool#item-${encodeURIComponent(account.loginNumber)}`,
       }),
     ]);
 
@@ -609,6 +633,7 @@ exports.postResetAccountPassword = async (req, res, next) => {
       String(process.env.APP_URL || "").trim().replace(/\/+$/, "") ||
       `${requestProto}://${req.get("host")}`;
 
+    const siteNameLabel = getSiteName() || "Portal";
     const resetEmailHtml = buildMt5PasswordResetAlertEmail({
       fullName: clientFullName || "Trader",
       loginNumber: account.loginNumber,
@@ -616,6 +641,7 @@ exports.postResetAccountPassword = async (req, res, next) => {
       passwordTypeLabel: label,
       resetAtText: resetAtPkt,
       ctaUrl: `/portal/accounts#item-${encodeURIComponent(account.loginNumber)}`,
+      supportUrl,
       baseUrl: appOrigin,
     });
 
@@ -624,24 +650,33 @@ exports.postResetAccountPassword = async (req, res, next) => {
       clientEmail
         ? sendEmail({
             to: clientEmail,
-            subject: `Security Alert: MT5 ${label} Password Reset — Login ${account.loginNumber}`,
+            subject: `MT5 ${label} Password Reset Initiated — Login ${account.loginNumber} (${siteNameLabel})`,
             html: resetEmailHtml,
           })
         : Promise.reject(new Error("Missing client email address on account.")),
       sendAdminAlertEmail({
-        subject: `MT5 ${label} Password Reset — Login ${account.loginNumber}`,
-        heading: `MT5 ${label} Password Reset (Sync Required)`,
+        eyebrow: "High-Priority Alert",
+        subject: `[Action Required] MT5 ${label} Password Reset — Login ${account.loginNumber} (${clientFullName || clientUid || "Client"})`,
+        heading: `MT5 ${label} Password Reset — Sync Required`,
+        intro: `A client initiated a ${label} password reset inside the portal. Please update the credential in MT5 Manager and click Mark Synced once complete.`,
+        highlightLabel: "Action Required",
+        highlightValue: `Sync MT5 Login ${account.loginNumber}`,
+        highlightSubtext: `Auto-resolves the open Security Alert after Mark Synced is clicked`,
+        highlightTone: "gold",
         rows: [
           { label: "Client Name", value: clientFullName || "—" },
-          { label: "Client Email", value: clientEmail || "—" },
           { label: "Client UID", value: clientUid || "—", mono: true },
+          { label: "Client Email", value: clientEmail || "—" },
           { label: "MT5 Login", value: String(account.loginNumber || "—"), mono: true },
           { label: "Server Name", value: String(account.serverName || "—") },
           { label: "Password Type", value: `${label} Password` },
           { label: "Reset Timestamp (PKT)", value: resetAtPkt, mono: true },
-          { label: "Action", value: "Sync updated credential inside MT5 Manager" },
+          { label: "Client IP", value: clientIp || "—", mono: true },
         ],
+        ctaLabel: "Open MT5 Sync Queue",
         actionPath: `/admin/mt5-pool#item-${encodeURIComponent(account.loginNumber)}`,
+        secondaryCtaLabel: "Security Alerts Center",
+        secondaryActionPath: "/admin/security-alerts",
         baseUrl: appOrigin,
       }),
     ]);
@@ -1061,13 +1096,22 @@ exports.postMt5ClearReset = async (req, res, next) => {
       return res.redirect("/admin/mt5-pool?error=Account+not+found");
     }
 
+    const syncedAt = new Date();
+    const syncedAtPkt = formatPortalDateTime(syncedAt);
+
     const tasks = [
       createSafeAuditLog({
         actor: req.user._id,
         action: "MT5_RESET_CLEARED",
         targetType: "Mt5Account",
         targetId: account._id,
-        details: `Cleared password reset request for MT5 login ${account.loginNumber}.`,
+        details: `Marked MT5 login ${account.loginNumber} synced at ${syncedAt.toISOString()}.`,
+      }),
+      resolveSecurityAlertsByRef({
+        category: "mt5_password_reset",
+        referenceCode: String(account.loginNumber || ""),
+        resolvedBy: req.user._id,
+        resolutionNote: `Auto-resolved when MT5 login ${account.loginNumber} was marked synced.`,
       }),
     ];
 
@@ -1075,8 +1119,8 @@ exports.postMt5ClearReset = async (req, res, next) => {
       tasks.push(
         createSafeNotification({
           user: account.assignedTo,
-          title: "MT5 Password Reset Processed",
-          message: `Your password reset request for MT5 account ${account.loginNumber} has been marked complete.`,
+          title: "MT5 Account Ready — Password Synced",
+          message: `MT5 Login ${account.loginNumber} password has been synced to the live trading server on ${syncedAtPkt}. You can now log into MetaTrader 5.`,
           type: "mt5",
           link: `/portal/accounts#item-${account.loginNumber}`,
         })
@@ -1084,6 +1128,51 @@ exports.postMt5ClearReset = async (req, res, next) => {
     }
 
     await Promise.all(tasks);
+
+    if (account.assignedTo) {
+      const forwardedProto = String(req.headers?.["x-forwarded-proto"] || "")
+        .split(",")[0]
+        .trim();
+      const requestProto =
+        forwardedProto === "https" || forwardedProto === "http"
+          ? forwardedProto
+          : req.protocol || "https";
+      const appOrigin =
+        String(process.env.APP_URL || "").trim().replace(/\/+$/, "") ||
+        `${requestProto}://${req.get("host")}`;
+
+      try {
+        const clientUser = await User.findById(account.assignedTo)
+          .select("email fullName clientUid")
+          .lean();
+        const clientEmail = String(clientUser?.email || "").trim().toLowerCase();
+        if (clientEmail) {
+          const siteNameLabel = getSiteName() || "Portal";
+          const syncedHtml = buildMt5AccountSyncedEmail({
+            fullName: String(clientUser?.fullName || "").trim() || "Trader",
+            loginNumber: account.loginNumber,
+            serverName: account.serverName,
+            syncedAtText: syncedAtPkt,
+            ctaUrl: `/portal/accounts#item-${encodeURIComponent(account.loginNumber)}`,
+            baseUrl: appOrigin,
+          });
+          await sendEmail({
+            to: clientEmail,
+            subject: `MT5 Account Ready — Login ${account.loginNumber} Synced (${siteNameLabel})`,
+            html: syncedHtml,
+          });
+        }
+      } catch (emailErr) {
+        console.error(
+          "[MT5 Synced Email Failed]",
+          JSON.stringify({
+            loginNumber: account.loginNumber,
+            error: emailErr && emailErr.message ? emailErr.message : String(emailErr),
+          })
+        );
+      }
+    }
+
     return res.redirect("/admin/mt5-pool?resetCleared=1");
   } catch (error) {
     return next(error);
@@ -1470,6 +1559,16 @@ exports.postRevokeKyc = async (req, res, next) => {
         targetType: "KycSubmission",
         targetId: updatedSubmission._id,
         details: `Revoked previously approved KYC for ${clientUser?.clientUid || updatedSubmission.user}: ${rejectionReason}`,
+      }),
+      createSafeSecurityAlert({
+        severity: "high",
+        category: "kyc_revoked",
+        title: `Approved KYC Revoked — ${clientUser?.clientUid || clientUser?.fullName || "Client"}`,
+        summary: `Admin revoked previously approved KYC for ${clientUser?.fullName || "Client"} (${clientUser?.clientUid || "No UID"}). Reason: ${rejectionReason}`,
+        user: updatedSubmission.user,
+        referenceCode: String(updatedSubmission._id),
+        clientIp: extractClientIp(req),
+        actionUrl: `/admin/clients/${encodeURIComponent(String(updatedSubmission.user))}`,
       }),
     ]);
 

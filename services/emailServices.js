@@ -51,6 +51,38 @@ function getSafeTimestampPkt() {
   }
 }
 
+function htmlToPlainText(html) {
+  if (typeof html !== "string" || !html) return "";
+  return html
+    .replace(/<head[\s\S]*?<\/head>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_m, href, label) => {
+      const cleanLabel = String(label || "").replace(/<[^>]+>/g, "").trim();
+      const cleanHref = String(href || "").trim();
+      if (!cleanLabel) return cleanHref;
+      if (cleanLabel === cleanHref) return cleanHref;
+      return `${cleanLabel} (${cleanHref})`;
+    })
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:p|div|tr|h[1-6]|li|table)>/gi, "\n")
+    .replace(/<\/td>/gi, "  ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&copy;/gi, "(c)")
+    .replace(/&middot;/gi, "·")
+    .replace(/\r\n/g, "\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function sanitizeActionUrl(actionPath, baseUrl) {
   const raw = String(actionPath || "").trim();
   if (/^https?:\/\/[^\s"'<>]+$/i.test(raw)) {
@@ -79,6 +111,8 @@ function buildInstitutionalEmail({
   rows = [],
   ctaLabel = "",
   ctaUrl = "",
+  secondaryCtaLabel = "",
+  secondaryCtaUrl = "",
   note = "",
   footerText = "",
   includeTimestamp = true,
@@ -159,18 +193,37 @@ function buildInstitutionalEmail({
 
   let ctaHtml = "";
   let directLinkHtml = "";
+  const directLinks = [];
   if (ctaLabel && ctaUrl) {
     const resolvedUrl = sanitizeActionUrl(ctaUrl, baseUrl);
     const safeUrl = escapeHtml(resolvedUrl);
+    directLinks.push(
+      `${escapeHtml(ctaLabel.replace(/\s*→$/, ""))}: <a href="${safeUrl}" style="color:#0f3d6e; text-decoration:underline;">${safeUrl}</a>`
+    );
+
+    let secondaryBtnCell = "";
+    if (secondaryCtaLabel && secondaryCtaUrl) {
+      const resolvedSecondary = sanitizeActionUrl(secondaryCtaUrl, baseUrl);
+      const safeSecondaryUrl = escapeHtml(resolvedSecondary);
+      secondaryBtnCell = `
+          <td style="width:10px;">&nbsp;</td>
+          <td align="center" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:7px;">
+            <a href="${safeSecondaryUrl}" style="display:inline-block; padding:12px 20px; font-size:13px; font-weight:700; color:#0d1526; text-decoration:none; letter-spacing:0.02em;">${escapeHtml(secondaryCtaLabel)}</a>
+          </td>`;
+      directLinks.push(
+        `${escapeHtml(secondaryCtaLabel.replace(/\s*→$/, ""))}: <a href="${safeSecondaryUrl}" style="color:#0f3d6e; text-decoration:underline;">${safeSecondaryUrl}</a>`
+      );
+    }
+
     ctaHtml = `
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;">
         <tr>
           <td align="center" style="background:#0d1526; border:1px solid #D4AF37; border-radius:7px;">
             <a href="${safeUrl}" style="display:inline-block; padding:12px 24px; font-size:13px; font-weight:700; color:#D4AF37; text-decoration:none; letter-spacing:0.03em;">${escapeHtml(ctaLabel)}</a>
-          </td>
+          </td>${secondaryBtnCell}
         </tr>
       </table>`;
-    directLinkHtml = `<p style="margin:0 0 14px; font-size:11px; color:#64748b; word-break:break-all;">Direct link: <a href="${safeUrl}" style="color:#0f3d6e; text-decoration:underline;">${safeUrl}</a></p>`;
+    directLinkHtml = `<p style="margin:0 0 14px; font-size:11px; line-height:1.6; color:#64748b; word-break:break-all;">${directLinks.join("<br>")}</p>`;
   }
 
   const safeNoteHtml = note
@@ -247,7 +300,7 @@ function buildInstitutionalEmail({
 </html>`;
 }
 
-async function sendEmail({ to, subject, html }) {
+async function sendEmail({ to, subject, html, text }) {
   try {
     const apiKey = String(process.env.BREVO_API_KEY || "").trim();
     const senderEmail = String(process.env.EMAIL_USER || "").trim();
@@ -267,6 +320,23 @@ async function sendEmail({ to, subject, html }) {
       senderEmail.split("@")[0] ||
       "Portal Security";
 
+    const cleanSubject = String(subject || "").replace(/[\r\n]+/g, " ").trim();
+    const cleanText =
+      typeof text === "string" && text.trim()
+        ? text.trim()
+        : htmlToPlainText(String(html || ""));
+
+    const payload = {
+      sender: {
+        name: senderName,
+        email: senderEmail,
+      },
+      to: [{ email: recipient }],
+      subject: cleanSubject,
+      htmlContent: html,
+      textContent: cleanText || cleanSubject,
+    };
+
     const response = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: {
@@ -274,15 +344,7 @@ async function sendEmail({ to, subject, html }) {
         "api-key": apiKey,
         "content-type": "application/json",
       },
-      body: JSON.stringify({
-        sender: {
-          name: senderName,
-          email: senderEmail,
-        },
-        to: [{ email: recipient }],
-        subject: String(subject || "").replace(/[\r\n]+/g, " ").trim(),
-        htmlContent: html,
-      }),
+      body: JSON.stringify(payload),
     });
 
     const rawText = await response.text();
@@ -345,8 +407,17 @@ async function resolveAdminRecipients() {
 async function sendAdminAlertEmail({
   subject,
   heading,
+  eyebrow = "Admin Alert",
+  intro = "A new client submission requires attention in the Admin Portal.",
+  highlightLabel = "",
+  highlightValue = "",
+  highlightSubtext = "",
+  highlightTone = "gold",
   rows = [],
+  ctaLabel = "Review in Admin Portal →",
   actionPath = "/admin/portal",
+  secondaryCtaLabel = "",
+  secondaryActionPath = "",
   baseUrl = "",
 }) {
   try {
@@ -363,14 +434,20 @@ async function sendAdminAlertEmail({
       .slice(0, 180);
 
     const html = buildInstitutionalEmail({
-      eyebrow: "Admin Alert",
+      eyebrow,
       heading: heading || "New Client Submission",
-      intro: "A new client submission requires attention in the Admin Portal.",
+      intro,
+      highlightLabel,
+      highlightValue,
+      highlightSubtext,
+      highlightTone,
       rows,
-      ctaLabel: "Review in Admin Portal →",
+      ctaLabel,
       ctaUrl: actionPath,
+      secondaryCtaLabel,
+      secondaryCtaUrl: secondaryActionPath,
       baseUrl,
-      footerText: `Internal ${currentSiteName} compliance alert. Do not forward client details externally.`,
+      footerText: `Internal ${currentSiteName} operations alert. Do not forward client details externally.`,
     });
 
     const results = await Promise.allSettled(
@@ -400,7 +477,7 @@ async function sendAdminAlertEmail({
 }
 
 /**
- * Returns a complete HTML string (without plaintext passwords) ready for sendEmail({ to, subject, html }).
+ * Email #1: Returns a complete HTML string (without plaintext passwords) for client MT5 password reset initiation.
  */
 function buildMt5PasswordResetAlertEmail({
   fullName = "Trader",
@@ -409,6 +486,7 @@ function buildMt5PasswordResetAlertEmail({
   passwordTypeLabel = "Master",
   resetAtText = "",
   ctaUrl = "",
+  supportUrl = "/portal/settings",
   baseUrl = "",
 } = {}) {
   const safeType = passwordTypeLabel === "Investor" ? "Investor" : "Master";
@@ -417,26 +495,76 @@ function buildMt5PasswordResetAlertEmail({
   const safeResetAt = String(resetAtText || "").trim() || getSafeTimestampPkt();
   const safeCtaUrl =
     ctaUrl || `/portal/accounts#item-${encodeURIComponent(safeLogin)}`;
+  const safeSupportUrl = String(supportUrl || "/portal/settings").trim() || "/portal/settings";
+
+  const securityCalloutHtml = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;">
+      <tr>
+        <td style="background:#fef9ee; border:1px solid #f0d78c; border-left:4px solid #D4AF37; border-radius:8px; padding:14px 16px;">
+          <div style="font-size:12px; font-weight:700; color:#8a6d1c; margin-bottom:4px;">Didn't request this reset?</div>
+          <div style="font-size:13px; line-height:1.55; color:#334155;">If you did not initiate this change, please contact our support team immediately so we can secure your account.</div>
+        </td>
+      </tr>
+    </table>`;
 
   return buildInstitutionalEmail({
-    eyebrow: "MT5 Security Alert",
-    heading: `MT5 ${safeType} Password Reset`,
+    eyebrow: "Account Notification",
+    heading: `MT5 ${safeType} Password Reset Initiated`,
     greeting: `Hello ${fullName},`,
-    intro: `Your MetaTrader 5 ${safeType} password was reset inside your account portal. For your security, plaintext trading passwords are never transmitted via email.`,
-    highlightLabel: "Action Required",
-    highlightValue: "View Inside Encrypted Portal",
-    highlightSubtext: `On-demand reveal with 20-second auto-masking · MT5 Login ${safeLogin}`,
+    intro: `Your MT5 ${safeType} Password reset was initiated on ${safeResetAt}. Your new credential is ready inside your encrypted Client Portal and is currently being synced with the MT5 trading server.`,
+    bodyHtml: securityCalloutHtml,
     rows: [
       { label: "MT5 Login", value: safeLogin || "—", mono: true },
       { label: "Server Name", value: safeServer },
       { label: "Password Type", value: `${safeType} Password` },
-      { label: "Reset Timestamp (PKT)", value: safeResetAt, mono: true },
-      { label: "MT5 Manager Sync", value: "Pending Operations Sync" },
+      { label: "Initiated (PKT)", value: safeResetAt, mono: true },
+      { label: "Server Sync Status", value: "Syncing with MT5 Server" },
     ],
-    ctaLabel: "View & Copy Credential Securely →",
+    ctaLabel: "View New Credential in Portal",
+    ctaUrl: safeCtaUrl,
+    secondaryCtaLabel: "Contact Support",
+    secondaryCtaUrl: safeSupportUrl,
+    baseUrl,
+    note: "For your protection, trading passwords are never included in emails. We will send a follow-up confirmation once the live MT5 server sync is complete.",
+  });
+}
+
+/**
+ * Email #2: Returns a complete HTML string confirming MT5 server sync is complete ("MT5 Account Ready").
+ */
+function buildMt5AccountSyncedEmail({
+  fullName = "Trader",
+  loginNumber = "",
+  serverName = "",
+  syncedAtText = "",
+  ctaUrl = "",
+  baseUrl = "",
+} = {}) {
+  const safeLogin = String(loginNumber || "").trim();
+  const safeServer = String(serverName || "—").trim();
+  const safeSyncedAt = String(syncedAtText || "").trim() || getSafeTimestampPkt();
+  const safeCtaUrl =
+    ctaUrl || `/portal/accounts#item-${encodeURIComponent(safeLogin)}`;
+
+  return buildInstitutionalEmail({
+    eyebrow: "MT5 Server Sync Complete",
+    heading: "MT5 Account Ready",
+    greeting: `Hello ${fullName},`,
+    intro: `MT5 Account Ready: Your MT5 Login ${safeLogin} password has been synced to the live trading server on ${safeSyncedAt}. You can now log into MetaTrader 5.`,
+    highlightLabel: "Sync Status",
+    highlightValue: "Ready to Trade",
+    highlightSubtext: `MT5 Login ${safeLogin} is synced on ${safeServer}`,
+    highlightTone: "success",
+    rows: [
+      { label: "MT5 Login", value: safeLogin || "—", mono: true },
+      { label: "Server Name", value: safeServer },
+      { label: "Synced At (PKT)", value: safeSyncedAt, mono: true },
+      { label: "Account Status", value: "Synced & Ready" },
+    ],
+    ctaLabel: "Open MT5 Accounts",
     ctaUrl: safeCtaUrl,
     baseUrl,
-    note: "Sign in to your encrypted Client Portal and click Show or Copy next to the updated credential. Our operations desk has been notified to synchronize MT5 Manager. If you did not authorize this reset, contact support immediately.",
+    note: "Open My MT5 Accounts inside your encrypted Client Portal whenever you need to view or copy your current credentials.",
   });
 }
 
@@ -451,8 +579,10 @@ module.exports = {
     return getSiteShortName();
   },
   escapeHtml,
+  htmlToPlainText,
   buildInstitutionalEmail,
   buildMt5PasswordResetAlertEmail,
+  buildMt5AccountSyncedEmail,
   sendEmail,
   sendAdminAlertEmail,
 };
