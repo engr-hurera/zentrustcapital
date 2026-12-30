@@ -36,7 +36,7 @@
   </div>
 </div>
 
-<div class="portal-card">
+<div class="portal-card" data-support-role="admin">
   <div class="ps-ticket-filters" role="navigation" aria-label="Filter tickets">
     <a href="/admin/support" class="mini-btn <%= statusFilter === 'all' ? 'ps-btn-gold' : '' %>">All (<%= stats.total %>)</a>
     <a href="/admin/support?status=open" class="mini-btn <%= statusFilter === 'open' ? 'ps-btn-gold' : '' %>">Open (<%= stats.open %>)</a>
@@ -60,15 +60,23 @@
           const _stClass = ticket.status === 'answered' ? 'status-approved' : (ticket.status === 'closed' ? 'status-disabled' : 'status-pending');
           const _lastDt = (typeof formatPortalDateTime === 'function' && ticket.lastMessageAt) ? formatPortalDateTime(ticket.lastMessageAt) : '—';
         %>
-        <details class="ps-ticket-card<%= ticket.unreadByAdmin ? ' is-unread' : '' %>" id="item-<%= ticket.ticketCode %>" <%= ticket.unreadByAdmin ? 'open' : '' %>>
+        <details
+          class="ps-ticket-card<%= ticket.unreadByAdmin ? ' is-unread' : '' %>"
+          id="item-<%= ticket.ticketCode %>"
+          data-ticket-id="<%= ticket._id %>"
+          data-ticket-code="<%= ticket.ticketCode %>"
+          data-messages-url="/admin/support/<%= encodeURIComponent(ticket._id) %>/messages"
+          <%= ticket.unreadByAdmin ? 'open' : '' %>
+        >
           <summary class="ps-ticket-summary">
             <div class="ps-ticket-head-left">
               <div class="ps-ticket-title-row">
                 <span class="ps-mono ps-ticket-code"><%= ticket.ticketCode %></span>
-                <span class="status-pill <%= _stClass %>"><%= ticket.status %></span>
+                <span class="status-pill <%= _stClass %> js-ticket-status-pill"><%= ticket.status %></span>
                 <span class="ps-ticket-cat"><%= _catLabel %></span>
+                <span class="ps-live-dot-label">Live</span>
                 <% if (ticket.unreadByAdmin) { %>
-                  <span class="ps-sec-new-dot">Unread</span>
+                  <span class="ps-sec-new-dot js-ticket-unread-dot">Unread</span>
                 <% } %>
               </div>
               <strong class="ps-ticket-subject"><%= ticket.subject %></strong>
@@ -87,7 +95,7 @@
               <% } %>
             </div>
 
-            <div class="ps-ticket-thread">
+            <div class="ps-ticket-thread ps-chat-thread js-chat-thread">
               <% (ticket.messages || []).forEach((msg) => { %>
                 <%
                   const _isAdmin = msg.senderRole === 'admin';
@@ -96,9 +104,9 @@
                     ? `/admin/private-file/${encodeURIComponent(msg.attachmentFilename)}`
                     : '';
                 %>
-                <div class="ps-msg-bubble <%= _isAdmin ? 'ps-msg-bubble--admin' : 'ps-msg-bubble--user' %>">
+                <div class="ps-msg-bubble ps-chat-bubble <%= _isAdmin ? 'ps-msg-bubble--admin ps-chat-bubble--mine' : 'ps-msg-bubble--user ps-chat-bubble--theirs' %>" data-msg-id="<%= msg._id || '' %>">
                   <div class="ps-msg-meta">
-                    <strong><%= _isAdmin ? `${msg.senderName} (Admin)` : msg.senderName %></strong>
+                    <strong><%= _isAdmin ? `${msg.senderName} (You)` : msg.senderName %></strong>
                     <span class="ps-mono ps-time-cell"><%= _mDt %></span>
                   </div>
                   <p class="ps-msg-text"><%= msg.body %></p>
@@ -116,17 +124,17 @@
               <% }) %>
             </div>
 
-            <form action="/admin/support/<%= ticket._id %>/reply" method="POST" enctype="multipart/form-data" class="ps-ticket-reply-form">
-              <div class="form-group" style="margin-bottom:10px;">
-                <label class="form-label" for="admin-reply-<%= ticket._id %>">Reply to Client</label>
+            <form action="/admin/support/<%= ticket._id %>/reply" method="POST" enctype="multipart/form-data" class="ps-ticket-reply-form js-chat-reply-form">
+              <div class="form-group" style="margin-bottom:8px;">
+                <label class="form-label" for="admin-reply-<%= ticket._id %>">Instant Reply to Client <span class="ps-chat-hint">(Enter to send · Shift+Enter for new line)</span></label>
                 <textarea
                   id="admin-reply-<%= ticket._id %>"
                   name="body"
-                  rows="3"
-                  minlength="2"
+                  rows="2"
+                  minlength="1"
                   maxlength="2000"
-                  class="form-input"
-                  placeholder="Write your official support response..."
+                  class="form-input js-chat-input"
+                  placeholder="Type your response and press Enter..."
                   required
                 ></textarea>
               </div>
@@ -157,4 +165,4 @@
   <% } %>
 </div>
 
-<%- include('../partials/portal-shell-end') %>
+<%- include('../partials/portal-shell-end', { portalExtraScripts: ['/js/portal-support.js'] }) %>

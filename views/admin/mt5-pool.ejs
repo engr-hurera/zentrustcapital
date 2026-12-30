@@ -53,7 +53,64 @@
     return { isPending, isBoth, masterPending, investorPending, label };
   };
   const _pendingQueue = Array.isArray(pendingSyncAccounts) ? pendingSyncAccounts : [];
+  const _newlyAssigned = Array.isArray(newlyAssignedAccounts) ? newlyAssignedAccounts : [];
 %>
+
+<div class="admin-card ps-recent-assigned-card" role="region" aria-label="Newly Assigned MT5 Accounts (Last 24h)">
+  <div class="ps-sync-queue-head">
+    <div>
+      <h2>Newly Assigned MT5 Accounts (Last 24h)</h2>
+      <p class="ps-sync-queue-sub">Live snapshot of accounts assigned via KYC approval, client self-open, or manual admin assignment in the past 24 hours.</p>
+    </div>
+    <span class="ps-recent-assigned-count"><%= _newlyAssigned.length %> New</span>
+  </div>
+  <% if (_newlyAssigned.length === 0) { %>
+    <p class="ps-sync-queue-sub" style="margin:8px 0 0;">No MT5 accounts have been assigned in the last 24 hours.</p>
+  <% } else { %>
+    <div class="ps-sync-queue-list">
+      <% _newlyAssigned.forEach((nAcc) => { %>
+        <%
+          const _nDt = (typeof formatPortalDateTime === 'function' && nAcc.assignedAt) ? formatPortalDateTime(nAcc.assignedAt) : '—';
+          const _nClient = nAcc.assignedTo || null;
+          const _nSrcBadge = nAcc.assignedSource === 'admin_manual'
+            ? `Admin: ${nAcc.assignedByAdminName || 'Admin'}`
+            : (nAcc.assignedSource === 'kyc_auto'
+              ? `KYC Auto · ${nAcc.assignedByAdminName || 'Admin'}`
+              : (nAcc.assignedSource === 'client_self' ? 'Client Self-Open' : 'Assigned'));
+        %>
+        <div class="ps-sync-queue-row ps-recent-assigned-row">
+          <div class="ps-sync-queue-meta">
+            <div class="ps-sync-queue-login-line">
+              <strong class="ps-mono">MT5 #<%= nAcc.loginNumber %></strong>
+              <span class="status-pill status-approved"><%= _nSrcBadge %></span>
+            </div>
+            <div class="ps-sync-queue-client">
+              <% if (_nClient && _nClient._id) { %>
+                <a href="/admin/clients/<%= _nClient._id %>" class="doc-link"><%= _nClient.fullName || 'Client' %><%= _nClient.clientUid ? ' · UID ' + _nClient.clientUid : (_nClient.email ? ' · ' + _nClient.email : '') %></a>
+              <% } else { %>
+                Unassigned
+              <% } %>
+            </div>
+            <div class="ps-sync-queue-time ps-mono">Assigned: <%= _nDt %></div>
+          </div>
+          <div class="ps-sync-queue-actions">
+            <button
+              type="button"
+              class="mini-btn ps-btn-gold js-queue-reveal-btn"
+              data-account-id="<%= nAcc._id %>"
+              data-login="<%= nAcc.loginNumber %>"
+            >Reveal</button>
+            <button
+              type="button"
+              class="mini-btn ok js-open-sync-modal"
+              data-account-id="<%= nAcc._id %>"
+            >Sync Balance</button>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  <% } %>
+</div>
 
 <% if (_pendingQueue.length > 0) { %>
   <div class="admin-card ps-sync-queue-card" role="region" aria-label="Pending MT5 Manager Syncs">

@@ -1071,6 +1071,19 @@ async function renderMt5Pool(req, res, options = {}) {
       return tB - tA;
     });
 
+  const last24hCutoff = Date.now() - 24 * 60 * 60 * 1000;
+  const newlyAssignedAccounts = accounts
+    .filter((acc) => {
+      if (!acc || acc.status !== "assigned" || !acc.assignedAt) return false;
+      const t = new Date(acc.assignedAt).getTime();
+      return Number.isFinite(t) && t >= last24hCutoff;
+    })
+    .sort((a, b) => {
+      const tA = new Date(a.assignedAt).getTime();
+      const tB = new Date(b.assignedAt).getTime();
+      return tB - tA;
+    });
+
   return res.status(options.statusCode || 200).render("admin/mt5-pool", {
     currentPage: "admin-mt5-pool",
     title: "MT5 Account Pool",
@@ -1082,6 +1095,7 @@ async function renderMt5Pool(req, res, options = {}) {
       total: availableCount + assignedCount + disabledCount,
     },
     accounts,
+    newlyAssignedAccounts,
     pendingSyncAccounts,
     approvedClients,
     assignClientsPayload,

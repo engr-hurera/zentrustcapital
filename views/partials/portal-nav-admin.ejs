@@ -1,13 +1,18 @@
+<%
+  const _navAdminBadges = (typeof portalAdminBadges !== 'undefined' && portalAdminBadges) ? portalAdminBadges : { deposits: 0, withdrawals: 0, transfers: 0, kyc: 0, mt5Syncs: 0, changeRequests: 0, securityAlerts: 0, openTickets: 0, supportTickets: 0 };
+  const _navOpenTickets = Number(_navAdminBadges.openTickets != null ? _navAdminBadges.openTickets : (_navAdminBadges.supportTickets || 0));
+%>
 <nav class="portal-subnav" aria-label="Admin portal navigation">
   <a href="/admin/portal" class="<%= currentPage === 'admin-portal' ? 'active' : '' %>">Overview</a>
-  <a href="/admin/security-alerts" class="<%= currentPage === 'admin-security-alerts' ? 'active' : '' %>">Security Alerts</a>
-  <a href="/admin/support" class="<%= currentPage === 'admin-support' ? 'active' : '' %>">Support Tickets</a>
-  <a href="/admin/kyc-requests" class="<%= currentPage === 'admin-kyc-requests' ? 'active' : '' %>">KYC Requests</a>
-  <a href="/admin/mt5-pool" class="<%= currentPage === 'admin-mt5-pool' ? 'active' : '' %>">MT5 Pool</a>
+  <a href="/admin/clients" class="<%= currentPage === 'admin-clients' ? 'active' : '' %>">Clients <span class="ps-nav-badge" data-badge-key="changeRequests"<%= _navAdminBadges.changeRequests > 0 ? '' : ' hidden' %>><%= _navAdminBadges.changeRequests > 99 ? '99+' : (_navAdminBadges.changeRequests || '') %></span></a>
+  <a href="/admin/security-alerts" class="<%= currentPage === 'admin-security-alerts' ? 'active' : '' %>">Security Alerts <span class="ps-nav-badge ps-nav-badge--danger" data-badge-key="securityAlerts"<%= _navAdminBadges.securityAlerts > 0 ? '' : ' hidden' %>><%= _navAdminBadges.securityAlerts > 99 ? '99+' : (_navAdminBadges.securityAlerts || '') %></span></a>
+  <a href="/admin/support" class="<%= currentPage === 'admin-support' ? 'active' : '' %>">Support Tickets <span class="ps-nav-badge" data-badge-key="openTickets"<%= _navOpenTickets > 0 ? '' : ' hidden' %>><%= _navOpenTickets > 99 ? '99+' : (_navOpenTickets || '') %></span></a>
+  <a href="/admin/kyc-requests" class="<%= currentPage === 'admin-kyc-requests' ? 'active' : '' %>">KYC Requests <span class="ps-nav-badge" data-badge-key="kyc"<%= _navAdminBadges.kyc > 0 ? '' : ' hidden' %>><%= _navAdminBadges.kyc > 99 ? '99+' : (_navAdminBadges.kyc || '') %></span></a>
+  <a href="/admin/mt5-pool" class="<%= currentPage === 'admin-mt5-pool' ? 'active' : '' %>">MT5 Pool <span class="ps-nav-badge" data-badge-key="mt5Syncs"<%= _navAdminBadges.mt5Syncs > 0 ? '' : ' hidden' %>><%= _navAdminBadges.mt5Syncs > 99 ? '99+' : (_navAdminBadges.mt5Syncs || '') %></span></a>
   <a href="/admin/deposit-settings" class="<%= currentPage === 'admin-deposit-settings' ? 'active' : '' %>">Wallets &amp; Wire</a>
-  <a href="/admin/deposits" class="<%= currentPage === 'admin-deposits' ? 'active' : '' %>">Deposits</a>
-  <a href="/admin/withdrawals" class="<%= currentPage === 'admin-withdrawals' ? 'active' : '' %>">Withdrawals</a>
-  <a href="/admin/transfers" class="<%= currentPage === 'admin-transfers' ? 'active' : '' %>">Transfers</a>
+  <a href="/admin/deposits" class="<%= currentPage === 'admin-deposits' ? 'active' : '' %>">Deposits <span class="ps-nav-badge" data-badge-key="deposits"<%= _navAdminBadges.deposits > 0 ? '' : ' hidden' %>><%= _navAdminBadges.deposits > 99 ? '99+' : (_navAdminBadges.deposits || '') %></span></a>
+  <a href="/admin/withdrawals" class="<%= currentPage === 'admin-withdrawals' ? 'active' : '' %>">Withdrawals <span class="ps-nav-badge" data-badge-key="withdrawals"<%= _navAdminBadges.withdrawals > 0 ? '' : ' hidden' %>><%= _navAdminBadges.withdrawals > 99 ? '99+' : (_navAdminBadges.withdrawals || '') %></span></a>
+  <a href="/admin/transfers" class="<%= currentPage === 'admin-transfers' ? 'active' : '' %>">Transfers <span class="ps-nav-badge" data-badge-key="transfers"<%= _navAdminBadges.transfers > 0 ? '' : ' hidden' %>><%= _navAdminBadges.transfers > 99 ? '99+' : (_navAdminBadges.transfers || '') %></span></a>
   <a href="/admin/signals" class="<%= currentPage === 'admin-signals' ? 'active' : '' %>">Signals</a>
   <a href="/admin/copy-trading" class="<%= currentPage === 'admin-copy-trading' ? 'active' : '' %>">Copy Trading</a>
 </nav>

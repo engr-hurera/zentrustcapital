@@ -182,6 +182,7 @@ async function getAdminPendingBadges() {
       changeRequests: 0,
       securityAlerts: 0,
       supportTickets: 0,
+      openTickets: 0,
     };
   }
   const Deposit = require("../models/Deposit");
@@ -217,9 +218,12 @@ async function getAdminPendingBadges() {
     }),
     ProfileChangeRequest.countDocuments({ status: "pending" }),
     SecurityAlert.countDocuments({ status: "open" }),
-    SupportTicket.countDocuments({ unreadByAdmin: true }),
+    SupportTicket.countDocuments({
+      $or: [{ status: "open" }, { unreadByAdmin: true }],
+    }),
   ]);
 
+  const openTicketCount = Number(supportTickets || 0);
   return {
     deposits: Number(deposits || 0),
     withdrawals: Number(withdrawals || 0),
@@ -228,7 +232,8 @@ async function getAdminPendingBadges() {
     mt5Syncs: Number(mt5Syncs || 0),
     changeRequests: Number(changeRequests || 0),
     securityAlerts: Number(securityAlerts || 0),
-    supportTickets: Number(supportTickets || 0),
+    supportTickets: openTicketCount,
+    openTickets: openTicketCount,
   };
 }
 
@@ -260,13 +265,18 @@ const attachPortalContext = async (req, res, next) => {
       } else {
         const SupportTicket = require("../models/SupportTicket");
         const ClientSecurityEvent = require("../models/ClientSecurityEvent");
-        const [unreadTickets, unreadSecurityEvents] = await Promise.all([
-          SupportTicket.countDocuments({ user: sessionUserId, unreadByClient: true }),
-          ClientSecurityEvent.countDocuments({ user: sessionUserId, isRead: false }),
-        ]);
+        const Signal = require("../models/Signal");
+        const [unreadTickets, unreadSecurityEvents, activeSignalsCount] =
+          await Promise.all([
+            SupportTicket.countDocuments({ user: sessionUserId, unreadByClient: true }),
+            ClientSecurityEvent.countDocuments({ user: sessionUserId, isRead: false }),
+            Signal.countDocuments({ status: "active" }),
+          ]);
         res.locals.portalClientBadges = {
+          unreadNotificationsCount: Number(unreadCount || 0),
           unreadTickets: Number(unreadTickets || 0),
           unreadSecurityEvents: Number(unreadSecurityEvents || 0),
+          activeSignalsCount: Number(activeSignalsCount || 0),
         };
       }
     }

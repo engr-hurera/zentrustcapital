@@ -18,11 +18,36 @@ const {
   sendEmail,
   sendAdminAlertEmail,
 } = require("../services/emailServices");
+const { formatPortalDateTime } = require("../middleware/portalContext");
 const {
   sanitizeStrictText,
   cleanOptionalText,
   validateObjectIdStrict,
 } = require("../utils/inputSanitizer");
+
+function wantsJsonResponse(req) {
+  const accept = String(req.headers?.accept || "").toLowerCase();
+  const xrw = String(req.headers?.["x-requested-with"] || "").toLowerCase();
+  return accept.includes("application/json") || xrw === "fetch" || xrw === "xmlhttprequest";
+}
+
+function serializeTicketMessage(ticketId, msg, isAdmin) {
+  const filename = msg && msg.attachmentFilename ? String(msg.attachmentFilename) : "";
+  const attachmentUrl = filename
+    ? isAdmin
+      ? `/admin/private-file/${encodeURIComponent(filename)}`
+      : `/portal/support/attachment/${encodeURIComponent(String(ticketId))}/${encodeURIComponent(filename)}`
+    : "";
+  return {
+    id: msg && msg._id ? String(msg._id) : "",
+    senderRole: msg && msg.senderRole === "admin" ? "admin" : "user",
+    senderName: String((msg && msg.senderName) || "User"),
+    body: String((msg && msg.body) || ""),
+    attachmentUrl,
+    createdAt: msg && msg.createdAt ? new Date(msg.createdAt).toISOString() : new Date().toISOString(),
+    createdAtFormatted: formatPortalDateTime(msg && msg.createdAt),
+  };
+}
 
 const ALLOWED_CATEGORIES = new Set([
   "deposit",
@@ -273,24 +298,69 @@ exports.postCreateTicket = async (req, res, next) => {
   }
 };
 
+exports.getClientTicketMessages = async (req, res, next) => {
+  try {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.status(400).json({ success: false, message: "Invalid ticket ID." });
+    }
+
+    const ticket = await SupportTicket.findOne({
+      _id: idCheck.value,
+      user: req.user._id,
+    })
+      .select("_id ticketCode status unreadByClient messages")
+      .lean();
+
+    if (!ticket) {
+      return res.status(404).json({ success: false, message: "Support ticket not found." });
+    }
+
+    if (ticket.unreadByClient) {
+      void SupportTicket.updateOne(
+        { _id: ticket._id, user: req.user._id },
+        { $set: { unreadByClient: false } }
+      ).catch(() => {});
+    }
+
+    const messages = (ticket.messages || []).map((m) =>
+      serializeTicketMessage(ticket._id, m, false)
+    );
+    return res.json({
+      success: true,
+      ticketId: String(ticket._id),
+      ticketCode: String(ticket.ticketCode || ""),
+      status: String(ticket.status || "open"),
+      messages,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 exports.postClientReplyTicket = async (req, res, next) => {
   let uploadedFile = "";
+  const isJson = wantsJsonResponse(req);
+  const sendErr = (status, msg) =>
+    isJson
+      ? res.status(status).json({ success: false, message: msg })
+      : res.redirect(`/portal/support?error=${encodeURIComponent(msg)}`);
+
   try {
     const idCheck = validateObjectIdStrict(req.params?.id);
     if (!idCheck.valid) {
-      return res.redirect("/portal/support?error=Invalid+ticket+ID");
+      return sendErr(400, "Invalid ticket ID");
     }
 
     const bodyCheck = sanitizeStrictText(req.body?.body, {
-      min: 2,
+      min: 1,
       max: 2000,
       label: "Reply",
       required: true,
     });
     if (!bodyCheck.valid) {
-      return res.redirect(
-        `/portal/support?error=${encodeURIComponent(bodyCheck.error || "Please enter a reply.")}`
-      );
+      return sendErr(400, bodyCheck.error || "Please enter a reply.");
     }
 
     const ticket = await SupportTicket.findOne({
@@ -298,11 +368,12 @@ exports.postClientReplyTicket = async (req, res, next) => {
       user: req.user._id,
     });
     if (!ticket) {
-      return res.redirect("/portal/support?error=Support+ticket+not+found");
+      return sendErr(404, "Support ticket not found");
     }
     if (ticket.status === "closed") {
-      return res.redirect(
-        `/portal/support?error=${encodeURIComponent("This ticket is closed. Please open a new ticket for further assistance.")}`
+      return sendErr(
+        400,
+        "This ticket is closed. Please open a new ticket for further assistance."
       );
     }
 
@@ -325,44 +396,62 @@ exports.postClientReplyTicket = async (req, res, next) => {
     ticket.lastMessageAt = now;
     await ticket.save();
 
+    const savedMsg = ticket.messages[ticket.messages.length - 1];
     const clientLabel = req.user.clientUid
       ? `${senderName} (UID ${req.user.clientUid})`
       : senderName;
+    const origin = getAppOrigin(req);
 
-    await notifyAdminsSupport({
-      title: `Client Reply — ${ticket.ticketCode}`,
-      message: `${clientLabel} replied to "${ticket.subject}".`,
-      link: `/admin/support#item-${ticket.ticketCode}`,
-    });
-
-    try {
-      const origin = getAppOrigin(req);
-      await sendAdminAlertEmail({
-        subject: `Client Reply on ${ticket.ticketCode} — ${getSiteName()}`,
-        html: buildInstitutionalEmail({
-          eyebrow: "Support Ticket Update",
-          heading: `Client Replied to ${ticket.ticketCode}`,
-          intro: `${clientLabel} added a new message to an open support ticket.`,
-          rows: [
-            { label: "Ticket", value: ticket.ticketCode, mono: true },
-            { label: "Subject", value: ticket.subject },
-            { label: "Reply", value: bodyCheck.value.slice(0, 300) },
-          ],
-          ctaLabel: "Reply in Support Desk →",
-          ctaUrl: `/admin/support#item-${encodeURIComponent(ticket.ticketCode)}`,
-          baseUrl: origin,
-        }),
+    // Fire notifications & Brevo email non-blockingly so chat replies return instantly (<100ms)
+    const runSideEffects = async () => {
+      await notifyAdminsSupport({
+        title: `Client Reply — ${ticket.ticketCode}`,
+        message: `${clientLabel} replied to "${ticket.subject}".`,
+        link: `/admin/support#item-${ticket.ticketCode}`,
       });
-    } catch (mailErr) {
-      console.error("[Support Client Reply Admin Email Failed]", mailErr.message);
+      try {
+        await sendAdminAlertEmail({
+          subject: `Client Reply on ${ticket.ticketCode} — ${getSiteName()}`,
+          html: buildInstitutionalEmail({
+            eyebrow: "Support Ticket Update",
+            heading: `Client Replied to ${ticket.ticketCode}`,
+            intro: `${clientLabel} added a new message to an open support ticket.`,
+            rows: [
+              { label: "Ticket", value: ticket.ticketCode, mono: true },
+              { label: "Subject", value: ticket.subject },
+              { label: "Reply", value: bodyCheck.value.slice(0, 300) },
+            ],
+            ctaLabel: "Reply in Support Desk →",
+            ctaUrl: `/admin/support#item-${encodeURIComponent(ticket.ticketCode)}`,
+            baseUrl: origin,
+          }),
+        });
+      } catch (mailErr) {
+        console.error("[Support Client Reply Admin Email Failed]", mailErr.message);
+      }
+    };
+
+    if (isJson) {
+      void runSideEffects().catch((e) =>
+        console.error("[Support Client Reply BG Error]", e.message)
+      );
+      return res.json({
+        success: true,
+        status: ticket.status,
+        message: serializeTicketMessage(ticket._id, savedMsg, false),
+      });
     }
 
+    await runSideEffects();
     return res.redirect(
       `/portal/support?success=${encodeURIComponent(`Reply added to ${ticket.ticketCode}.`)}#item-${encodeURIComponent(ticket.ticketCode)}`
     );
   } catch (error) {
     if (uploadedFile) {
       void deleteFromBunnyStorage(uploadedFile);
+    }
+    if (isJson) {
+      return res.status(500).json({ success: false, message: "Unable to send reply right now." });
     }
     return next(error);
   }
@@ -504,24 +593,58 @@ exports.getAdminSupport = async (req, res, next) => {
   }
 };
 
+exports.getAdminTicketMessages = async (req, res, next) => {
+  try {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.status(400).json({ success: false, message: "Invalid ticket ID." });
+    }
+
+    const ticket = await SupportTicket.findById(idCheck.value)
+      .select("_id ticketCode status messages")
+      .lean();
+    if (!ticket) {
+      return res.status(404).json({ success: false, message: "Support ticket not found." });
+    }
+
+    const messages = (ticket.messages || []).map((m) =>
+      serializeTicketMessage(ticket._id, m, true)
+    );
+    return res.json({
+      success: true,
+      ticketId: String(ticket._id),
+      ticketCode: String(ticket.ticketCode || ""),
+      status: String(ticket.status || "open"),
+      messages,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 exports.postAdminReplyTicket = async (req, res, next) => {
   let uploadedFile = "";
+  const isJson = wantsJsonResponse(req);
+  const sendErr = (status, msg) =>
+    isJson
+      ? res.status(status).json({ success: false, message: msg })
+      : res.redirect(`/admin/support?error=${encodeURIComponent(msg)}`);
+
   try {
     const idCheck = validateObjectIdStrict(req.params?.id);
     if (!idCheck.valid) {
-      return res.redirect("/admin/support?error=Invalid+ticket+ID");
+      return sendErr(400, "Invalid ticket ID");
     }
 
     const bodyCheck = sanitizeStrictText(req.body?.body, {
-      min: 2,
+      min: 1,
       max: 2000,
       label: "Reply",
       required: true,
     });
     if (!bodyCheck.valid) {
-      return res.redirect(
-        `/admin/support?error=${encodeURIComponent(bodyCheck.error || "Please enter a reply.")}`
-      );
+      return sendErr(400, bodyCheck.error || "Please enter a reply.");
     }
 
     const ticket = await SupportTicket.findById(idCheck.value).populate(
@@ -529,7 +652,7 @@ exports.postAdminReplyTicket = async (req, res, next) => {
       "fullName email clientUid"
     );
     if (!ticket) {
-      return res.redirect("/admin/support?error=Support+ticket+not+found");
+      return sendErr(404, "Support ticket not found");
     }
 
     if (req.file) {
@@ -551,59 +674,79 @@ exports.postAdminReplyTicket = async (req, res, next) => {
     ticket.lastMessageAt = now;
     await ticket.save();
 
+    const savedMsg = ticket.messages[ticket.messages.length - 1];
     const owner = ticket.user;
-    await Promise.all([
-      owner
-        ? createSafeNotification({
-            user: owner._id,
-            title: `Support Reply — ${ticket.ticketCode}`,
-            message: `Our support team replied to your ticket "${ticket.subject}".`,
-            type: "support",
-            link: `/portal/support#item-${ticket.ticketCode}`,
-          })
-        : Promise.resolve(),
-      createSafeAuditLog({
-        actor: req.user._id,
-        action: "ADMIN_SUPPORT_REPLY",
-        targetId: ticket._id,
-        details: `Replied to ${ticket.ticketCode}`,
-      }),
-    ]);
+    const origin = getAppOrigin(req);
 
-    if (owner && owner.email) {
-      try {
-        const origin = getAppOrigin(req);
-        await sendEmail({
-          to: owner.email,
-          subject: `Support Reply on ${ticket.ticketCode} — ${getSiteName()}`,
-          html: buildInstitutionalEmail({
-            eyebrow: "Support Desk Response",
-            heading: `New Reply on ${ticket.ticketCode}`,
-            greeting: `Hello ${owner.fullName || "Trader"},`,
-            intro: `Our support team has responded to your ticket: "${ticket.subject}".`,
-            highlightLabel: "Ticket Status",
-            highlightValue: "Answered",
-            highlightTone: "success",
-            rows: [
-              { label: "Ticket Code", value: ticket.ticketCode, mono: true },
-              { label: "Reply Preview", value: bodyCheck.value.slice(0, 350) },
-            ],
-            ctaLabel: "View Ticket & Reply →",
-            ctaUrl: `/portal/support#item-${encodeURIComponent(ticket.ticketCode)}`,
-            baseUrl: origin,
-          }),
-        });
-      } catch (mailErr) {
-        console.error("[Support Admin Reply Client Email Failed]", mailErr.message);
+    // Fire notifications, audit log & Brevo email non-blockingly for instant chat response
+    const runSideEffects = async () => {
+      await Promise.all([
+        owner
+          ? createSafeNotification({
+              user: owner._id,
+              title: `Support Reply — ${ticket.ticketCode}`,
+              message: `Our support team replied to your ticket "${ticket.subject}".`,
+              type: "support",
+              link: `/portal/support#item-${ticket.ticketCode}`,
+            })
+          : Promise.resolve(),
+        createSafeAuditLog({
+          actor: req.user._id,
+          action: "ADMIN_SUPPORT_REPLY",
+          targetId: ticket._id,
+          details: `Replied to ${ticket.ticketCode}`,
+        }),
+      ]);
+
+      if (owner && owner.email) {
+        try {
+          await sendEmail({
+            to: owner.email,
+            subject: `Support Reply on ${ticket.ticketCode} — ${getSiteName()}`,
+            html: buildInstitutionalEmail({
+              eyebrow: "Support Desk Response",
+              heading: `New Reply on ${ticket.ticketCode}`,
+              greeting: `Hello ${owner.fullName || "Trader"},`,
+              intro: `Our support team has responded to your ticket: "${ticket.subject}".`,
+              highlightLabel: "Ticket Status",
+              highlightValue: "Answered",
+              highlightTone: "success",
+              rows: [
+                { label: "Ticket Code", value: ticket.ticketCode, mono: true },
+                { label: "Reply Preview", value: bodyCheck.value.slice(0, 350) },
+              ],
+              ctaLabel: "View Ticket & Reply →",
+              ctaUrl: `/portal/support#item-${encodeURIComponent(ticket.ticketCode)}`,
+              baseUrl: origin,
+            }),
+          });
+        } catch (mailErr) {
+          console.error("[Support Admin Reply Client Email Failed]", mailErr.message);
+        }
       }
+    };
+
+    if (isJson) {
+      void runSideEffects().catch((e) =>
+        console.error("[Support Admin Reply BG Error]", e.message)
+      );
+      return res.json({
+        success: true,
+        status: ticket.status,
+        message: serializeTicketMessage(ticket._id, savedMsg, true),
+      });
     }
 
+    await runSideEffects();
     return res.redirect(
       `/admin/support?success=${encodeURIComponent(`Reply sent to ${ticket.ticketCode}.`)}#item-${encodeURIComponent(ticket.ticketCode)}`
     );
   } catch (error) {
     if (uploadedFile) {
       void deleteFromBunnyStorage(uploadedFile);
+    }
+    if (isJson) {
+      return res.status(500).json({ success: false, message: "Unable to send reply right now." });
     }
     return next(error);
   }

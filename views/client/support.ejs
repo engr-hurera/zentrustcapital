@@ -71,7 +71,7 @@
   </form>
 </div>
 
-<div class="portal-card">
+<div class="portal-card" data-support-role="user">
   <h2 style="margin-bottom:14px;">My Tickets (<%= (tickets || []).length %>)</h2>
   <% if (!tickets || tickets.length === 0) { %>
     <div class="ps-empty-state">
@@ -85,13 +85,21 @@
           const _stClass = ticket.status === 'answered' ? 'status-approved' : (ticket.status === 'closed' ? 'status-disabled' : 'status-pending');
           const _lastDt = (typeof formatPortalDateTime === 'function' && ticket.lastMessageAt) ? formatPortalDateTime(ticket.lastMessageAt) : '—';
         %>
-        <details class="ps-ticket-card" id="item-<%= ticket.ticketCode %>" <%= idx === 0 ? 'open' : '' %>>
+        <details
+          class="ps-ticket-card"
+          id="item-<%= ticket.ticketCode %>"
+          data-ticket-id="<%= ticket._id %>"
+          data-ticket-code="<%= ticket.ticketCode %>"
+          data-messages-url="/portal/support/<%= encodeURIComponent(ticket._id) %>/messages"
+          <%= idx === 0 ? 'open' : '' %>
+        >
           <summary class="ps-ticket-summary">
             <div class="ps-ticket-head-left">
               <div class="ps-ticket-title-row">
                 <span class="ps-mono ps-ticket-code"><%= ticket.ticketCode %></span>
-                <span class="status-pill <%= _stClass %>"><%= ticket.status %></span>
+                <span class="status-pill <%= _stClass %> js-ticket-status-pill"><%= ticket.status %></span>
                 <span class="ps-ticket-cat"><%= _catLabel %></span>
+                <span class="ps-live-dot-label">Live</span>
               </div>
               <strong class="ps-ticket-subject"><%= ticket.subject %></strong>
             </div>
@@ -101,7 +109,7 @@
           </summary>
 
           <div class="ps-ticket-body">
-            <div class="ps-ticket-thread">
+            <div class="ps-ticket-thread ps-chat-thread js-chat-thread">
               <% (ticket.messages || []).forEach((msg) => { %>
                 <%
                   const _isAdmin = msg.senderRole === 'admin';
@@ -110,7 +118,7 @@
                     ? `/portal/support/attachment/${encodeURIComponent(ticket._id)}/${encodeURIComponent(msg.attachmentFilename)}`
                     : '';
                 %>
-                <div class="ps-msg-bubble <%= _isAdmin ? 'ps-msg-bubble--admin' : 'ps-msg-bubble--user' %>">
+                <div class="ps-msg-bubble ps-chat-bubble <%= _isAdmin ? 'ps-msg-bubble--admin ps-chat-bubble--theirs' : 'ps-msg-bubble--user ps-chat-bubble--mine' %>" data-msg-id="<%= msg._id || '' %>">
                   <div class="ps-msg-meta">
                     <strong><%= _isAdmin ? `${msg.senderName} · Support Team` : 'You' %></strong>
                     <span class="ps-mono ps-time-cell"><%= _mDt %></span>
@@ -131,17 +139,17 @@
             </div>
 
             <% if (ticket.status !== 'closed') { %>
-              <form action="/portal/support/<%= ticket._id %>/reply" method="POST" enctype="multipart/form-data" class="ps-ticket-reply-form">
-                <div class="form-group" style="margin-bottom:10px;">
-                  <label class="form-label" for="reply-<%= ticket._id %>">Add a Reply</label>
+              <form action="/portal/support/<%= ticket._id %>/reply" method="POST" enctype="multipart/form-data" class="ps-ticket-reply-form js-chat-reply-form">
+                <div class="form-group" style="margin-bottom:8px;">
+                  <label class="form-label" for="reply-<%= ticket._id %>">Instant Reply <span class="ps-chat-hint">(Enter to send · Shift+Enter for new line)</span></label>
                   <textarea
                     id="reply-<%= ticket._id %>"
                     name="body"
-                    rows="3"
-                    minlength="2"
+                    rows="2"
+                    minlength="1"
                     maxlength="2000"
-                    class="form-input"
-                    placeholder="Write your reply..."
+                    class="form-input js-chat-input"
+                    placeholder="Type a message and press Enter..."
                     required
                   ></textarea>
                 </div>
@@ -151,7 +159,7 @@
                 </div>
               </form>
             <% } else { %>
-              <div class="ps-ticket-closed-note">
+              <div class="ps-ticket-closed-note js-chat-closed-note">
                 This ticket is closed. Open a new ticket above if you need additional assistance.
               </div>
             <% } %>
@@ -162,4 +170,4 @@
   <% } %>
 </div>
 
-<%- include('../partials/portal-shell-end') %>
+<%- include('../partials/portal-shell-end', { portalExtraScripts: ['/js/portal-support.js'] }) %>

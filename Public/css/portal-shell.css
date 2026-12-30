@@ -4821,3 +4821,97 @@ body.portal-body .ps-ticket-closed-note {
     grid-template-columns: 1fr;
   }
 }
+
+/* Milestone 23: Instant Live Chat Bubbles & Recent Assigned MT5 Card */
+body.portal-body .ps-chat-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 440px;
+  overflow-y: auto;
+  padding: 6px 4px;
+  margin-bottom: 14px;
+  scroll-behavior: smooth;
+}
+body.portal-body .ps-chat-bubble {
+  max-width: 82%;
+  border-radius: 14px;
+  padding: 11px 14px;
+}
+body.portal-body .ps-chat-bubble--mine {
+  align-self: flex-end;
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.2), rgba(15, 23, 42, 0.92));
+  border-bottom-right-radius: 4px;
+}
+body.portal-body .ps-chat-bubble--theirs {
+  align-self: flex-start;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(30, 41, 59, 0.85);
+  border-bottom-left-radius: 4px;
+}
+[data-theme="light"] body.portal-body .ps-chat-bubble--mine {
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.22), #fffaf0);
+}
+[data-theme="light"] body.portal-body .ps-chat-bubble--theirs {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+body.portal-body .ps-live-dot-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #34d399;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.14);
+}
+body.portal-body .ps-live-dot-label::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+}
+body.portal-body .ps-chat-hint {
+  font-weight: 400;
+  font-size: 0.74rem;
+  color: var(--ps-text-3);
+}
+body.portal-body .ps-chat-error {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  font-size: 0.8rem;
+}
+body.portal-body .ps-recent-assigned-card {
+  border: 1px solid rgba(212, 175, 55, 0.38);
+  margin-bottom: 18px;
+}
+body.portal-body .ps-recent-assigned-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: rgba(212, 175, 55, 0.16);
+  color: var(--ps-gold, #d4af37);
+  border: 1px solid rgba(212, 175, 55, 0.4);
+  white-space: nowrap;
+}
+body.portal-body .ps-recent-assigned-row {
+  border-left: 3px solid var(--ps-gold, #d4af37);
+}
+@media (max-width: 640px) {
+  body.portal-body .ps-chat-bubble {
+    max-width: 94%;
+  }
+}

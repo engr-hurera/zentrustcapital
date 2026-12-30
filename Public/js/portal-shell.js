@@ -235,7 +235,7 @@
   const signalNotesEl = document.getElementById("liveSignalNotes");
 
   const SEEN_KEY = "ztc_seen_signal_ids_v1";
-  const POLL_INTERVAL_MS = 8000;
+  const POLL_INTERVAL_MS = 3000;
   const FRESH_SIGNAL_MAX_AGE_MS = 10 * 60 * 1000;
   const isClientPortalPage = window.location.pathname.startsWith("/portal");
 
@@ -1562,19 +1562,8 @@
   const isAdminArea =
     (document.body && document.body.getAttribute("data-portal-role") === "admin") ||
     currentPath.startsWith("/admin");
-  const LIVE_SYNC_PATHS = new Set([
-    "/portal/dashboard",
-    "/portal/accounts",
-    "/portal/history",
-    "/portal/kyc",
-    "/admin/deposits",
-    "/admin/withdrawals",
-    "/admin/transfers",
-    "/admin/kyc-requests",
-    "/admin/mt5-pool",
-    "/admin/clients",
-  ]);
-  const shouldAutoSyncPage = LIVE_SYNC_PATHS.has(currentPath);
+  const LIVE_SYNC_EXCLUDED = new Set(["/portal/support", "/admin/support"]);
+  const shouldAutoSyncPage = isPortalArea && !LIVE_SYNC_EXCLUDED.has(currentPath);
 
   let liveStateInFlight = false;
   let liveStateInitialized = false;
@@ -1585,7 +1574,7 @@
 
   function isUserBusy() {
     const activeModal = document.querySelector(
-      ".ps-modal.open, #syncBalanceModal.open, #syncBalanceModal.is-open, #portalConfirmModal.open, #proofViewerModal.open, #liveSignalAlertModal.open"
+      ".ps-modal.open, #syncBalanceModal.open, #syncBalanceModal.is-open, #assignMt5Modal.open, #assignMt5Modal.is-open, #portalConfirmModal.open, #proofViewerModal.open, #liveSignalAlertModal.open"
     );
     if (activeModal) return true;
     const active = document.activeElement;
@@ -1776,29 +1765,35 @@
           : "";
 
       const nextSignature =
-        data.role === "admin" && data.adminBadges
-          ? [
-              data.adminBadges.deposits,
-              data.adminBadges.withdrawals,
-              data.adminBadges.transfers,
-              data.adminBadges.kyc,
-              data.adminBadges.mt5Syncs,
-              data.adminBadges.changeRequests,
-              data.adminBadges.securityAlerts,
-              data.adminBadges.supportTickets,
-            ].join("|")
-          : [
-              data.kycStatus || "",
-              Number(data.pendingDeposits || 0),
-              Number(data.pendingWithdrawals || 0),
-              Number(data.pendingTransfers || 0),
-              Number(data.totalAvailableBalance || 0).toFixed(2),
-              Number(data.clientBadges?.unreadTickets || 0),
-              Number(data.clientBadges?.unreadSecurityEvents || 0),
-              assignedLoginsSig,
-              accountStatusesSig,
-              String(data.latestSignalId || ""),
-            ].join("|");
+        typeof data.stateSignature === "string" && data.stateSignature.length > 0
+          ? data.stateSignature
+          : data.role === "admin" && data.adminBadges
+            ? [
+                data.adminBadges.deposits,
+                data.adminBadges.withdrawals,
+                data.adminBadges.transfers,
+                data.adminBadges.kyc,
+                data.adminBadges.mt5Syncs,
+                data.adminBadges.changeRequests,
+                data.adminBadges.securityAlerts,
+                data.adminBadges.openTickets != null
+                  ? data.adminBadges.openTickets
+                  : data.adminBadges.supportTickets,
+                data.latestAssignedLogin || "",
+              ].join("|")
+            : [
+                data.kycStatus || "",
+                data.accountStatus || "",
+                assignedLoginsSig,
+                data.mt5SyncSignature || "",
+                Number(data.totalAvailableBalance || 0).toFixed(2),
+                Number(data.pendingDeposits || 0),
+                Number(data.pendingWithdrawals || 0),
+                Number(data.pendingTransfers || 0),
+                Number(data.clientBadges?.unreadTickets || 0),
+                Number(data.clientBadges?.unreadSecurityEvents || 0),
+                String(data.latestSignalId || ""),
+              ].join("|");
 
       if (!liveStateInitialized) {
         notifications.forEach((n) => {

@@ -1890,13 +1890,36 @@ exports.getLiveStateApi = async (req, res, next) => {
     });
 
     if (isAdmin) {
-      const adminBadges = await getAdminPendingBadges();
+      const [adminBadges, latestAssignedDoc] = await Promise.all([
+        getAdminPendingBadges(),
+        Mt5Account.findOne({ status: "assigned" })
+          .sort({ assignedAt: -1, updatedAt: -1 })
+          .select("loginNumber assignedAt")
+          .lean(),
+      ]);
+      const latestAssignedLogin = latestAssignedDoc
+        ? String(latestAssignedDoc.loginNumber || "")
+        : "";
+      const stateSignature = [
+        adminBadges.deposits,
+        adminBadges.withdrawals,
+        adminBadges.transfers,
+        adminBadges.kyc,
+        adminBadges.mt5Syncs,
+        adminBadges.changeRequests,
+        adminBadges.securityAlerts,
+        adminBadges.openTickets,
+        latestAssignedLogin,
+      ].join("|");
+
       return res.json({
         success: true,
         role: "admin",
         unreadNotificationsCount: Number(unreadNotificationsCount || 0),
         latestNotifications,
         adminBadges,
+        latestAssignedLogin,
+        stateSignature,
         serverTime: new Date().toISOString(),
       });
     }
@@ -1909,17 +1932,21 @@ exports.getLiveStateApi = async (req, res, next) => {
       accounts,
       unreadTickets,
       unreadSecurityEvents,
+      activeSignalsCount,
       latestSignalDoc,
     ] = await Promise.all([
-      User.findById(userId).select("kycStatus").lean(),
+      User.findById(userId).select("kycStatus status").lean(),
       Deposit.countDocuments({ user: userId, status: "pending" }),
       Withdrawal.countDocuments({ user: userId, status: "pending" }),
       InternalTransfer.countDocuments({ user: userId, status: "pending" }),
       Mt5Account.find({ assignedTo: userId, status: "assigned" })
-        .select("loginNumber status balance reservedBalance equity")
+        .select(
+          "loginNumber status balance reservedBalance equity masterSyncPending investorSyncPending passwordResetRequested"
+        )
         .lean(),
       SupportTicket.countDocuments({ user: userId, unreadByClient: true }),
       ClientSecurityEvent.countDocuments({ user: userId, isRead: false }),
+      Signal.countDocuments({ status: "active" }),
       Signal.findOne({ status: "active" })
         .sort({ createdAt: -1 })
         .select("_id")
@@ -1935,28 +1962,60 @@ exports.getLiveStateApi = async (req, res, next) => {
       .filter(Boolean)
       .sort();
     const accountStatuses = {};
+    const syncParts = [];
     for (const a of accounts) {
       const loginKey = String(a.loginNumber || "").trim();
-      if (loginKey) accountStatuses[loginKey] = String(a.status || "assigned");
+      if (loginKey) {
+        accountStatuses[loginKey] = String(a.status || "assigned");
+        syncParts.push(
+          `${loginKey}:${a.masterSyncPending ? 1 : 0}${a.investorSyncPending ? 1 : 0}${a.passwordResetRequested ? 1 : 0}`
+        );
+      }
     }
+    syncParts.sort();
+    const mt5SyncSignature = syncParts.join(",");
+    const kycStatus = String(freshUser?.kycStatus || req.user.kycStatus || "unverified");
+    const accountStatus = String(freshUser?.status || req.user.status || "active");
+    const latestSignalId = latestSignalDoc ? String(latestSignalDoc._id) : "";
+
+    const clientBadges = {
+      unreadNotificationsCount: Number(unreadNotificationsCount || 0),
+      unreadTickets: Number(unreadTickets || 0),
+      unreadSecurityEvents: Number(unreadSecurityEvents || 0),
+      activeSignalsCount: Number(activeSignalsCount || 0),
+    };
+
+    const stateSignature = [
+      kycStatus,
+      accountStatus,
+      assignedLogins.join(","),
+      mt5SyncSignature,
+      totalAvailableBalance.toFixed(2),
+      Number(pendingDeposits || 0),
+      Number(pendingWithdrawals || 0),
+      Number(pendingTransfers || 0),
+      clientBadges.unreadTickets,
+      clientBadges.unreadSecurityEvents,
+      latestSignalId,
+    ].join("|");
 
     return res.json({
       success: true,
       role: "user",
       unreadNotificationsCount: Number(unreadNotificationsCount || 0),
       latestNotifications,
-      clientBadges: {
-        unreadTickets: Number(unreadTickets || 0),
-        unreadSecurityEvents: Number(unreadSecurityEvents || 0),
-      },
-      kycStatus: String(freshUser?.kycStatus || req.user.kycStatus || "unverified"),
+      clientBadges,
+      kycStatus,
+      accountStatus,
       pendingDeposits: Number(pendingDeposits || 0),
       pendingWithdrawals: Number(pendingWithdrawals || 0),
       pendingTransfers: Number(pendingTransfers || 0),
       totalAvailableBalance,
       assignedLogins,
       accountStatuses,
-      latestSignalId: latestSignalDoc ? String(latestSignalDoc._id) : "",
+      mt5SyncSignature,
+      latestSignalId,
+      stateSignature,
       serverTime: new Date().toISOString(),
     });
   } catch (error) {

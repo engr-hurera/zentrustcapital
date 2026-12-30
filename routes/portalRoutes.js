@@ -299,6 +299,11 @@ portalRouter.post(
   attachPortalContext,
   supportController.postCreateTicket
 );
+portalRouter.get(
+  "/portal/support/:id/messages",
+  isAuthenticated,
+  supportController.getClientTicketMessages
+);
 portalRouter.post(
   "/portal/support/:id/reply",
   isAuthenticated,
@@ -697,6 +702,12 @@ portalRouter.get(
   isRole("admin"),
   attachPortalContext,
   supportController.getAdminSupport
+);
+portalRouter.get(
+  "/admin/support/:id/messages",
+  isAuthenticated,
+  isRole("admin"),
+  supportController.getAdminTicketMessages
 );
 portalRouter.post(
   "/admin/support/:id/reply",

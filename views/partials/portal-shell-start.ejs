@@ -22,8 +22,9 @@
   const _siteNameParts = String(_siteName).trim().split(/\s+/).filter(Boolean);
   const _siteNameFirst = _siteNameParts.length > 1 ? _siteNameParts.slice(0, -1).join(' ') : (_siteNameParts[0] || '');
   const _siteNameLast = _siteNameParts.length > 1 ? _siteNameParts[_siteNameParts.length - 1] : '';
-  const _adminBadges = (typeof portalAdminBadges !== 'undefined' && portalAdminBadges) ? portalAdminBadges : { deposits: 0, withdrawals: 0, transfers: 0, kyc: 0, mt5Syncs: 0, changeRequests: 0, securityAlerts: 0, supportTickets: 0 };
-  const _clientBadges = (typeof portalClientBadges !== 'undefined' && portalClientBadges) ? portalClientBadges : { unreadTickets: 0, unreadSecurityEvents: 0 };
+  const _adminBadges = (typeof portalAdminBadges !== 'undefined' && portalAdminBadges) ? portalAdminBadges : { deposits: 0, withdrawals: 0, transfers: 0, kyc: 0, mt5Syncs: 0, changeRequests: 0, securityAlerts: 0, supportTickets: 0, openTickets: 0 };
+  const _clientBadges = (typeof portalClientBadges !== 'undefined' && portalClientBadges) ? portalClientBadges : { unreadNotificationsCount: 0, unreadTickets: 0, unreadSecurityEvents: 0, activeSignalsCount: 0 };
+  const _openTicketsCount = Number(_adminBadges.openTickets != null ? _adminBadges.openTickets : (_adminBadges.supportTickets || 0));
 %>
 <body class="portal-body" data-portal-role="<%= _isAdminPortal ? 'admin' : 'user' %>">
 <div class="portal-app">
@@ -62,7 +63,7 @@
           </a>
           <a href="/admin/support" class="ps-nav-link <%= _activePage === 'admin-support' ? 'active' : '' %>">
             <i class="fa fa-life-ring" aria-hidden="true"></i><span>Support Tickets</span>
-            <span class="ps-nav-badge" data-badge-key="supportTickets"<%= _adminBadges.supportTickets > 0 ? '' : ' hidden' %>><%= _adminBadges.supportTickets > 99 ? '99+' : (_adminBadges.supportTickets || '') %></span>
+            <span class="ps-nav-badge" data-badge-key="openTickets"<%= _openTicketsCount > 0 ? '' : ' hidden' %>><%= _openTicketsCount > 99 ? '99+' : (_openTicketsCount || '') %></span>
           </a>
         </div>
 
@@ -149,6 +150,7 @@
           <div class="ps-nav-label">Tools &amp; Social</div>
           <a href="/portal/signals" class="ps-nav-link <%= _activePage === 'portal-signals' ? 'active' : '' %>">
             <i class="fa fa-line-chart" aria-hidden="true"></i><span>Trading Signals</span>
+            <span class="ps-nav-badge" data-badge-key="activeSignalsCount"<%= _clientBadges.activeSignalsCount > 0 ? '' : ' hidden' %>><%= _clientBadges.activeSignalsCount > 99 ? '99+' : (_clientBadges.activeSignalsCount || '') %></span>
           </a>
           <a href="/portal/copy-trading" class="ps-nav-link <%= _activePage === 'portal-copy-trading' ? 'active' : '' %>">
             <i class="fa fa-clone" aria-hidden="true"></i><span>Copy Trading</span>
