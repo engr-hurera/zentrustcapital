@@ -814,6 +814,19 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  const clientAssignForm = document.getElementById("clientAssignMt5Form");
+  const clientAssignSelect = document.getElementById("clientAssignMt5Select");
+  if (clientAssignForm && clientAssignSelect) {
+    const syncClientAssignAction = () => {
+      const selectedId = String(clientAssignSelect.value || "").trim();
+      if (/^[a-f0-9]{24}$/i.test(selectedId)) {
+        clientAssignForm.action = `/admin/mt5-pool/${encodeURIComponent(selectedId)}/assign`;
+      }
+    };
+    clientAssignSelect.addEventListener("change", syncClientAssignAction);
+    syncClientAssignAction();
+  }
+
   window.addEventListener("pagehide", () => {
     maskTimers.forEach((timer) => clearTimeout(timer));
     maskTimers.clear();

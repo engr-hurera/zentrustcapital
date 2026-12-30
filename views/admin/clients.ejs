@@ -157,7 +157,21 @@
                 <%= (typeof formatPortalDateTime === 'function' && c.createdAt) ? formatPortalDateTime(c.createdAt) : (c.createdAt ? new Date(c.createdAt).toLocaleString('en-US') : '—') %>
               </td>
               <td data-label="Actions" class="actions-cell">
-                <a href="/admin/clients/<%= c._id %>" class="btn-secondary btn-sm">View Details</a>
+                <div class="ps-row-actions">
+                  <a href="/admin/clients/<%= c._id %>" class="btn-secondary btn-sm">View Details</a>
+                  <% const _isSuspended = c.status === 'suspended'; %>
+                  <form
+                    action="/admin/clients/<%= c._id %>/toggle-status"
+                    method="POST"
+                    data-confirm="<%= _isSuspended ? `Re-enable account for ${c.fullName}? They will be able to sign in again.` : `Disable account for ${c.fullName}? Their active session will be terminated immediately on their next request.` %>"
+                    data-confirm-title="<%= _isSuspended ? 'Enable Client Account' : 'Disable Client Account' %>"
+                    data-confirm-btn="<%= _isSuspended ? 'Yes, Enable' : 'Yes, Disable' %>"
+                  >
+                    <button type="submit" class="mini-btn <%= _isSuspended ? 'ok' : 'bad' %>">
+                      <%= _isSuspended ? 'Enable' : 'Disable' %>
+                    </button>
+                  </form>
+                </div>
               </td>
             </tr>
           <% }) %>

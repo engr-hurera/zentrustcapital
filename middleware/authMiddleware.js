@@ -2,13 +2,25 @@ const mongoose = require("mongoose");
 const User = require("../models/user");
 
 function isApiRequest(req) {
-  return (
+  return Boolean(
     req.xhr ||
-    (req.headers.accept && req.headers.accept.includes("application/json"))
+      (req.originalUrl && req.originalUrl.startsWith("/portal/api/")) ||
+      (req.headers.accept && req.headers.accept.includes("application/json"))
   );
 }
 
+const SUSPENDED_MSG = "Your account has been suspended. Please contact support.";
+
 function clearInvalidSession(req, res, redirectTo = "/login") {
+  const isSuspended = Boolean(req._accountSuspended);
+  const finalRedirect = isSuspended
+    ? `/login?error=${encodeURIComponent(SUSPENDED_MSG)}`
+    : redirectTo;
+  const statusCode = isSuspended ? 403 : 401;
+  const jsonMessage = isSuspended
+    ? SUSPENDED_MSG
+    : "Your session is no longer valid. Please log in again.";
+
   req.session.destroy((err) => {
     if (err) {
       console.error("Failed to destroy invalid session:", err);
@@ -17,13 +29,13 @@ function clearInvalidSession(req, res, redirectTo = "/login") {
     res.clearCookie("connect.sid");
 
     if (isApiRequest(req)) {
-      return res.status(401).json({
+      return res.status(statusCode).json({
         success: false,
-        message: "Your session is no longer valid. Please log in again.",
+        message: jsonMessage,
       });
     }
 
-    return res.redirect(redirectTo);
+    return res.redirect(finalRedirect);
   });
 }
 
@@ -34,6 +46,10 @@ async function loadActiveUser(req, res) {
 
   // Reuse if already loaded earlier in this same request (avoids duplicate DB queries)
   if (req.user) {
+    if (req.user.status === "suspended") {
+      req._accountSuspended = true;
+      return null;
+    }
     return req.user;
   }
 
@@ -46,7 +62,10 @@ async function loadActiveUser(req, res) {
   );
 
   if (!user) return null;
-  if (user.status === "suspended") return null;
+  if (user.status === "suspended") {
+    req._accountSuspended = true;
+    return null;
+  }
   if (!user.emailVerified) return null;
   if (user.lockUntil && user.lockUntil > Date.now()) return null;
 

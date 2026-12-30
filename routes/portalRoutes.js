@@ -290,6 +290,12 @@ portalRouter.post(
   financeController.postAdminUpdateClient
 );
 portalRouter.post(
+  "/admin/clients/:id/toggle-status",
+  isAuthenticated,
+  isRole("admin"),
+  financeController.postAdminToggleClientStatus
+);
+portalRouter.post(
   "/admin/change-requests/:id/approve",
   isAuthenticated,
   isRole("admin"),
@@ -570,6 +576,18 @@ portalRouter.post(
   isAuthenticated,
   isRole("admin"),
   portalController.postAdminSyncMt5Balance
+);
+portalRouter.post(
+  "/admin/mt5-pool/:id/assign",
+  isAuthenticated,
+  isRole("admin"),
+  portalController.postAdminAssignMt5Account
+);
+portalRouter.post(
+  "/admin/mt5-pool/:id/unassign",
+  isAuthenticated,
+  isRole("admin"),
+  portalController.postAdminUnassignMt5Account
 );
 
 portalRouter.get(

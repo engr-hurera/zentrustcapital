@@ -3842,6 +3842,76 @@ body.portal-body .ps-sync-preview-warn {
   margin-top: 2px;
 }
 
+body.portal-body .ps-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+body.portal-body .ps-manual-assign-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background: var(--ps-tile);
+  border: 1px solid var(--ps-border);
+}
+
+body.portal-body .ps-manual-assign-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ps-gold, #d4af37);
+}
+
+body.portal-body .ps-meta-muted {
+  font-size: 0.8rem;
+  color: var(--ps-text-2);
+}
+
+body.portal-body .ps-assign-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+body.portal-body .ps-assign-select {
+  width: auto;
+  min-width: 175px;
+  max-width: 260px;
+  padding: 5px 8px;
+  font-size: 0.78rem;
+  height: 30px;
+}
+
+body.portal-body .ps-reject-with-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+body.portal-body .ps-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.73rem;
+  color: var(--ps-text-2);
+  cursor: pointer;
+  user-select: none;
+}
+
+body.portal-body .ps-inline-check input[type="checkbox"] {
+  accent-color: #ef4444;
+  margin: 0;
+}
+
 @media (max-width: 640px) {
   body.portal-body .ps-sync-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));

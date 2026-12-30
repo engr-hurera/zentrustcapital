@@ -129,9 +129,15 @@
                         <button type="submit" class="mini-btn ok">Approve</button>
                       </form>
                     <% } %>
-                    <form action="/admin/withdrawals/<%= w._id %>/reject" method="POST" class="inline-form">
-                      <input type="text" name="adminNote" class="form-input mini-input" placeholder="Reason">
-                      <button type="submit" class="mini-btn bad">Reject</button>
+                    <form action="/admin/withdrawals/<%= w._id %>/reject" method="POST" class="ps-reject-with-opt">
+                      <div class="inline-form">
+                        <input type="text" name="adminNote" class="form-input mini-input" placeholder="Reason">
+                        <button type="submit" class="mini-btn bad">Reject</button>
+                      </div>
+                      <label class="ps-inline-check">
+                        <input type="checkbox" name="disableAccount" value="1">
+                        <span>Also disable client account</span>
+                      </label>
                     </form>
                   </div>
                 <% } else { %>

@@ -4,6 +4,7 @@ const KycSubmission = require("../models/KycSubmission");
 const Mt5Account = require("../models/Mt5Account");
 const Deposit = require("../models/Deposit");
 const Withdrawal = require("../models/Withdrawal");
+const InternalTransfer = require("../models/InternalTransfer");
 const Notification = require("../models/Notification");
 const AuditLog = require("../models/AuditLog");
 const AppSetting = require("../models/AppSetting");
@@ -896,7 +897,7 @@ async function attachMt5DepositLedgers(accounts) {
 exports.attachMt5DepositLedgers = attachMt5DepositLedgers;
 
 async function renderMt5Pool(req, res, options = {}) {
-  const [availableCount, assignedCount, disabledCount, rawAccounts] =
+  const [availableCount, assignedCount, disabledCount, rawAccounts, approvedClients] =
     await Promise.all([
       Mt5Account.countDocuments({ status: "available" }),
       Mt5Account.countDocuments({ status: "assigned" }),
@@ -904,6 +905,14 @@ async function renderMt5Pool(req, res, options = {}) {
       Mt5Account.find()
         .populate("assignedTo", "fullName email clientUid")
         .sort({ passwordResetRequested: -1, createdAt: -1 })
+        .lean(),
+      User.find({
+        role: "user",
+        kycStatus: "approved",
+        status: { $ne: "suspended" },
+      })
+        .select("fullName email clientUid")
+        .sort({ fullName: 1 })
         .lean(),
     ]);
 
@@ -958,6 +967,7 @@ async function renderMt5Pool(req, res, options = {}) {
     },
     accounts,
     pendingSyncAccounts,
+    approvedClients,
     importResult: options.importResult || null,
     fieldErrors: options.fieldErrors || {},
     oldInput: options.oldInput || {},
@@ -2016,3 +2026,287 @@ exports.postAdminSyncMt5Balance = async (req, res, next) => {
     return next(error);
   }
 };
+
+exports.postAdminAssignMt5Account = async (req, res, next) => {
+  const rawReturnTo =
+    typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
+  const safeBaseRedirect = /^\/admin\/clients\/[a-f0-9]{24}$/i.test(rawReturnTo)
+    ? rawReturnTo
+    : "/admin/mt5-pool";
+  const redirectWith = (key, msg) =>
+    res.redirect(`${safeBaseRedirect}?${key}=${encodeURIComponent(msg)}`);
+
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return redirectWith("error", "Invalid MT5 account ID.");
+    }
+    const userCheck = validateObjectIdStrict(req.body?.userId);
+    if (!userCheck.valid) {
+      return redirectWith("error", "Please select a valid approved client.");
+    }
+
+    const [targetUser, existingAccount] = await Promise.all([
+      User.findOne({
+        _id: userCheck.value,
+        role: "user",
+        kycStatus: "approved",
+        status: { $ne: "suspended" },
+      })
+        .select("fullName email clientUid tradingPreferences")
+        .lean(),
+      Mt5Account.findById(idCheck.value)
+        .select("_id loginNumber serverName accountType leverage currency status")
+        .lean(),
+    ]);
+
+    if (!targetUser) {
+      return redirectWith(
+        "error",
+        "Selected client must be an active, KYC-approved trader."
+      );
+    }
+    if (!existingAccount || existingAccount.status !== "available") {
+      return redirectWith(
+        "error",
+        "Selected MT5 account is not available for assignment."
+      );
+    }
+
+    const setPayload = {
+      status: "assigned",
+      assignedTo: targetUser._id,
+      assignedAt: new Date(),
+    };
+    const prefs = targetUser.tradingPreferences || {};
+    if (
+      !String(existingAccount.accountType || "").trim() &&
+      typeof prefs.accountType === "string" &&
+      prefs.accountType.trim()
+    ) {
+      setPayload.accountType = prefs.accountType.trim();
+    }
+    if (
+      !String(existingAccount.leverage || "").trim() &&
+      typeof prefs.leverage === "string" &&
+      prefs.leverage.trim()
+    ) {
+      setPayload.leverage = prefs.leverage.trim();
+    }
+
+    const assigned = await Mt5Account.findOneAndUpdate(
+      { _id: idCheck.value, status: "available" },
+      { $set: setPayload },
+      { new: true }
+    );
+
+    if (!assigned) {
+      return redirectWith(
+        "error",
+        "This MT5 account was already assigned or disabled. Please refresh."
+      );
+    }
+
+    await Promise.all([
+      createSafeNotification({
+        user: targetUser._id,
+        title: `New MT5 Account Assigned — ${assigned.loginNumber}`,
+        message: `MT5 trading account ${assigned.loginNumber} (${assigned.serverName}) has been assigned to your profile and is ready in your portal.`,
+        type: "mt5",
+        link: `/portal/accounts#item-${assigned.loginNumber}`,
+      }),
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "ADMIN_MT5_MANUAL_ASSIGN",
+        targetType: "Mt5Account",
+        targetId: assigned._id,
+        details: `Manually assigned MT5 ${assigned.loginNumber} to client ${targetUser.fullName} (${targetUser.clientUid || targetUser.email}).`,
+      }),
+    ]);
+
+    let emailWarning = false;
+    try {
+      const secrets = await revealAdminAccountPasswords(assigned._id);
+      if (targetUser.email && secrets) {
+        const forwardedProto = String(req.headers?.["x-forwarded-proto"] || "")
+          .split(",")[0]
+          .trim();
+        const requestProto =
+          forwardedProto === "https" || forwardedProto === "http"
+            ? forwardedProto
+            : req.protocol || "https";
+        const appOrigin =
+          String(process.env.APP_URL || "").trim().replace(/\/+$/, "") ||
+          `${requestProto}://${req.get("host")}`;
+
+        const accountHtml = `
+          <div style="margin: 14px 0; padding: 14px; border: 1px solid #e5e7eb; border-radius: 8px; background: #f9fafb;">
+            <h3 style="margin: 0 0 8px; color: #0f3d6e;">MT5 Trading Account</h3>
+            <p style="margin: 4px 0;"><strong>Login:</strong> ${escapeHtml(assigned.loginNumber)}</p>
+            <p style="margin: 4px 0;"><strong>Master Password:</strong> ${escapeHtml(secrets.masterPassword || "")}</p>
+            <p style="margin: 4px 0;"><strong>Investor Password:</strong> ${escapeHtml(secrets.investorPassword || "")}</p>
+            <p style="margin: 4px 0;"><strong>Server:</strong> ${escapeHtml(assigned.serverName)}</p>
+            <p style="margin: 4px 0;"><strong>Type / Leverage / Currency:</strong> ${escapeHtml(assigned.accountType)} · ${escapeHtml(assigned.leverage)} · ${escapeHtml(assigned.currency)}</p>
+          </div>`;
+
+        await sendEmail({
+          to: targetUser.email,
+          subject: `New MT5 Trading Account Assigned — Login ${assigned.loginNumber} (${getSiteName()})`,
+          html: buildInstitutionalEmail({
+            eyebrow: "MT5 Account Assigned",
+            heading: "Your New MT5 Account Is Ready",
+            greeting: `Hello ${targetUser.fullName},`,
+            intro: "Our team has assigned a live MetaTrader 5 trading account to your profile. Your credentials are included below and securely accessible inside your portal.",
+            highlightLabel: "MT5 Login",
+            highlightValue: String(assigned.loginNumber || "—"),
+            highlightSubtext: `Server: ${assigned.serverName || "—"}`,
+            highlightTone: "success",
+            bodyHtml: accountHtml,
+            rows: [
+              { label: "Client UID", value: targetUser.clientUid || "Assigned", mono: true },
+              { label: "Server", value: assigned.serverName || "—" },
+              { label: "Status", value: "Assigned & Ready" },
+            ],
+            ctaLabel: "Open MT5 Accounts →",
+            ctaUrl: `/portal/accounts#item-${encodeURIComponent(assigned.loginNumber)}`,
+            baseUrl: appOrigin,
+            note: "For security, store your passwords safely and update them after your first login.",
+          }),
+        });
+      }
+    } catch (emailErr) {
+      emailWarning = true;
+      console.error("[MT5 Manual Assign Email Failed]", emailErr.message);
+    }
+
+    const suffix = emailWarning ? " (Email delivery warning — client can view credentials in portal.)" : "";
+    return redirectWith(
+      "success",
+      `MT5 account ${assigned.loginNumber} assigned to ${targetUser.fullName}.${suffix}`
+    );
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postAdminUnassignMt5Account = async (req, res, next) => {
+  const rawReturnTo =
+    typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
+  const safeBaseRedirect = /^\/admin\/clients\/[a-f0-9]{24}$/i.test(rawReturnTo)
+    ? rawReturnTo
+    : "/admin/mt5-pool";
+  const redirectWith = (key, msg) =>
+    res.redirect(`${safeBaseRedirect}?${key}=${encodeURIComponent(msg)}`);
+
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return redirectWith("error", "Invalid MT5 account ID.");
+    }
+
+    const account = await Mt5Account.findById(idCheck.value)
+      .select("_id loginNumber status assignedTo balance reservedBalance")
+      .lean();
+    if (!account) {
+      return redirectWith("error", "MT5 account not found.");
+    }
+    if (account.status !== "assigned") {
+      return redirectWith(
+        "error",
+        "Only currently assigned MT5 accounts can be unassigned."
+      );
+    }
+
+    const safetyErrorMsg = `Cannot unassign MT5 account ${account.loginNumber}: balance and reserved funds must be $0.00 with zero pending transactions first.`;
+    if (
+      Number(account.balance || 0) !== 0 ||
+      Number(account.reservedBalance || 0) !== 0
+    ) {
+      return redirectWith("error", safetyErrorMsg);
+    }
+
+    const [pendingDeposits, pendingWithdrawals, pendingTransfers] =
+      await Promise.all([
+        Deposit.countDocuments({
+          targetMt5Login: account.loginNumber,
+          status: "pending",
+        }),
+        Withdrawal.countDocuments({
+          sourceMt5Login: account.loginNumber,
+          status: "pending",
+        }),
+        InternalTransfer.countDocuments({
+          $or: [
+            { fromMt5Login: account.loginNumber },
+            { toMt5Login: account.loginNumber },
+          ],
+          status: "pending",
+        }),
+      ]);
+
+    if (
+      pendingDeposits > 0 ||
+      pendingWithdrawals > 0 ||
+      pendingTransfers > 0
+    ) {
+      return redirectWith("error", safetyErrorMsg);
+    }
+
+    const previousOwnerId = account.assignedTo || null;
+    const resetAccount = await Mt5Account.findOneAndUpdate(
+      {
+        _id: account._id,
+        status: "assigned",
+        balance: { $in: [0, null] },
+        reservedBalance: { $in: [0, null] },
+      },
+      {
+        $set: {
+          status: "available",
+          assignedTo: null,
+          assignedAt: null,
+          masterSyncPending: false,
+          investorSyncPending: false,
+          passwordResetRequested: false,
+        },
+      },
+      { new: true }
+    );
+
+    if (!resetAccount) {
+      return redirectWith("error", safetyErrorMsg);
+    }
+
+    const tasks = [
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "ADMIN_MT5_UNASSIGNED",
+        targetType: "Mt5Account",
+        targetId: resetAccount._id,
+        details: `Unassigned MT5 ${resetAccount.loginNumber} from user ${previousOwnerId || "unknown"} and returned to available pool.`,
+      }),
+    ];
+
+    if (previousOwnerId) {
+      tasks.push(
+        createSafeNotification({
+          user: previousOwnerId,
+          title: `MT5 Account Removed — ${resetAccount.loginNumber}`,
+          message: `MT5 trading account ${resetAccount.loginNumber} has been removed from your profile by administration.`,
+          type: "mt5",
+          link: "/portal/accounts",
+        })
+      );
+    }
+
+    await Promise.all(tasks);
+
+    return redirectWith(
+      "success",
+      `MT5 account ${resetAccount.loginNumber} unassigned and returned to the available pool.`
+    );
+  } catch (error) {
+    return next(error);
+  }
+};
+

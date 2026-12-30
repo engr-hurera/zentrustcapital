@@ -206,8 +206,36 @@
                       class="mini-btn ok js-open-sync-modal"
                       data-account-id="<%= acc._id %>"
                     >Sync Balance</button>
+                    <form
+                      action="/admin/mt5-pool/<%= acc._id %>/unassign"
+                      method="POST"
+                      data-confirm="Remove MT5 account <%= acc.loginNumber %> from this client and return it to the available pool? (Only allowed when Balance is $0.00)"
+                      data-confirm-title="Unassign MT5 Account"
+                      data-confirm-btn="Yes, Unassign"
+                    >
+                      <button type="submit" class="mini-btn bad">Unassign</button>
+                    </form>
                   <% } %>
                   <% if (acc.status === 'available') { %>
+                    <% const _approvedClients = Array.isArray(approvedClients) ? approvedClients : []; %>
+                    <% if (_approvedClients.length > 0) { %>
+                      <form
+                        action="/admin/mt5-pool/<%= acc._id %>/assign"
+                        method="POST"
+                        class="ps-assign-inline-form"
+                        data-confirm="Manually assign MT5 account <%= acc.loginNumber %> to the selected client and email their credentials?"
+                        data-confirm-title="Assign MT5 Account"
+                        data-confirm-btn="Yes, Assign"
+                      >
+                        <select name="userId" class="form-input ps-assign-select" aria-label="Select approved client for MT5 <%= acc.loginNumber %>" required>
+                          <option value="">Assign to client...</option>
+                          <% _approvedClients.forEach((cl) => { %>
+                            <option value="<%= cl._id %>"><%= cl.fullName %> (#<%= cl.clientUid || cl.email %>)</option>
+                          <% }) %>
+                        </select>
+                        <button type="submit" class="mini-btn ok">Assign</button>
+                      </form>
+                    <% } %>
                     <form
                       action="/admin/mt5-pool/<%= acc._id %>/status"
                       method="POST"

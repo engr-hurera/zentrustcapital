@@ -91,6 +91,9 @@ exports.getLogInPageController = (req, res, next) => {
       bannerMessage =
         "Direct partner registration for this broker is being finalized. Please sign in to continue in your MT5 Accounts portal.";
       bannerType = "info";
+    } else if (typeof req.query.error === "string" && req.query.error.trim()) {
+      bannerMessage = cleanOptionalText(req.query.error, 240, false);
+      bannerType = "error";
     }
 
     return res.render("auth/login", {

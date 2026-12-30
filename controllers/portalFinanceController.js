@@ -2879,8 +2879,12 @@ async function processWithdrawalDecision(req, res, next, targetStatus) {
     }
     const { updated } = outcome;
 
+    const shouldDisableAccount =
+      targetStatus === "rejected" &&
+      req.body?.disableAccount === "1" &&
+      updated.user?._id;
     const verb = targetStatus === "approved" ? "Approved" : "Rejected";
-    await Promise.all([
+    const postDecisionTasks = [
       createSafeNotification({
         user: updated.user?._id,
         title: `Withdrawal ${verb}`,
@@ -2895,7 +2899,25 @@ async function processWithdrawalDecision(req, res, next, targetStatus) {
         targetId: updated._id,
         details: `${updated.referenceId} ($${updated.amount.toFixed(2)})${targetStatus === "approved" ? ` debited from ${updated.sourceMt5Login}` : ` hold released on ${updated.sourceMt5Login}`}${adminNote ? ` — ${adminNote}` : ""}`,
       }),
-    ]);
+    ];
+
+    if (shouldDisableAccount) {
+      postDecisionTasks.push(
+        User.findOneAndUpdate(
+          { _id: updated.user._id, role: "user" },
+          { $set: { status: "suspended" } }
+        ),
+        createSafeAuditLog({
+          actor: req.user._id,
+          action: "ADMIN_USER_SUSPENDED",
+          targetType: "User",
+          targetId: updated.user._id,
+          details: `Suspended client ${updated.user.clientUid || updated.user.email || updated.user._id} while rejecting withdrawal ${updated.referenceId}${adminNote ? ` — Reason: ${adminNote}` : ""}.`,
+        })
+      );
+    }
+
+    await Promise.all(postDecisionTasks);
 
     if (updated.user?.email) {
       await trySendEmail({
@@ -3663,6 +3685,42 @@ exports.getAdminClients = async (req, res, next) => {
   }
 };
 
+exports.postAdminToggleClientStatus = async (req, res, next) => {
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.redirect("/admin/clients?error=Invalid+client+ID");
+    }
+
+    const client = await User.findOne({ _id: idCheck.value, role: "user" }).select(
+      "fullName email clientUid status"
+    );
+    if (!client) {
+      return res.redirect("/admin/clients?error=Client+not+found");
+    }
+
+    const nextStatus = client.status === "suspended" ? "active" : "suspended";
+    client.status = nextStatus;
+    await client.save();
+
+    const isSuspended = nextStatus === "suspended";
+    await createSafeAuditLog({
+      actor: req.user._id,
+      action: isSuspended ? "ADMIN_USER_SUSPENDED" : "ADMIN_USER_ENABLED",
+      targetType: "User",
+      targetId: client._id,
+      details: `${isSuspended ? "Disabled" : "Re-enabled"} client account ${client.fullName} (${client.clientUid || client.email}).`,
+    });
+
+    const msg = isSuspended
+      ? `Client ${client.fullName} has been disabled. Any active session will be terminated on next request.`
+      : `Client ${client.fullName} has been re-enabled.`;
+    return res.redirect(`/admin/clients?success=${encodeURIComponent(msg)}`);
+  } catch (error) {
+    return next(error);
+  }
+};
+
 // ============================================================
 // ADMIN: FULL CLIENT INSPECTOR & PROFILE EDITOR
 // ============================================================
@@ -3695,6 +3753,7 @@ exports.getAdminClientDetail = async (req, res, next) => {
       changeRequests,
       auditLogs,
       availableMt5Count,
+      availableMt5Accounts,
     ] = await Promise.all([
       KycSubmission.find({ user: client._id })
         .populate("reviewedBy", "fullName email")
@@ -3738,6 +3797,10 @@ exports.getAdminClientDetail = async (req, res, next) => {
         .limit(100)
         .lean(),
       Mt5Account.countDocuments({ status: "available" }),
+      Mt5Account.find({ status: "available" })
+        .select("loginNumber serverName accountType leverage currency")
+        .sort({ createdAt: 1 })
+        .lean(),
     ]);
 
     const accountsWithLedgers = await attachMt5DepositLedgers(mt5Accounts);
@@ -3822,6 +3885,7 @@ exports.getAdminClientDetail = async (req, res, next) => {
       changeRequests,
       auditLogs: formattedAuditLogs,
       availableMt5Count,
+      availableMt5Accounts,
       fieldErrors: override?.fieldErrors || {},
       oldInput: override?.oldInput || {},
       syncFieldErrors: override?.syncFieldErrors || {},

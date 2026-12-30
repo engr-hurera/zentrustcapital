@@ -438,6 +438,37 @@
     <div class="ps-kv"><div class="ps-kv-label">Total Equity</div><div class="ps-kv-value ps-mono">$<%= _fmtMoney(fundsSummary?.totalEquity) %></div></div>
   </div>
 
+  <%
+    const _availMt5 = Array.isArray(availableMt5Accounts) ? availableMt5Accounts : [];
+  %>
+  <% if (client.kycStatus === 'approved' && client.status !== 'suspended') { %>
+    <div class="ps-manual-assign-bar">
+      <div class="ps-manual-assign-label">Assign Available MT5 Account</div>
+      <% if (_availMt5.length === 0) { %>
+        <span class="ps-meta-muted">No available MT5 accounts in pool. Upload accounts in <a href="/admin/mt5-pool" class="doc-link">MT5 Pool</a>.</span>
+      <% } else { %>
+        <form
+          id="clientAssignMt5Form"
+          action="/admin/mt5-pool/<%= _availMt5[0]._id %>/assign"
+          method="POST"
+          class="ps-assign-inline-form js-client-assign-form"
+          data-confirm="Manually assign the selected MT5 account to <%= client.fullName %> and email their credentials?"
+          data-confirm-title="Assign MT5 Account"
+          data-confirm-btn="Yes, Assign"
+        >
+          <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
+          <input type="hidden" name="userId" value="<%= client._id %>">
+          <select id="clientAssignMt5Select" class="form-input ps-assign-select" aria-label="Select available MT5 account to assign" required>
+            <% _availMt5.forEach((av) => { %>
+              <option value="<%= av._id %>"><%= av.loginNumber %> · <%= av.serverName %> (<%= av.accountType %> · <%= av.leverage %>)</option>
+            <% }) %>
+          </select>
+          <button type="submit" class="btn-primary btn-sm">Assign to Client</button>
+        </form>
+      <% } %>
+    </div>
+  <% } %>
+
   <% if (!mt5Accounts || mt5Accounts.length === 0) { %>
     <p style="color:var(--pages-text2); margin:0;">No MT5 accounts assigned to this client yet.</p>
   <% } else { %>
@@ -504,11 +535,23 @@
                 <% } %>
               </td>
               <td class="actions-cell" data-label="Actions">
-                <button
-                  type="button"
-                  class="mini-btn ok js-open-sync-modal"
-                  data-account-id="<%= acc._id %>"
-                >Sync Balance</button>
+                <div class="ps-row-actions">
+                  <button
+                    type="button"
+                    class="mini-btn ok js-open-sync-modal"
+                    data-account-id="<%= acc._id %>"
+                  >Sync Balance</button>
+                  <form
+                    action="/admin/mt5-pool/<%= acc._id %>/unassign"
+                    method="POST"
+                    data-confirm="Remove MT5 account <%= acc.loginNumber %> from this client and return it to the available pool? (Only allowed when Balance is $0.00)"
+                    data-confirm-title="Unassign MT5 Account"
+                    data-confirm-btn="Yes, Unassign"
+                  >
+                    <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
+                    <button type="submit" class="mini-btn bad">Unassign</button>
+                  </form>
+                </div>
               </td>
             </tr>
           <% }) %>
