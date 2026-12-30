@@ -3751,6 +3751,97 @@ body.portal-body .ps-sync-silent-note i {
   flex-shrink: 0;
 }
 
+body.portal-body .ps-sync-silent-note--warn {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: var(--ps-text);
+}
+
+body.portal-body .ps-sync-silent-note--warn i {
+  color: #f87171;
+}
+
+body.portal-body .ps-sync-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--ps-text-2);
+  cursor: pointer;
+}
+
+body.portal-body .ps-sync-check-row input[type="checkbox"] {
+  margin-top: 2px;
+  accent-color: var(--ps-gold, #d4af37);
+  flex-shrink: 0;
+}
+
+body.portal-body .form-input.is-synced-readonly {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+body.portal-body .ps-sync-preview {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--ps-tile);
+  border: 1px solid var(--ps-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+body.portal-body .ps-sync-preview.is-profit {
+  border-color: rgba(34, 197, 94, 0.4);
+  background: rgba(34, 197, 94, 0.08);
+}
+
+body.portal-body .ps-sync-preview.is-forfeit {
+  border-color: rgba(249, 115, 22, 0.45);
+  background: rgba(249, 115, 22, 0.08);
+}
+
+body.portal-body .ps-sync-preview.is-over {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+body.portal-body .ps-sync-preview-title {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ps-gold, #d4af37);
+}
+
+body.portal-body .ps-sync-preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--ps-text-2);
+}
+
+body.portal-body .ps-sync-preview-row strong {
+  color: var(--ps-text);
+}
+
+body.portal-body .ps-sync-preview-arrow {
+  color: var(--ps-gold, #d4af37);
+  font-weight: 700;
+}
+
+body.portal-body .ps-sync-preview-warn {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #f87171;
+  margin-top: 2px;
+}
+
 @media (max-width: 640px) {
   body.portal-body .ps-sync-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));

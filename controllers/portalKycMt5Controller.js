@@ -1805,6 +1805,12 @@ exports.postRevokeKyc = async (req, res, next) => {
   }
 };
 
+const ALLOWED_MT5_SYNC_MODES = Object.freeze([
+  "set_exact",
+  "add_profit",
+  "forfeit_deduct",
+]);
+
 exports.postAdminSyncMt5Balance = async (req, res, next) => {
   const rawReturnTo =
     typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
@@ -1815,20 +1821,56 @@ exports.postAdminSyncMt5Balance = async (req, res, next) => {
   const redirectWith = (key, msg) =>
     res.redirect(`${safeBaseRedirect}?${key}=${encodeURIComponent(msg)}`);
 
+  const renderSyncError = (syncFieldErrors, syncOldInput, accountId) => {
+    const clientMatch = safeBaseRedirect.match(/^\/admin\/clients\/([a-f0-9]{24})$/i);
+    if (clientMatch) {
+      req.params.id = clientMatch[1];
+      req._clientDetailOverride = {
+        statusCode: 422,
+        fieldErrors: {},
+        oldInput: {},
+        syncFieldErrors,
+        syncOldInput,
+        syncModalAccountId: accountId,
+      };
+      const { getAdminClientDetail } = require("./portalFinanceController");
+      return getAdminClientDetail(req, res, next);
+    }
+    return renderMt5Pool(req, res, {
+      statusCode: 422,
+      syncFieldErrors,
+      syncOldInput,
+      syncModalAccountId: accountId,
+    });
+  };
+
   try {
     const idCheck = validateObjectIdStrict(req.params?.id);
     if (!idCheck.valid) {
       return redirectWith("error", "Invalid MT5 account ID.");
     }
 
+    const rawMode =
+      typeof req.body?.actionMode === "string"
+        ? req.body.actionMode.trim()
+        : "";
+    const actionMode = ALLOWED_MT5_SYNC_MODES.includes(rawMode) ? rawMode : "";
+    const matchEquity =
+      req.body?.matchEquity === "1" ||
+      req.body?.matchEquity === "true" ||
+      req.body?.matchEquity === "on";
+
     const balCheck = validateMoneyCents(req.body?.balance, {
       minCents: 0,
       maxCents: 1000000000,
     });
-    const eqCheck = validateMoneyCents(req.body?.equity, {
-      minCents: 0,
-      maxCents: 1000000000,
-    });
+    const eqCheck =
+      actionMode === "set_exact" && !matchEquity
+        ? validateMoneyCents(req.body?.equity, {
+            minCents: 0,
+            maxCents: 1000000000,
+          })
+        : { valid: true, cents: 0, dollars: 0 };
     const reasonCheck = sanitizeStrictText(req.body?.reason, {
       min: 2,
       max: 200,
@@ -1836,10 +1878,29 @@ exports.postAdminSyncMt5Balance = async (req, res, next) => {
       rejectMarkup: true,
     });
 
+    const syncOldInput = {
+      actionMode: ALLOWED_MT5_SYNC_MODES.includes(rawMode) ? rawMode : "set_exact",
+      matchEquity: matchEquity ? "1" : "0",
+      balance:
+        typeof req.body?.balance === "string" || typeof req.body?.balance === "number"
+          ? String(req.body.balance)
+          : "",
+      equity:
+        typeof req.body?.equity === "string" || typeof req.body?.equity === "number"
+          ? String(req.body.equity)
+          : "",
+      reason: typeof req.body?.reason === "string" ? req.body.reason : "",
+    };
+
     const syncFieldErrors = {};
+    if (!actionMode) {
+      syncFieldErrors.actionMode = "Please select a valid adjustment mode.";
+    }
     if (!balCheck.valid) {
       syncFieldErrors.balance =
-        balCheck.reason || "Balance must be between $0.00 and $10,000,000.00.";
+        balCheck.reason || "Amount must be between $0.00 and $10,000,000.00.";
+    } else if (actionMode === "forfeit_deduct" && balCheck.cents <= 0) {
+      syncFieldErrors.balance = "Amount to forfeit must be greater than $0.00.";
     }
     if (!eqCheck.valid) {
       syncFieldErrors.equity =
@@ -1851,71 +1912,107 @@ exports.postAdminSyncMt5Balance = async (req, res, next) => {
     }
 
     if (Object.keys(syncFieldErrors).length > 0) {
-      const syncOldInput = {
-        balance:
-          typeof req.body?.balance === "string" || typeof req.body?.balance === "number"
-            ? String(req.body.balance)
-            : "",
-        equity:
-          typeof req.body?.equity === "string" || typeof req.body?.equity === "number"
-            ? String(req.body.equity)
-            : "",
-        reason: typeof req.body?.reason === "string" ? req.body.reason : "",
-      };
-      const clientMatch = safeBaseRedirect.match(/^\/admin\/clients\/([a-f0-9]{24})$/i);
-      if (clientMatch) {
-        req.params.id = clientMatch[1];
-        req._clientDetailOverride = {
-          statusCode: 422,
-          fieldErrors: {},
-          oldInput: {},
-          syncFieldErrors,
-          syncOldInput,
-          syncModalAccountId: idCheck.value,
-        };
-        const { getAdminClientDetail } = require("./portalFinanceController");
-        return getAdminClientDetail(req, res, next);
-      }
-      return renderMt5Pool(req, res, {
-        statusCode: 422,
-        syncFieldErrors,
-        syncOldInput,
-        syncModalAccountId: idCheck.value,
-      });
+      return renderSyncError(syncFieldErrors, syncOldInput, idCheck.value);
     }
-
-    const nextBalance = balCheck.dollars;
-    const nextEquity = eqCheck.dollars;
-    const syncReason = reasonCheck.value;
 
     const account = await Mt5Account.findById(idCheck.value);
     if (!account) {
       return redirectWith("error", "MT5 account not found.");
     }
 
-    const prevBalance = Math.round(Number(account.balance || 0) * 100) / 100;
-    const prevEquity = Math.round(Number(account.equity || 0) * 100) / 100;
+    const currentBalanceCents = Math.round(Number(account.balance || 0) * 100);
+    const currentEquityCents = Math.round(Number(account.equity || 0) * 100);
+    const inputCents = balCheck.cents;
+    const equityInputCents = eqCheck.cents;
+
+    let nextBalanceCents = currentBalanceCents;
+    let nextEquityCents = currentEquityCents;
+
+    if (actionMode === "set_exact") {
+      nextBalanceCents = inputCents;
+      nextEquityCents = matchEquity ? inputCents : equityInputCents;
+    } else if (actionMode === "add_profit") {
+      nextBalanceCents = currentBalanceCents + inputCents;
+      nextEquityCents = matchEquity
+        ? nextBalanceCents
+        : currentEquityCents + inputCents;
+      if (nextBalanceCents > 1000000000 || nextEquityCents > 1000000000) {
+        return renderSyncError(
+          {
+            balance:
+              "Resulting balance/equity exceeds the maximum allowed limit ($10,000,000.00).",
+          },
+          syncOldInput,
+          idCheck.value
+        );
+      }
+    } else if (actionMode === "forfeit_deduct") {
+      if (inputCents > currentBalanceCents) {
+        return renderSyncError(
+          {
+            balance: `Cannot forfeit more than the account's current balance ($${(currentBalanceCents / 100).toFixed(2)})`,
+          },
+          syncOldInput,
+          idCheck.value
+        );
+      }
+      nextBalanceCents = currentBalanceCents - inputCents;
+      nextEquityCents = matchEquity
+        ? nextBalanceCents
+        : Math.max(0, currentEquityCents - inputCents);
+    }
+
+    const prevBalance = currentBalanceCents / 100;
+    const prevEquity = currentEquityCents / 100;
+    const nextBalance = nextBalanceCents / 100;
+    const nextEquity = nextEquityCents / 100;
+    const deltaAmount = inputCents / 100;
+    const syncReason = reasonCheck.value;
 
     account.balance = nextBalance;
     account.equity = nextEquity;
     account.balanceSyncedAt = new Date();
     await account.save();
 
-    // Strictly silent: AuditLog only — NO email and NO client Notification
-    await createSafeAuditLog({
-      actor: req.user._id,
-      action: "ADMIN_MT5_BALANCE_SYNC",
-      targetType: "Mt5Account",
-      targetId: account._id,
-      details: `loginNumber=${account.loginNumber}; beforeBalance=$${prevBalance.toFixed(2)} -> afterBalance=$${nextBalance.toFixed(2)}; beforeEquity=$${prevEquity.toFixed(2)} -> afterEquity=$${nextEquity.toFixed(2)}; reason=${syncReason}`,
-    });
+    const auditAction =
+      actionMode === "forfeit_deduct"
+        ? "ADMIN_MT5_BALANCE_FORFEIT"
+        : "ADMIN_MT5_BALANCE_SYNC";
 
-    return redirectWith(
-      "success",
-      `MT5 ${account.loginNumber} synced silently: Balance $${nextBalance.toFixed(2)}, Equity $${nextEquity.toFixed(2)}.`
-    );
+    const tasks = [
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: auditAction,
+        targetType: "Mt5Account",
+        targetId: account._id,
+        details: `loginNumber=${account.loginNumber}; actionMode=${actionMode}; beforeBalance=$${prevBalance.toFixed(2)} -> afterBalance=$${nextBalance.toFixed(2)}; beforeEquity=$${prevEquity.toFixed(2)} -> afterEquity=$${nextEquity.toFixed(2)}; reason=${syncReason}`,
+      }),
+    ];
+
+    // Keep set_exact and add_profit 100% silent; notify client on forfeit_deduct
+    if (actionMode === "forfeit_deduct" && account.assignedTo) {
+      tasks.push(
+        createSafeNotification({
+          user: account.assignedTo,
+          title: `Funds Deducted — MT5 ${account.loginNumber}`,
+          message: `$${deltaAmount.toFixed(2)} was deducted from your MT5 account (${account.loginNumber}) as a compliance adjustment. Reason: ${syncReason}.`,
+          type: "mt5",
+          link: `/portal/accounts#item-${account.loginNumber}`,
+        })
+      );
+    }
+
+    await Promise.all(tasks);
+
+    const successMsg =
+      actionMode === "forfeit_deduct"
+        ? `Forfeited $${deltaAmount.toFixed(2)} from MT5 ${account.loginNumber}: Balance $${nextBalance.toFixed(2)}, Equity $${nextEquity.toFixed(2)}. Client notified.`
+        : actionMode === "add_profit"
+          ? `Added $${deltaAmount.toFixed(2)} profit silently to MT5 ${account.loginNumber}: Balance $${nextBalance.toFixed(2)}, Equity $${nextEquity.toFixed(2)}.`
+          : `MT5 ${account.loginNumber} synced silently: Balance $${nextBalance.toFixed(2)}, Equity $${nextEquity.toFixed(2)}.`;
+
+    return redirectWith("success", successMsg);
   } catch (error) {
     return next(error);
   }
 };
-

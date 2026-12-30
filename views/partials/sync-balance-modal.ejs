@@ -2,8 +2,15 @@
   const _sfe = (typeof syncFieldErrors === 'object' && syncFieldErrors) ? syncFieldErrors : {};
   const _sold = (typeof syncOldInput === 'object' && syncOldInput) ? syncOldInput : {};
   const _sAutoId = (typeof syncModalAccountId === 'string' && syncModalAccountId) ? syncModalAccountId : '';
+  const _sMode = (_sold.actionMode === 'add_profit' || _sold.actionMode === 'forfeit_deduct') ? _sold.actionMode : 'set_exact';
+  const _sMatchChecked = Object.prototype.hasOwnProperty.call(_sold, 'matchEquity')
+    ? (_sold.matchEquity === '1' || _sold.matchEquity === 'true' || _sold.matchEquity === 'on' || _sold.matchEquity === true)
+    : true;
+  const _sBalLabel = _sMode === 'add_profit'
+    ? 'Profit Amount to Add (USD)'
+    : (_sMode === 'forfeit_deduct' ? 'Amount to Forfeit / Deduct (USD)' : 'New MT5 Balance (USD)');
 %>
-<!-- Labeled Admin Sync Balance Modal with MT5 Deposit Ledger -->
+<!-- Labeled Admin Sync, Add Profit & Forfeit Balance Modal with MT5 Deposit Ledger -->
 <div
   class="ps-modal-backdrop"
   id="syncBalanceModal"
@@ -16,8 +23,8 @@
   <div class="ps-modal ps-modal--sync">
     <div class="ps-modal-head">
       <div>
-        <span class="ps-sync-kicker">MT5 Account Balance Sync</span>
-        <h2 id="syncBalanceModalTitle">Sync Balance &amp; Equity</h2>
+        <span class="ps-sync-kicker">MT5 Account Balance &amp; Risk Control</span>
+        <h2 id="syncBalanceModalTitle">Sync, Add Profit &amp; Forfeit Balance</h2>
       </div>
       <button type="button" class="ps-modal-close" id="syncBalanceCloseBtn" aria-label="Close balance sync modal">
         <i class="fa fa-times" aria-hidden="true"></i>
@@ -85,15 +92,30 @@
       </div>
     </div>
 
-    <!-- 3. Clearly Labeled Sync Form -->
+    <!-- 3. Upgraded Sync / Profit / Forfeit Form -->
     <form id="syncBalanceForm" method="POST" action="#" class="ps-sync-modal-form" novalidate>
       <% if (typeof syncReturnTo !== 'undefined' && syncReturnTo) { %>
         <input type="hidden" name="returnTo" value="<%= syncReturnTo %>">
       <% } %>
 
+      <div class="form-group" style="margin-bottom:12px;">
+        <label class="form-label" for="syncActionMode">Adjustment Action / Mode</label>
+        <select
+          id="syncActionMode"
+          name="actionMode"
+          class="form-input<%= _sfe.actionMode ? ' is-invalid' : '' %>"
+          aria-invalid="<%= _sfe.actionMode ? 'true' : 'false' %>"
+        >
+          <option value="set_exact" <%= _sMode === 'set_exact' ? 'selected' : '' %>>Set Exact Live Balance &amp; Equity</option>
+          <option value="add_profit" <%= _sMode === 'add_profit' ? 'selected' : '' %>>Add Trading Profit (+)</option>
+          <option value="forfeit_deduct" <%= _sMode === 'forfeit_deduct' ? 'selected' : '' %>>Forfeit / Deduct Funds (-)</option>
+        </select>
+        <% if (_sfe.actionMode) { %><small class="field-error" data-field="actionMode"><%= _sfe.actionMode %></small><% } %>
+      </div>
+
       <div class="ps-grid-2">
-        <div class="form-group" style="margin-bottom:12px;">
-          <label class="form-label" for="syncNewBalance">New MT5 Balance (USD)</label>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label class="form-label" id="syncNewBalanceLabel" for="syncNewBalance"><%= _sBalLabel %></label>
           <input
             id="syncNewBalance"
             name="balance"
@@ -109,8 +131,8 @@
           >
           <% if (_sfe.balance) { %><small class="field-error" data-field="balance"><%= _sfe.balance %></small><% } %>
         </div>
-        <div class="form-group" style="margin-bottom:12px;">
-          <label class="form-label" for="syncNewEquity">New MT5 Equity (USD)</label>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label class="form-label" id="syncNewEquityLabel" for="syncNewEquity">New MT5 Equity (USD)</label>
           <input
             id="syncNewEquity"
             name="equity"
@@ -126,6 +148,32 @@
           >
           <% if (_sfe.equity) { %><small class="field-error" data-field="equity"><%= _sfe.equity %></small><% } %>
         </div>
+      </div>
+
+      <label class="ps-sync-check-row" for="syncMatchEquity">
+        <input
+          type="checkbox"
+          id="syncMatchEquity"
+          name="matchEquity"
+          value="1"
+          <%= _sMatchChecked ? 'checked' : '' %>
+        >
+        <span>Keep Equity equal to Balance (uncheck only if account has open floating trades)</span>
+      </label>
+
+      <div class="ps-sync-preview" id="syncPreviewBox" aria-live="polite">
+        <div class="ps-sync-preview-title">Result Preview</div>
+        <div class="ps-sync-preview-row">
+          <span>Current Balance: <span class="ps-mono" id="syncPreviewCurrBal">$0.00</span></span>
+          <span class="ps-sync-preview-arrow" aria-hidden="true">&rarr;</span>
+          <span>New Balance: <strong class="ps-mono" id="syncPreviewNewBal">$0.00</strong></span>
+        </div>
+        <div class="ps-sync-preview-row">
+          <span>Current Equity: <span class="ps-mono" id="syncPreviewCurrEq">$0.00</span></span>
+          <span class="ps-sync-preview-arrow" aria-hidden="true">&rarr;</span>
+          <span>New Equity: <strong class="ps-mono" id="syncPreviewNewEq">$0.00</strong></span>
+        </div>
+        <div class="ps-sync-preview-warn" id="syncPreviewWarn" hidden></div>
       </div>
 
       <div class="form-group" style="margin-bottom:14px;">
@@ -145,16 +193,16 @@
         <% if (_sfe.reason) { %><small class="field-error" data-field="reason"><%= _sfe.reason %></small><% } %>
       </div>
 
-      <div class="ps-sync-silent-note" role="note">
+      <div class="ps-sync-silent-note" id="syncModeNote" role="note">
         <i class="fa fa-shield" aria-hidden="true"></i>
-        <span>
+        <span id="syncModeNoteText">
           <strong>Silent Sync:</strong> Updates portal Balance &amp; Equity and records an AuditLog entry without sending an email or bell notification to the client.
         </span>
       </div>
 
       <div class="ps-modal-actions" style="margin-top:16px;">
         <button type="button" class="btn-secondary" id="syncBalanceCancelBtn">Cancel</button>
-        <button type="submit" class="btn-primary">Save Silent Sync</button>
+        <button type="submit" class="btn-primary" id="syncSubmitBtn">Save Silent Sync</button>
       </div>
     </form>
   </div>

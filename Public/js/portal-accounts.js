@@ -480,6 +480,146 @@ document.addEventListener("DOMContentLoaded", () => {
     );
   }
 
+  let activeSyncAccount = null;
+
+  function parseUsdToCents(raw) {
+    const clean = String(raw || "").trim().replace(/[$,\s]/g, "");
+    if (!clean) return null;
+    if (!/^\d+(?:\.\d{0,2})?$/.test(clean)) return null;
+    const parts = clean.split(".");
+    const whole = Number(parts[0] || "0");
+    const frac = (parts[1] || "").padEnd(2, "0").slice(0, 2);
+    const cents = whole * 100 + Number(frac);
+    if (!Number.isSafeInteger(cents) || cents < 0 || cents > 1000000000) return null;
+    return cents;
+  }
+
+  function formatCentsUsd(cents) {
+    const safe = Number.isFinite(cents) ? cents : 0;
+    return formatUsd(safe / 100);
+  }
+
+  function updateSyncModalUi() {
+    if (!activeSyncAccount) return;
+    const modeSelect = document.getElementById("syncActionMode");
+    const matchBox = document.getElementById("syncMatchEquity");
+    const balLabel = document.getElementById("syncNewBalanceLabel");
+    const balInput = document.getElementById("syncNewBalance");
+    const eqInput = document.getElementById("syncNewEquity");
+    const previewBox = document.getElementById("syncPreviewBox");
+    const prevCurrBal = document.getElementById("syncPreviewCurrBal");
+    const prevNewBal = document.getElementById("syncPreviewNewBal");
+    const prevCurrEq = document.getElementById("syncPreviewCurrEq");
+    const prevNewEq = document.getElementById("syncPreviewNewEq");
+    const prevWarn = document.getElementById("syncPreviewWarn");
+    const modeNote = document.getElementById("syncModeNote");
+    const modeNoteText = document.getElementById("syncModeNoteText");
+    const submitBtn = document.getElementById("syncSubmitBtn");
+
+    const mode =
+      modeSelect && (modeSelect.value === "add_profit" || modeSelect.value === "forfeit_deduct")
+        ? modeSelect.value
+        : "set_exact";
+    const matchEquity = Boolean(matchBox && matchBox.checked);
+
+    if (balLabel) {
+      balLabel.textContent =
+        mode === "add_profit"
+          ? "Profit Amount to Add (USD)"
+          : mode === "forfeit_deduct"
+            ? "Amount to Forfeit / Deduct (USD)"
+            : "New MT5 Balance (USD)";
+    }
+
+    const currBalCents = Math.round(Number(activeSyncAccount.balance || 0) * 100);
+    const currEqCents = Math.round(Number(activeSyncAccount.equity || 0) * 100);
+    const inputCents = balInput ? parseUsdToCents(balInput.value) : null;
+    const eqInputCents = eqInput ? parseUsdToCents(eqInput.value) : null;
+
+    let nextBalCents = currBalCents;
+    let nextEqCents = currEqCents;
+    let warnMsg = "";
+
+    if (mode === "set_exact") {
+      nextBalCents = inputCents !== null ? inputCents : currBalCents;
+      nextEqCents = matchEquity
+        ? nextBalCents
+        : (eqInputCents !== null ? eqInputCents : currEqCents);
+      if (eqInput) {
+        eqInput.readOnly = matchEquity;
+        eqInput.classList.toggle("is-synced-readonly", matchEquity);
+        if (matchEquity && inputCents !== null) {
+          eqInput.value = (nextEqCents / 100).toFixed(2);
+        }
+      }
+    } else if (mode === "add_profit") {
+      const addCents = inputCents !== null ? inputCents : 0;
+      nextBalCents = currBalCents + addCents;
+      nextEqCents = matchEquity ? nextBalCents : currEqCents + addCents;
+      if (nextBalCents > 1000000000 || nextEqCents > 1000000000) {
+        warnMsg = "Resulting amount exceeds the $10,000,000.00 safety limit.";
+      }
+      if (eqInput) {
+        eqInput.readOnly = true;
+        eqInput.classList.add("is-synced-readonly");
+        eqInput.value = (Math.min(nextEqCents, 1000000000) / 100).toFixed(2);
+      }
+    } else {
+      const deductCents = inputCents !== null ? inputCents : 0;
+      if (deductCents > currBalCents) {
+        warnMsg = `Cannot forfeit more than the current balance (${formatCentsUsd(currBalCents)}).`;
+        nextBalCents = 0;
+        nextEqCents = matchEquity ? 0 : Math.max(0, currEqCents - deductCents);
+      } else {
+        nextBalCents = currBalCents - deductCents;
+        nextEqCents = matchEquity ? nextBalCents : Math.max(0, currEqCents - deductCents);
+      }
+      if (eqInput) {
+        eqInput.readOnly = true;
+        eqInput.classList.add("is-synced-readonly");
+        eqInput.value = (nextEqCents / 100).toFixed(2);
+      }
+    }
+
+    if (prevCurrBal) prevCurrBal.textContent = formatCentsUsd(currBalCents);
+    if (prevNewBal) prevNewBal.textContent = formatCentsUsd(nextBalCents);
+    if (prevCurrEq) prevCurrEq.textContent = formatCentsUsd(currEqCents);
+    if (prevNewEq) prevNewEq.textContent = formatCentsUsd(nextEqCents);
+    if (prevWarn) {
+      prevWarn.textContent = warnMsg;
+      prevWarn.hidden = !warnMsg;
+    }
+    if (previewBox) {
+      previewBox.classList.toggle("is-forfeit", mode === "forfeit_deduct");
+      previewBox.classList.toggle("is-profit", mode === "add_profit");
+      previewBox.classList.toggle("is-over", Boolean(warnMsg));
+    }
+
+    if (modeNote) {
+      modeNote.classList.toggle("ps-sync-silent-note--warn", mode === "forfeit_deduct");
+    }
+    if (modeNoteText) {
+      if (mode === "forfeit_deduct") {
+        modeNoteText.textContent =
+          "Compliance Deduction: Records an ADMIN_MT5_BALANCE_FORFEIT audit log and sends an in-app portal notification to the client with your reason.";
+      } else if (mode === "add_profit") {
+        modeNoteText.textContent =
+          "Silent Profit Credit: Adds the entered USD amount onto Balance & Equity and records an AuditLog entry without sending an email or bell notification.";
+      } else {
+        modeNoteText.textContent =
+          "Silent Sync: Updates portal Balance & Equity and records an AuditLog entry without sending an email or bell notification to the client.";
+      }
+    }
+    if (submitBtn) {
+      submitBtn.textContent =
+        mode === "forfeit_deduct"
+          ? "Forfeit & Notify Client"
+          : mode === "add_profit"
+            ? "Add Profit Silently"
+            : "Save Silent Sync";
+    }
+  }
+
   function closeSyncModal() {
     const syncModal = getSyncModal();
     if (!syncModal) return;
@@ -488,6 +628,7 @@ document.addEventListener("DOMContentLoaded", () => {
     syncModal.hidden = true;
     syncModal.setAttribute("aria-hidden", "true");
     document.body.classList.remove("ps-modal-open");
+    activeSyncAccount = null;
   }
 
   function openSyncModal(accountId, preserveErrors = false) {
@@ -496,6 +637,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const syncAccountsMap = readSyncAccountsMap();
     const acc = syncAccountsMap[String(accountId)];
     if (!acc) return;
+    activeSyncAccount = acc;
 
     const form = document.getElementById("syncBalanceForm");
     const loginEl = document.getElementById("syncModalLogin");
@@ -509,6 +651,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const emptyEl = document.getElementById("syncModalLedgerEmpty");
     const wrapEl = document.getElementById("syncModalLedgerWrap");
     const tbody = document.getElementById("syncModalLedgerBody");
+    const modeSelect = document.getElementById("syncActionMode");
+    const matchBox = document.getElementById("syncMatchEquity");
     const balInput = document.getElementById("syncNewBalance");
     const eqInput = document.getElementById("syncNewEquity");
     const reasonInput = document.getElementById("syncReason");
@@ -588,10 +732,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (!preserveErrors) {
+      if (modeSelect) modeSelect.value = "set_exact";
+      if (matchBox) matchBox.checked = true;
       if (balInput) balInput.value = Number(acc.balance || 0).toFixed(2);
-      if (eqInput) eqInput.value = Number(acc.equity || 0).toFixed(2);
+      if (eqInput) eqInput.value = Number(acc.balance || 0).toFixed(2);
       if (reasonInput) reasonInput.value = "";
     }
+
+    updateSyncModalUi();
 
     syncModal.hidden = false;
     syncModal.style.display = "flex";
@@ -603,6 +751,31 @@ document.addEventListener("DOMContentLoaded", () => {
     if (focusTarget) {
       setTimeout(() => focusTarget.focus(), 40);
     }
+  }
+
+  const syncModeSelectEl = document.getElementById("syncActionMode");
+  const syncMatchBoxEl = document.getElementById("syncMatchEquity");
+  const syncBalInputEl = document.getElementById("syncNewBalance");
+  const syncEqInputEl = document.getElementById("syncNewEquity");
+  if (syncModeSelectEl) {
+    syncModeSelectEl.addEventListener("change", () => {
+      if (!activeSyncAccount) return;
+      if (syncModeSelectEl.value === "set_exact" && syncBalInputEl) {
+        syncBalInputEl.value = Number(activeSyncAccount.balance || 0).toFixed(2);
+      } else if (syncBalInputEl) {
+        syncBalInputEl.value = "";
+      }
+      updateSyncModalUi();
+    });
+  }
+  if (syncMatchBoxEl) {
+    syncMatchBoxEl.addEventListener("change", updateSyncModalUi);
+  }
+  if (syncBalInputEl) {
+    syncBalInputEl.addEventListener("input", updateSyncModalUi);
+  }
+  if (syncEqInputEl) {
+    syncEqInputEl.addEventListener("input", updateSyncModalUi);
   }
 
   const autoSyncModal = getSyncModal();
