@@ -175,7 +175,7 @@ function buildInstitutionalEmail({
   const rowsHtml =
     normalizedRows.length > 0
       ? `
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px; border:1px solid #e2e8f0; border-radius:8px; border-collapse:separate; border-spacing:0; overflow:hidden; background:#ffffff;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px; border:1px solid #e2e8f0; border-radius:10px; border-collapse:separate; border-spacing:0; overflow:hidden; background:#ffffff;">
         ${normalizedRows
           .map((r, idx) => {
             const borderBottom =
@@ -620,6 +620,86 @@ function buildWithdrawalSubmittedEmail({
   });
 }
 
+/**
+ * Builds the MT5 Account Assigned email with credentials rendered inside the
+ * structured bordered key-value table box (border: 1px solid #e2e8f0; border-radius: 10px;).
+ */
+function buildMt5AccountAssignedEmail({
+  eyebrow = "MT5 Account Assigned",
+  heading = "Your New MT5 Account Is Ready",
+  fullName = "Trader",
+  intro = "Your MetaTrader 5 trading account has been assigned and is ready to trade. Your credentials are included below and securely accessible inside your Client Portal.",
+  highlightLabel = "MT5 Login",
+  highlightValue = "",
+  highlightSubtext = "",
+  highlightTone = "success",
+  clientUid = "",
+  account = null,
+  masterPassword = "",
+  investorPassword = "",
+  statusLabel = "Assigned & Ready",
+  extraRows = [],
+  ctaLabel = "Open MT5 Accounts →",
+  ctaUrl = "",
+  baseUrl = "",
+  note = "For security, store your passwords safely and update them after your first login.",
+} = {}) {
+  const safeLogin = account ? String(account.loginNumber || "—").trim() : "";
+  const safeServer = account ? String(account.serverName || "—").trim() : "";
+  const safeSpec = account
+    ? [
+        String(account.accountType || "").trim(),
+        String(account.leverage || "").trim(),
+        String(account.currency || "").trim(),
+      ]
+        .filter(Boolean)
+        .join(" · ") || "—"
+    : "";
+
+  const rows = [];
+  if (clientUid) {
+    rows.push({ label: "Client UID", value: String(clientUid), mono: true });
+  }
+  if (account) {
+    rows.push(
+      { label: "Login", value: safeLogin || "—", mono: true },
+      { label: "Master Password", value: String(masterPassword || "—"), mono: true },
+      { label: "Investor Password", value: String(investorPassword || "—"), mono: true },
+      { label: "Server", value: safeServer || "—" },
+      { label: "Type / Leverage / Currency", value: safeSpec }
+    );
+  }
+  if (Array.isArray(extraRows) && extraRows.length > 0) {
+    extraRows.forEach((r) => {
+      if (r && r.label !== undefined) rows.push(r);
+    });
+  }
+  rows.push({ label: "Status", value: String(statusLabel || "Assigned & Ready") });
+
+  const resolvedCtaUrl =
+    ctaUrl ||
+    (safeLogin && safeLogin !== "—"
+      ? `/portal/accounts#item-${encodeURIComponent(safeLogin)}`
+      : "/portal/accounts");
+
+  return buildInstitutionalEmail({
+    eyebrow,
+    heading,
+    greeting: `Hello ${fullName},`,
+    intro,
+    highlightLabel,
+    highlightValue: highlightValue || safeLogin,
+    highlightSubtext:
+      highlightSubtext || (safeServer && safeServer !== "—" ? `Server: ${safeServer}` : ""),
+    highlightTone,
+    rows,
+    ctaLabel,
+    ctaUrl: resolvedCtaUrl,
+    baseUrl,
+    note,
+  });
+}
+
 module.exports = {
   setBrandConfig,
   getSiteName,
@@ -633,6 +713,7 @@ module.exports = {
   escapeHtml,
   htmlToPlainText,
   buildInstitutionalEmail,
+  buildMt5AccountAssignedEmail,
   buildMt5PasswordResetAlertEmail,
   buildMt5AccountSyncedEmail,
   buildWithdrawalSubmittedEmail,

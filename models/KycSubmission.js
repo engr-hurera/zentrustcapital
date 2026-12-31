@@ -29,13 +29,15 @@ const kycSubmissionSchema = new mongoose.Schema(
 
     selfieImageFile: {
       type: String,
-      required: true,
+      required: false,
+      default: "",
       trim: true,
     },
 
     addressProofFile: {
       type: String,
-      required: true,
+      required: false,
+      default: "",
       trim: true,
     },
 

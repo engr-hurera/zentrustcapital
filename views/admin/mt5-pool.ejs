@@ -219,7 +219,18 @@
             <tr id="item-<%= acc.loginNumber %>">
               <td data-label="Login"><strong><%= acc.loginNumber %></strong></td>
               <td data-label="Server"><%= acc.serverName %></td>
-              <td data-label="Type / Lev / Cur"><%= acc.accountType %> · <%= acc.leverage %> · <%= acc.currency %></td>
+              <% const _poolLevs = Array.isArray(allowedLeverages) ? allowedLeverages : ['1:50', '1:100', '1:200', '1:500', '1:1000', '1:2000']; %>
+              <td data-label="Type / Lev / Cur">
+                <div><%= acc.accountType %> · <%= acc.leverage %> · <%= acc.currency %></div>
+                <form action="/admin/mt5-pool/<%= acc._id %>/leverage" method="POST" class="ps-lev-form">
+                  <select name="leverage" class="form-input ps-lev-select" aria-label="Leverage for MT5 <%= acc.loginNumber %>">
+                    <% _poolLevs.forEach((lv) => { %>
+                      <option value="<%= lv %>" <%= acc.leverage === lv ? 'selected' : '' %>><%= lv %></option>
+                    <% }) %>
+                  </select>
+                  <button type="submit" class="mini-btn">Save</button>
+                </form>
+              </td>
               <td data-label="Balance / Equity" class="ps-mono">
                 <div>$<%= _fmtMoneyPool(acc.balance) %></div>
                 <div style="font-size:0.74rem; color:var(--pages-text3);">Eq: $<%= _fmtMoneyPool(acc.equity) %></div>

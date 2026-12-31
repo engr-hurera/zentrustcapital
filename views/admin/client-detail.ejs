@@ -358,6 +358,8 @@
                         data-proof-url="<%= dUrl %>"
                         data-proof-title="<%= `${client.fullName} — ${d.label}` %>"
                       ><%= d.label %></a>
+                    <% } else if (d.label === 'Selfie' || d.label === 'Address Proof') { %>
+                      <span class="ps-doc-optional-badge" title="<%= d.label %>">Not provided (Optional)</span>
                     <% } %>
                   <% }) %>
                 </div>
@@ -512,7 +514,18 @@
             <tr id="item-<%= acc.loginNumber %>">
               <td class="ps-mono" data-label="Login"><strong><%= acc.loginNumber %></strong></td>
               <td data-label="Server"><%= acc.serverName %></td>
-              <td data-label="Type / Leverage"><%= acc.accountType %> · <%= acc.leverage %> · <%= acc.currency %></td>
+              <td data-label="Type / Leverage">
+                <div><%= acc.accountType %> · <%= acc.leverage %> · <%= acc.currency %></div>
+                <form action="/admin/mt5-pool/<%= acc._id %>/leverage" method="POST" class="ps-lev-form">
+                  <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
+                  <select name="leverage" class="form-input ps-lev-select" aria-label="Leverage for MT5 <%= acc.loginNumber %>">
+                    <% _levs.forEach((lv) => { %>
+                      <option value="<%= lv %>" <%= acc.leverage === lv ? 'selected' : '' %>><%= lv %></option>
+                    <% }) %>
+                  </select>
+                  <button type="submit" class="mini-btn">Save</button>
+                </form>
+              </td>
               <td class="ps-mono" data-label="Balance">
                 <div>$<%= _fmtMoney(acc.balance) %></div>
                 <% if (acc.balanceSyncedAt) { %>

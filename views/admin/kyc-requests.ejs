@@ -77,19 +77,23 @@
 
       <div class="doc-grid">
         <% docs.forEach((doc) => { %>
-          <% const isPdf = String(doc.file || '').toLowerCase().endsWith('.pdf'); %>
-          <% const fileUrl = `/admin/private-file/${encodeURIComponent(doc.file || '')}`; %>
-          <% const proofTitle = `${u.fullName || 'Client'} — ${doc.label}`; %>
           <div class="doc-tile">
             <span class="doc-label"><%= doc.label %></span>
-            <% if (!isPdf) { %>
-              <a href="<%= fileUrl %>" class="js-proof-preview" data-proof-url="<%= fileUrl %>" data-proof-title="<%= proofTitle %>">
-                <img src="<%= fileUrl %>" alt="<%= doc.label %>" loading="lazy">
+            <% if (doc.file) { %>
+              <% const isPdf = String(doc.file).toLowerCase().endsWith('.pdf'); %>
+              <% const fileUrl = `/admin/private-file/${encodeURIComponent(doc.file)}`; %>
+              <% const proofTitle = `${u.fullName || 'Client'} — ${doc.label}`; %>
+              <% if (!isPdf) { %>
+                <a href="<%= fileUrl %>" class="js-proof-preview" data-proof-url="<%= fileUrl %>" data-proof-title="<%= proofTitle %>">
+                  <img src="<%= fileUrl %>" alt="<%= doc.label %>" loading="lazy">
+                </a>
+              <% } %>
+              <a href="<%= fileUrl %>" class="doc-link js-proof-preview" data-proof-url="<%= fileUrl %>" data-proof-title="<%= proofTitle %>">
+                <%= isPdf ? 'Preview PDF' : 'View Full Size' %>
               </a>
+            <% } else { %>
+              <span class="ps-doc-optional-badge">Not provided (Optional)</span>
             <% } %>
-            <a href="<%= fileUrl %>" class="doc-link js-proof-preview" data-proof-url="<%= fileUrl %>" data-proof-title="<%= proofTitle %>">
-              <%= isPdf ? 'Preview PDF' : 'View Full Size' %>
-            </a>
           </div>
         <% }) %>
       </div>
@@ -161,6 +165,8 @@
                         data-proof-url="<%= dUrl %>"
                         data-proof-title="<%= `${ru.fullName || 'Client'} — ${d.label}` %>"
                       ><%= d.label %></a>
+                    <% } else if (d.label === 'Selfie' || d.label === 'Address Proof') { %>
+                      <span class="ps-doc-optional-badge" title="<%= d.label %>">Not provided (Optional)</span>
                     <% } %>
                   <% }) %>
                 </div>

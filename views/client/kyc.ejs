@@ -175,17 +175,17 @@
       </div>
 
       <div class="upload-box">
-        <label for="selfieImage">3. Selfie Holding ID *</label>
-        <input type="file" id="selfieImage" name="selfieImage" class="form-input<%= _fe.selfieImage ? ' is-invalid' : '' %>" accept=".jpg,.jpeg,.png,.webp,.pdf" required aria-invalid="<%= _fe.selfieImage ? 'true' : 'false' %>">
+        <label for="selfieImage">3. Selfie Holding ID (Optional)</label>
+        <input type="file" id="selfieImage" name="selfieImage" class="form-input<%= _fe.selfieImage ? ' is-invalid' : '' %>" accept=".jpg,.jpeg,.png,.webp,.pdf" aria-invalid="<%= _fe.selfieImage ? 'true' : 'false' %>">
         <% if (_fe.selfieImage) { %><small class="field-error" data-field="selfieImage"><%= _fe.selfieImage %></small><% } %>
-        <div class="upload-hint">Your face and ID must be readable</div>
+        <div class="upload-hint">Optional — our compliance team may request additional verification by email if needed.</div>
       </div>
 
       <div class="upload-box">
-        <label for="addressProof">4. Proof of Address *</label>
-        <input type="file" id="addressProof" name="addressProof" class="form-input<%= _fe.addressProof ? ' is-invalid' : '' %>" accept=".jpg,.jpeg,.png,.webp,.pdf" required aria-invalid="<%= _fe.addressProof ? 'true' : 'false' %>">
+        <label for="addressProof">4. Proof of Address (Optional)</label>
+        <input type="file" id="addressProof" name="addressProof" class="form-input<%= _fe.addressProof ? ' is-invalid' : '' %>" accept=".jpg,.jpeg,.png,.webp,.pdf" aria-invalid="<%= _fe.addressProof ? 'true' : 'false' %>">
         <% if (_fe.addressProof) { %><small class="field-error" data-field="addressProof"><%= _fe.addressProof %></small><% } %>
-        <div class="upload-hint">Utility bill or bank statement (last 3 months)</div>
+        <div class="upload-hint">Optional — our compliance team may request additional verification by email if needed.</div>
       </div>
     </div>
 

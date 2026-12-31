@@ -14,6 +14,7 @@ const { formatPortalDateTime } = require("../middleware/portalContext");
 const {
   getSiteName,
   buildInstitutionalEmail,
+  buildMt5AccountAssignedEmail,
   buildMt5PasswordResetAlertEmail,
   buildMt5AccountSyncedEmail,
   sendEmail,
@@ -217,8 +218,6 @@ exports.postKycSubmission = async (req, res, next) => {
     }
     if (!frontFile) fieldErrors.frontImage = "Please upload the front side of your ID.";
     if (!backFile) fieldErrors.backImage = "Please upload the back side of your ID.";
-    if (!selfieFile) fieldErrors.selfieImage = "Please upload a selfie holding your ID.";
-    if (!addressFile) fieldErrors.addressProof = "Please upload a proof of address document.";
 
     if (Object.keys(fieldErrors).length > 0) {
       return renderKycView(req, res, {
@@ -241,11 +240,17 @@ exports.postKycSubmission = async (req, res, next) => {
     const backImageFile = await uploadToBunnyStorage(backFile);
     uploadedFiles.push(backImageFile);
 
-    const selfieImageFile = await uploadToBunnyStorage(selfieFile);
-    uploadedFiles.push(selfieImageFile);
+    let selfieImageFile = "";
+    if (selfieFile) {
+      selfieImageFile = await uploadToBunnyStorage(selfieFile);
+      uploadedFiles.push(selfieImageFile);
+    }
 
-    const addressProofFile = await uploadToBunnyStorage(addressFile);
-    uploadedFiles.push(addressProofFile);
+    let addressProofFile = "";
+    if (addressFile) {
+      addressProofFile = await uploadToBunnyStorage(addressFile);
+      uploadedFiles.push(addressProofFile);
+    }
 
     const submission = await KycSubmission.create({
       user: user._id,
@@ -1099,6 +1104,7 @@ async function renderMt5Pool(req, res, options = {}) {
     pendingSyncAccounts,
     approvedClients,
     assignClientsPayload,
+    allowedLeverages: ALLOWED_LEVERAGES,
     importResult: options.importResult || null,
     fieldErrors: options.fieldErrors || {},
     oldInput: options.oldInput || {},
@@ -1112,7 +1118,7 @@ async function renderMt5Pool(req, res, options = {}) {
 
 exports.getMt5Pool = async (req, res, next) => {
   try {
-    let successMessage = null;
+    let successMessage = cleanOptionalText(req.query?.success, 240, false) || null;
     if (req.query.updated === "1") successMessage = "Account status updated.";
     if (req.query.resetCleared === "1") {
       successMessage = "Password reset flag cleared.";
@@ -1498,41 +1504,34 @@ exports.postApproveKyc = async (req, res, next) => {
       }),
     ]);
 
-    const accountsHtml = claimedAccounts
-      .map(
-        (acc) => `
-        <div style="margin: 14px 0; padding: 14px; border: 1px solid #e5e7eb; border-radius: 8px; background: #f9fafb;">
-          <h3 style="margin: 0 0 8px; color: #0f3d6e;">MT5 Trading Account</h3>
-          <p style="margin: 4px 0;"><strong>Login:</strong> ${escapeHtml(acc.loginNumber)}</p>
-          <p style="margin: 4px 0;"><strong>Master Password:</strong> ${escapeHtml(acc.masterPassword)}</p>
-          <p style="margin: 4px 0;"><strong>Investor Password:</strong> ${escapeHtml(acc.investorPassword)}</p>
-          <p style="margin: 4px 0;"><strong>Server:</strong> ${escapeHtml(acc.serverName)}</p>
-          <p style="margin: 4px 0;"><strong>Type / Leverage / Currency:</strong> ${escapeHtml(acc.accountType)} · ${escapeHtml(acc.leverage)} · ${escapeHtml(acc.currency)}</p>
-        </div>`
-      )
-      .join("");
-
     let emailWarning = false;
     try {
       await sendEmail({
         to: clientUser.email,
         subject: "KYC Approved — Your MT5 Trading Account Is Ready",
-        html: buildInstitutionalEmail({
+        html: buildMt5AccountAssignedEmail({
           eyebrow: "Verification Complete",
           heading: `Welcome to ${getSiteName()}`,
-          greeting: `Hello ${clientUser.fullName},`,
+          fullName: clientUser.fullName,
           intro: "Your KYC verification has been approved. Below is your assigned MetaTrader 5 trading account (you may hold up to 3 total live accounts inside your portal).",
           highlightLabel: "Verification Status",
           highlightValue: "KYC Approved",
+          highlightSubtext: assignedAccount.serverName
+            ? `Server: ${assignedAccount.serverName}`
+            : "",
           highlightTone: "success",
-          bodyHtml: accountsHtml,
-          rows: [
-            { label: "Client UID", value: clientUser.clientUid || "Assigned", mono: true },
+          clientUid: clientUser.clientUid || "Assigned",
+          account: assignedAccount,
+          masterPassword: assignedAccount.masterPassword,
+          investorPassword: assignedAccount.investorPassword,
+          statusLabel: "Verified & Active",
+          extraRows: [
             { label: "Accounts Assigned", value: String(claimedAccounts.length) },
-            { label: "Status", value: "Verified & Active" },
           ],
           ctaLabel: "Open Client Portal →",
-          ctaUrl: "/portal/accounts",
+          ctaUrl: assignedAccount.loginNumber
+            ? `/portal/accounts#item-${encodeURIComponent(assignedAccount.loginNumber)}`
+            : "/portal/accounts",
           note: "For security, store your passwords safely and update them after your first login.",
         }),
       });
@@ -1745,18 +1744,6 @@ exports.postReapproveKyc = async (req, res, next) => {
       }),
     ]);
 
-    const accountsHtml = newlyAssigned
-      ? `
-        <div style="margin: 14px 0; padding: 14px; border: 1px solid #e5e7eb; border-radius: 8px; background: #f9fafb;">
-          <h3 style="margin: 0 0 8px; color: #0f3d6e;">MT5 Trading Account</h3>
-          <p style="margin: 4px 0;"><strong>Login:</strong> ${escapeHtml(newlyAssigned.loginNumber)}</p>
-          <p style="margin: 4px 0;"><strong>Master Password:</strong> ${escapeHtml(newlyAssigned.masterPassword)}</p>
-          <p style="margin: 4px 0;"><strong>Investor Password:</strong> ${escapeHtml(newlyAssigned.investorPassword)}</p>
-          <p style="margin: 4px 0;"><strong>Server:</strong> ${escapeHtml(newlyAssigned.serverName)}</p>
-          <p style="margin: 4px 0;"><strong>Type / Leverage / Currency:</strong> ${escapeHtml(newlyAssigned.accountType)} · ${escapeHtml(newlyAssigned.leverage)} · ${escapeHtml(newlyAssigned.currency)}</p>
-        </div>`
-      : "";
-
     let emailWarning = false;
     try {
       const forwardedProto = String(req.headers?.["x-forwarded-proto"] || "")
@@ -1770,37 +1757,58 @@ exports.postReapproveKyc = async (req, res, next) => {
         String(process.env.APP_URL || "").trim().replace(/\/+$/, "") ||
         `${requestProto}://${req.get("host")}`;
 
+      const emailHtml = newlyAssigned
+        ? buildMt5AccountAssignedEmail({
+            eyebrow: "Verification Complete",
+            heading: `Welcome Back to ${getSiteName()}`,
+            fullName: clientUser.fullName,
+            intro: "Your KYC verification has been re-approved. Below is your assigned MetaTrader 5 trading account (you may hold up to 3 total live accounts inside your portal).",
+            highlightLabel: "Verification Status",
+            highlightValue: "KYC Approved",
+            highlightSubtext: newlyAssigned.serverName
+              ? `Server: ${newlyAssigned.serverName}`
+              : "",
+            highlightTone: "success",
+            clientUid: clientUser.clientUid || "Assigned",
+            account: newlyAssigned,
+            masterPassword: newlyAssigned.masterPassword,
+            investorPassword: newlyAssigned.investorPassword,
+            statusLabel: "Verified & Active",
+            extraRows: [
+              { label: "MT5 Accounts", value: "1 New Account Assigned" },
+            ],
+            ctaLabel: "Open Client Portal →",
+            ctaUrl: newlyAssigned.loginNumber
+              ? `/portal/accounts#item-${encodeURIComponent(newlyAssigned.loginNumber)}`
+              : "/portal/accounts",
+            baseUrl: appOrigin,
+            note: "For security, store your passwords safely and update them after your first login.",
+          })
+        : buildInstitutionalEmail({
+            eyebrow: "Verification Complete",
+            heading: `Welcome Back to ${getSiteName()}`,
+            greeting: `Hello ${clientUser.fullName},`,
+            intro: "Your KYC verification has been re-approved and full trading portal access has been restored. Your existing assigned MT5 account(s) remain active.",
+            highlightLabel: "Verification Status",
+            highlightValue: "KYC Approved",
+            highlightTone: "success",
+            rows: [
+              { label: "Client UID", value: clientUser.clientUid || "Assigned", mono: true },
+              { label: "MT5 Accounts", value: `${existingAssignedCount} Existing Account(s) Active` },
+              { label: "Status", value: "Verified & Active" },
+            ],
+            ctaLabel: "Open Client Portal →",
+            ctaUrl: "/portal/accounts",
+            baseUrl: appOrigin,
+            note: "For security, store your passwords safely and update them after your first login.",
+          });
+
       await sendEmail({
         to: clientUser.email,
         subject: newlyAssigned
           ? "KYC Approved — Your MT5 Trading Account Is Ready"
           : `KYC Re-Approved — Trading Portal Access Restored (${getSiteName()})`,
-        html: buildInstitutionalEmail({
-          eyebrow: "Verification Complete",
-          heading: `Welcome Back to ${getSiteName()}`,
-          greeting: `Hello ${clientUser.fullName},`,
-          intro: newlyAssigned
-            ? "Your KYC verification has been re-approved. Below is your assigned MetaTrader 5 trading account (you may hold up to 3 total live accounts inside your portal)."
-            : "Your KYC verification has been re-approved and full trading portal access has been restored. Your existing assigned MT5 account(s) remain active.",
-          highlightLabel: "Verification Status",
-          highlightValue: "KYC Approved",
-          highlightTone: "success",
-          bodyHtml: accountsHtml,
-          rows: [
-            { label: "Client UID", value: clientUser.clientUid || "Assigned", mono: true },
-            {
-              label: "MT5 Accounts",
-              value: newlyAssigned
-                ? "1 New Account Assigned"
-                : `${existingAssignedCount} Existing Account(s) Active`,
-            },
-            { label: "Status", value: "Verified & Active" },
-          ],
-          ctaLabel: "Open Client Portal →",
-          ctaUrl: "/portal/accounts",
-          baseUrl: appOrigin,
-          note: "For security, store your passwords safely and update them after your first login.",
-        }),
+        html: emailHtml,
       });
     } catch (emailErr) {
       emailWarning = true;
@@ -2318,34 +2326,23 @@ exports.postAdminAssignMt5Account = async (req, res, next) => {
           String(process.env.APP_URL || "").trim().replace(/\/+$/, "") ||
           `${requestProto}://${req.get("host")}`;
 
-        const accountHtml = `
-          <div style="margin: 14px 0; padding: 14px; border: 1px solid #e5e7eb; border-radius: 8px; background: #f9fafb;">
-            <h3 style="margin: 0 0 8px; color: #0f3d6e;">MT5 Trading Account</h3>
-            <p style="margin: 4px 0;"><strong>Login:</strong> ${escapeHtml(assigned.loginNumber)}</p>
-            <p style="margin: 4px 0;"><strong>Master Password:</strong> ${escapeHtml(secrets.masterPassword || "")}</p>
-            <p style="margin: 4px 0;"><strong>Investor Password:</strong> ${escapeHtml(secrets.investorPassword || "")}</p>
-            <p style="margin: 4px 0;"><strong>Server:</strong> ${escapeHtml(assigned.serverName)}</p>
-            <p style="margin: 4px 0;"><strong>Type / Leverage / Currency:</strong> ${escapeHtml(assigned.accountType)} · ${escapeHtml(assigned.leverage)} · ${escapeHtml(assigned.currency)}</p>
-          </div>`;
-
         await sendEmail({
           to: targetUser.email,
           subject: `New MT5 Trading Account Assigned — Login ${assigned.loginNumber} (${getSiteName()})`,
-          html: buildInstitutionalEmail({
+          html: buildMt5AccountAssignedEmail({
             eyebrow: "MT5 Account Assigned",
             heading: "Your New MT5 Account Is Ready",
-            greeting: `Hello ${targetUser.fullName},`,
+            fullName: targetUser.fullName,
             intro: "Our team has assigned a live MetaTrader 5 trading account to your profile. Your credentials are included below and securely accessible inside your portal.",
             highlightLabel: "MT5 Login",
             highlightValue: String(assigned.loginNumber || "—"),
             highlightSubtext: `Server: ${assigned.serverName || "—"}`,
             highlightTone: "success",
-            bodyHtml: accountHtml,
-            rows: [
-              { label: "Client UID", value: targetUser.clientUid || "Assigned", mono: true },
-              { label: "Server", value: assigned.serverName || "—" },
-              { label: "Status", value: "Assigned & Ready" },
-            ],
+            clientUid: targetUser.clientUid || "Assigned",
+            account: assigned,
+            masterPassword: secrets.masterPassword || "",
+            investorPassword: secrets.investorPassword || "",
+            statusLabel: "Assigned & Ready",
             ctaLabel: "Open MT5 Accounts →",
             ctaUrl: `/portal/accounts#item-${encodeURIComponent(assigned.loginNumber)}`,
             baseUrl: appOrigin,
@@ -2491,3 +2488,69 @@ exports.postAdminUnassignMt5Account = async (req, res, next) => {
   }
 };
 
+exports.postAdminUpdateMt5Leverage = async (req, res, next) => {
+  const rawReturnTo =
+    typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
+  const safeBaseRedirect = /^\/admin\/clients\/[a-f0-9]{24}$/i.test(rawReturnTo)
+    ? rawReturnTo
+    : "/admin/mt5-pool";
+  const redirectWith = (key, msg) =>
+    res.redirect(`${safeBaseRedirect}?${key}=${encodeURIComponent(msg)}`);
+
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return redirectWith("error", "Invalid MT5 account ID.");
+    }
+
+    const leverage =
+      typeof req.body?.leverage === "string" ? req.body.leverage.trim() : "";
+    if (!ALLOWED_LEVERAGES.includes(leverage)) {
+      return redirectWith(
+        "error",
+        "Please select a valid leverage (1:50, 1:100, 1:200, 1:500, 1:1000, or 1:2000)."
+      );
+    }
+
+    const account = await Mt5Account.findById(idCheck.value);
+    if (!account) {
+      return redirectWith("error", "MT5 account not found.");
+    }
+
+    const beforeLeverage = String(account.leverage || "1:100");
+    if (beforeLeverage === leverage) {
+      return redirectWith("success", "MT5 leverage updated");
+    }
+
+    account.leverage = leverage;
+    await account.save();
+
+    const tasks = [
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "ADMIN_MT5_LEVERAGE_UPDATED",
+        targetType: "Mt5Account",
+        targetId: account._id,
+        details: `loginNumber=${account.loginNumber}; beforeLeverage=${beforeLeverage} -> afterLeverage=${leverage}`,
+      }),
+    ];
+
+    if (account.assignedTo) {
+      tasks.push(
+        createSafeNotification({
+          user: account.assignedTo,
+          title: `MT5 Leverage Updated — ${account.loginNumber}`,
+          message: `The leverage on your MT5 trading account ${account.loginNumber} has been updated from ${beforeLeverage} to ${leverage}.`,
+          type: "mt5",
+          link: `/portal/accounts#item-${encodeURIComponent(account.loginNumber)}`,
+        })
+      );
+    }
+
+    await Promise.all(tasks);
+
+    return res.redirect(`${safeBaseRedirect}?success=MT5+leverage+updated`);
+  } catch (error) {
+    return next(error);
+  }
+};

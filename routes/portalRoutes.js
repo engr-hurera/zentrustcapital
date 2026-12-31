@@ -649,6 +649,12 @@ portalRouter.post(
   isRole("admin"),
   portalController.postAdminUnassignMt5Account
 );
+portalRouter.post(
+  "/admin/mt5-pool/:id/leverage",
+  isAuthenticated,
+  isRole("admin"),
+  portalController.postAdminUpdateMt5Leverage
+);
 
 portalRouter.get(
   "/admin/kyc-requests",
