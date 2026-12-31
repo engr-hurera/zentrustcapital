@@ -30,50 +30,53 @@
 <% } %>
 
 <!-- STEP 1: SELECT DEPOSIT METHOD TABLE -->
-<div class="portal-card">
+<div class="portal-card" id="deposit-step-1">
   <div class="ps-step-head">
     <div>
       <span class="ps-step-kicker">Step 1</span>
       <h2>Select Deposit Method</h2>
     </div>
-    <% if (_selected) { %>
-      <a href="/portal/deposit" class="ps-helper-link" style="margin-top:0;">Clear Selection</a>
-    <% } %>
   </div>
 
-  <div class="table-wrap">
-    <table class="portal-table ps-method-table">
-      <thead>
-        <tr>
-          <th>Method</th>
-          <th>Network</th>
-          <th>Processing Time</th>
-          <th>Limits</th>
-          <th>Fee</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody>
-        <% _methods.forEach((m) => { %>
-          <% const isSelected = _selected && _selected.code === m.code; %>
-          <tr class="<%= isSelected ? 'ps-method-row--selected' : '' %>">
-            <td data-label="Method"><strong><%= m.label %></strong></td>
-            <td data-label="Network"><%= m.network %></td>
-            <td class="ps-mono" data-label="Processing Time"><%= m.processingTime %></td>
-            <td class="ps-mono" data-label="Limits"><%= m.limits %></td>
-            <td class="ps-mono" data-label="Fee"><%= m.fee %></td>
-            <td class="actions-cell" data-label="Action">
-              <% if (isSelected) { %>
-                <a href="/portal/deposit?method=<%= encodeURIComponent(m.code) %>#deposit-step-2" class="mini-btn ps-method-btn--selected" aria-current="true">Selected &#10003;</a>
-              <% } else { %>
-                <a href="/portal/deposit?method=<%= encodeURIComponent(m.code) %>#deposit-step-2" class="mini-btn ps-method-btn">Select</a>
-              <% } %>
-            </td>
+  <% if (_methods.length === 0) { %>
+    <div class="portal-alert portal-alert--warn" role="status">
+      No deposit methods are currently configured. Please contact support for payment instructions.
+    </div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="portal-table ps-method-table">
+        <thead>
+          <tr>
+            <th>Method</th>
+            <th>Network</th>
+            <th>Processing Time</th>
+            <th>Limits</th>
+            <th>Fee</th>
+            <th>Action</th>
           </tr>
-        <% }) %>
-      </tbody>
-    </table>
-  </div>
+        </thead>
+        <tbody>
+          <% _methods.forEach((m) => { %>
+            <% const isSelected = _selected && _selected.code === m.code; %>
+            <tr class="<%= isSelected ? 'ps-method-row--selected' : '' %>">
+              <td data-label="Method"><strong><%= m.label %></strong></td>
+              <td data-label="Network"><%= m.network %></td>
+              <td class="ps-mono" data-label="Processing Time"><%= m.processingTime %></td>
+              <td class="ps-mono" data-label="Limits"><%= m.limits %></td>
+              <td class="ps-mono" data-label="Fee"><%= m.fee %></td>
+              <td class="actions-cell" data-label="Action">
+                <% if (isSelected) { %>
+                  <a href="/portal/deposit?method=<%= encodeURIComponent(m.code) %>#deposit-step-2" class="mini-btn ps-method-btn--selected" aria-current="true">Selected &#10003;</a>
+                <% } else { %>
+                  <a href="/portal/deposit?method=<%= encodeURIComponent(m.code) %>#deposit-step-2" class="mini-btn ps-method-btn">Select</a>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
 </div>
 
 <!-- STEP 2: SELECTED PAYMENT DETAILS + PROOF FORM -->
@@ -84,7 +87,9 @@
         <span class="ps-step-kicker">Step 2</span>
         <h2><%= _selected.label %> Payment Details</h2>
       </div>
-      <a href="/portal/deposit" class="ps-helper-link" style="margin-top:0;">&larr; Change Method</a>
+      <% if (_methods.length > 1) { %>
+        <a href="#deposit-step-1" class="ps-helper-link" style="margin-top:0;">&larr; Change Method</a>
+      <% } %>
     </div>
 
     <div class="portal-alert portal-alert--warn ps-inline-note" role="note">
@@ -130,7 +135,9 @@
         <h2>Submit Deposit Proof</h2>
         <p class="portal-sub" style="margin:4px 0 0;">All deposits require manual admin verification after submission.</p>
       </div>
-      <a href="/portal/deposit" class="ps-helper-link" style="margin-top:0;">&larr; Change Method</a>
+      <% if (_methods.length > 1) { %>
+        <a href="#deposit-step-1" class="ps-helper-link" style="margin-top:0;">&larr; Change Method</a>
+      <% } %>
     </div>
 
     <% if (!accounts || accounts.length === 0) { %>

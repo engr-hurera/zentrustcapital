@@ -384,21 +384,27 @@
                 <% const _cdEffReq = _cdReqRaw.length > 0 ? _cdReqRaw : [...(_cdMissingSelfie ? ['selfie'] : []), ...(_cdMissingAddress ? ['address'] : [])]; %>
                 <% const _cdReqBadge = (_cdEffReq.includes('selfie') && _cdEffReq.includes('address')) ? 'Requested: Selfie & Address' : (_cdEffReq.includes('selfie') ? 'Requested: Selfie' : (_cdEffReq.includes('address') ? 'Requested: Address Proof' : 'Docs Requested')); %>
                 <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
+                  <% if (sub.additionalDocsRequested) { %>
+                    <span class="ps-docs-req-badge"><%= _cdReqBadge %></span>
+                  <% } %>
                   <% if (_cdMissingOptional) { %>
-                    <% if (sub.additionalDocsRequested) { %>
-                      <span class="ps-docs-req-badge"><%= _cdReqBadge %></span>
-                    <% } else { %>
-                      <form action="/admin/kyc-requests/<%= sub._id %>/request-docs" method="POST" class="ps-req-docs-form">
-                        <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
-                        <% if (_cdMissingSelfie) { %>
-                          <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="selfie" checked> Selfie</label>
-                        <% } %>
-                        <% if (_cdMissingAddress) { %>
-                          <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="address" checked> Address</label>
-                        <% } %>
-                        <button type="submit" class="btn-secondary btn-sm">Request Docs</button>
-                      </form>
-                    <% } %>
+                    <%
+                      const _cdSelfieAlreadyReq = Boolean(sub.additionalDocsRequested) && _cdEffReq.includes('selfie');
+                      const _cdAddrAlreadyReq = Boolean(sub.additionalDocsRequested) && _cdEffReq.includes('address');
+                      const _cdHasUnrequested = (_cdMissingSelfie && !_cdSelfieAlreadyReq) || (_cdMissingAddress && !_cdAddrAlreadyReq);
+                      const _cdSelfieChecked = _cdHasUnrequested ? (_cdMissingSelfie && !_cdSelfieAlreadyReq) : _cdMissingSelfie;
+                      const _cdAddrChecked = _cdHasUnrequested ? (_cdMissingAddress && !_cdAddrAlreadyReq) : _cdMissingAddress;
+                    %>
+                    <form action="/admin/kyc-requests/<%= sub._id %>/request-docs" method="POST" class="ps-req-docs-form">
+                      <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
+                      <% if (_cdMissingSelfie) { %>
+                        <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="selfie"<%= _cdSelfieChecked ? ' checked' : '' %>> Selfie</label>
+                      <% } %>
+                      <% if (_cdMissingAddress) { %>
+                        <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="address"<%= _cdAddrChecked ? ' checked' : '' %>> Address</label>
+                      <% } %>
+                      <button type="submit" class="btn-secondary btn-sm">Request Docs</button>
+                    </form>
                   <% } %>
                   <% if (sub.status === 'pending') { %>
                     <form action="/admin/kyc-requests/<%= sub._id %>/approve" method="POST">

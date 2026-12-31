@@ -678,11 +678,13 @@ async function renderDepositView(req, res, options = {}) {
     Deposit.find({ user: req.user._id }).sort({ createdAt: -1 }).limit(20).lean(),
   ]);
 
-  const depositMethods = buildDepositMethods(settings);
+  const allDepositMethods = buildDepositMethods(settings);
+  const depositMethods = allDepositMethods.filter((m) => Boolean(m.address));
   const selectedCode = sanitizeMethod(options.selectedMethodCode);
-  const selectedMethod = selectedCode
+  const matchedMethod = selectedCode
     ? depositMethods.find((m) => m.code === selectedCode) || null
     : null;
+  const selectedMethod = matchedMethod || depositMethods[0] || null;
   const qrCodeDataUrl = await generateMethodQrDataUrl(selectedMethod);
 
   return res.status(options.statusCode || 200).render("client/deposit", {
@@ -2059,6 +2061,7 @@ exports.getLiveStateApi = async (req, res, next) => {
       accounts,
       latestSignalDoc,
       latestCopySub,
+      latestKyc,
     ] = await Promise.all([
       User.findById(userId)
         .select("kycStatus status fullName email phone country tradingPreferences lastSeenSignalsAt")
@@ -2085,6 +2088,10 @@ exports.getLiveStateApi = async (req, res, next) => {
       CopySubscription.findOne({ user: userId })
         .sort({ updatedAt: -1 })
         .select("status updatedAt createdAt")
+        .lean(),
+      KycSubmission.findOne({ user: userId })
+        .sort({ createdAt: -1 })
+        .select("status updatedAt createdAt additionalDocsRequested requestedDocs")
         .lean(),
     ]);
 
@@ -2154,6 +2161,15 @@ exports.getLiveStateApi = async (req, res, next) => {
       ? `${String(latestCopySub.status || "")}:${toTs(latestCopySub)}`
       : "none";
 
+    const kycSubmissionSignature = latestKyc
+      ? `${String(latestKyc.status || "")}:${toTs(latestKyc)}:${latestKyc.additionalDocsRequested ? 1 : 0}:${(
+          Array.isArray(latestKyc.requestedDocs) ? latestKyc.requestedDocs : []
+        )
+          .filter(Boolean)
+          .sort()
+          .join(",")}`
+      : "none";
+
     const alertsAndSocialState = [
       clientBadges.unreadNotificationsCount,
       clientBadges.unreadSecurityEvents,
@@ -2163,6 +2179,7 @@ exports.getLiveStateApi = async (req, res, next) => {
       clientBadges.activeSignalsCount,
       latestSignalId,
       copySubState,
+      kycSubmissionSignature,
     ].join(":");
 
     const stateSignature = [
@@ -2188,6 +2205,7 @@ exports.getLiveStateApi = async (req, res, next) => {
       accountStatuses,
       mt5SyncSignature,
       latestSignalId,
+      kycSubmissionSignature,
       stateSignature,
       serverTime: new Date().toISOString(),
     });

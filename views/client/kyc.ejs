@@ -57,7 +57,7 @@
   <% } %>
 </div>
 
-<% if (latestSubmission && latestSubmission.additionalDocsRequested === true) { %>
+<% if (currentStatus !== 'rejected' && latestSubmission && latestSubmission.additionalDocsRequested === true) { %>
   <%
     const _storedReqDocs = Array.isArray(latestSubmission.requestedDocs)
       ? latestSubmission.requestedDocs.filter((d) => d === 'selfie' || d === 'address')

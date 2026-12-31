@@ -183,19 +183,22 @@
               <% } %>
 
               <% if (_missingOptional) { %>
-                <% if (sub.additionalDocsRequested) { %>
-                  <span class="ps-docs-req-badge"><%= _reqBadgeText %></span>
-                <% } else { %>
-                  <form action="/admin/kyc-requests/<%= sub._id %>/request-docs" method="POST" class="ps-req-docs-form">
-                    <% if (_missingSelfie) { %>
-                      <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="selfie" checked> Selfie</label>
-                    <% } %>
-                    <% if (_missingAddress) { %>
-                      <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="address" checked> Address</label>
-                    <% } %>
-                    <button type="submit" class="btn-secondary btn-sm">Request Docs</button>
-                  </form>
-                <% } %>
+                <%
+                  const _selfieAlreadyReq = Boolean(sub.additionalDocsRequested) && _effReqDocs.includes('selfie');
+                  const _addrAlreadyReq = Boolean(sub.additionalDocsRequested) && _effReqDocs.includes('address');
+                  const _hasUnrequested = (_missingSelfie && !_selfieAlreadyReq) || (_missingAddress && !_addrAlreadyReq);
+                  const _selfieChecked = _hasUnrequested ? (_missingSelfie && !_selfieAlreadyReq) : _missingSelfie;
+                  const _addrChecked = _hasUnrequested ? (_missingAddress && !_addrAlreadyReq) : _missingAddress;
+                %>
+                <form action="/admin/kyc-requests/<%= sub._id %>/request-docs" method="POST" class="ps-req-docs-form">
+                  <% if (_missingSelfie) { %>
+                    <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="selfie"<%= _selfieChecked ? ' checked' : '' %>> Selfie</label>
+                  <% } %>
+                  <% if (_missingAddress) { %>
+                    <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="address"<%= _addrChecked ? ' checked' : '' %>> Address</label>
+                  <% } %>
+                  <button type="submit" class="btn-secondary btn-sm">Request Docs</button>
+                </form>
               <% } %>
             </div>
 

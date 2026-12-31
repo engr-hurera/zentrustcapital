@@ -1465,7 +1465,10 @@ exports.getKycRequests = async (req, res, next) => {
           ? "KYC approved and 1 MT5 account assigned. Note: Welcome email could not be sent via Brevo; the client can still view credentials in /portal/accounts."
           : "KYC approved, 1 MT5 account assigned, and welcome credentials emailed.";
     } else if (req.query.rejected === "1") {
-      successMessage = "KYC submission rejected and client notified.";
+      successMessage =
+        req.query.emailWarning === "1"
+          ? "KYC submission rejected and client notified in portal. Note: Rejection email could not be sent via Brevo."
+          : "KYC submission rejected and client notified.";
     } else if (req.query.revoked === "1") {
       successMessage = "KYC verification revoked and client notified.";
     }
@@ -1640,6 +1643,9 @@ exports.postRejectKyc = async (req, res, next) => {
         $set: {
           status: "rejected",
           rejectionReason,
+          additionalDocsRequested: false,
+          requestedDocs: [],
+          additionalDocsNote: "",
           reviewedBy: req.user._id,
           reviewedAt: new Date(),
         },
@@ -1653,12 +1659,16 @@ exports.postRejectKyc = async (req, res, next) => {
       );
     }
 
-    await User.findByIdAndUpdate(updatedSubmission.user, {
-      $set: {
-        kycStatus: "rejected",
-        kycRejectionReason: rejectionReason,
+    const clientUser = await User.findByIdAndUpdate(
+      updatedSubmission.user,
+      {
+        $set: {
+          kycStatus: "rejected",
+          kycRejectionReason: rejectionReason,
+        },
       },
-    });
+      { new: true }
+    ).select("fullName email clientUid");
 
     await Promise.all([
       createSafeNotification({
@@ -1666,7 +1676,7 @@ exports.postRejectKyc = async (req, res, next) => {
         title: "KYC Verification Rejected",
         message: `Your KYC submission was rejected: ${rejectionReason}. Please re-upload clear documents.`,
         type: "kyc",
-        link: "/portal/accounts",
+        link: "/portal/kyc",
       }),
       createSafeAuditLog({
         actor: req.user._id,
@@ -1677,7 +1687,55 @@ exports.postRejectKyc = async (req, res, next) => {
       }),
     ]);
 
-    return res.redirect("/admin/kyc-requests?rejected=1");
+    let emailWarning = false;
+    if (clientUser?.email) {
+      try {
+        await sendEmail({
+          to: clientUser.email,
+          subject: `Action Required: KYC Verification Rejected — ${getSiteName() || "Client Portal"}`,
+          html: buildInstitutionalEmail({
+            eyebrow: "Compliance Notice",
+            heading: "KYC Verification Rejected",
+            greeting: `Hello ${clientUser.fullName || "Client"},`,
+            intro: "Our compliance team could not approve your recent KYC submission for the reason listed below. Please submit clear replacement documents in your Client Portal.",
+            highlightLabel: "Rejection Reason",
+            highlightValue: rejectionReason,
+            highlightTone: "danger",
+            rows: [
+              { label: "Client UID", value: clientUser.clientUid || "—", mono: true },
+              { label: "KYC Status", value: "Rejected / Re-Submission Required" },
+              {
+                label: "Documents On File",
+                value: [
+                  updatedSubmission.frontImageFile ? "ID Front" : null,
+                  updatedSubmission.backImageFile ? "ID Back" : null,
+                  updatedSubmission.selfieImageFile ? "Selfie" : null,
+                  updatedSubmission.addressProofFile ? "Address Proof" : null,
+                ]
+                  .filter(Boolean)
+                  .join(", ") || "Submitted ID Documents",
+              },
+            ],
+            ctaLabel: "Re-Submit KYC Documents →",
+            ctaUrl: "/portal/kyc",
+            note: "Selfie Holding ID and Proof of Address remain optional on re-submission unless specifically requested by compliance.",
+          }),
+        });
+      } catch (emailErr) {
+        emailWarning = true;
+        console.error(
+          "[KYC Reject Email Error]",
+          emailErr?.message || emailErr,
+          emailErr?.brevoResponse ? JSON.stringify(emailErr.brevoResponse) : ""
+        );
+      }
+    }
+
+    return res.redirect(
+      emailWarning
+        ? "/admin/kyc-requests?rejected=1&emailWarning=1"
+        : "/admin/kyc-requests?rejected=1"
+    );
   } catch (error) {
     return next(error);
   }
@@ -1925,6 +1983,9 @@ exports.postRevokeKyc = async (req, res, next) => {
         $set: {
           status: "rejected",
           rejectionReason,
+          additionalDocsRequested: false,
+          requestedDocs: [],
+          additionalDocsNote: "",
           reviewedBy: req.user._id,
           reviewedAt: new Date(),
         },
@@ -1999,7 +2060,11 @@ exports.postRevokeKyc = async (req, res, next) => {
           }),
         });
       } catch (emailErr) {
-        console.error("KYC revocation email failed:", emailErr.message);
+        console.error(
+          "[KYC Reject Email Error]",
+          emailErr?.message || emailErr,
+          emailErr?.brevoResponse ? JSON.stringify(emailErr.brevoResponse) : ""
+        );
       }
     }
 
@@ -2677,12 +2742,28 @@ exports.postRequestAdditionalKycDocs = async (req, res, next) => {
       );
     }
 
+    const existingRequestedDocs =
+      submission.additionalDocsRequested && Array.isArray(submission.requestedDocs)
+        ? submission.requestedDocs.filter(
+            (docKey) =>
+              ALLOWED_OPTIONAL_DOCS.includes(docKey) &&
+              (docKey === "selfie" ? missingSelfie : missingAddress)
+          )
+        : [];
+    const mergedRequestedDocs = ALLOWED_OPTIONAL_DOCS.filter(
+      (docKey) =>
+        (existingRequestedDocs.includes(docKey) || requestedDocs.includes(docKey)) &&
+        (docKey === "selfie" ? missingSelfie : missingAddress)
+    );
+    const mergedLabels = mergedRequestedDocs.map((k) => DOC_LABELS[k]);
+    const mergedSummary = mergedLabels.join(" and ");
+
     const requestedLabels = requestedDocs.map((k) => DOC_LABELS[k]);
     const missingSummary = requestedLabels.join(" and ");
 
     submission.additionalDocsRequested = true;
-    submission.requestedDocs = requestedDocs;
-    submission.additionalDocsNote = `Compliance requested ${missingSummary}.`;
+    submission.requestedDocs = mergedRequestedDocs;
+    submission.additionalDocsNote = `Compliance requested ${mergedSummary}.`;
     await submission.save();
 
     const targetUser = submission.user || null;
