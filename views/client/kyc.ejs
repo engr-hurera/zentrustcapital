@@ -57,6 +57,40 @@
   <% } %>
 </div>
 
+<% if (latestSubmission && latestSubmission.additionalDocsRequested === true) { %>
+  <% const _needSelfie = !latestSubmission.selfieImageFile; %>
+  <% const _needAddress = !latestSubmission.addressProofFile; %>
+  <% if (_needSelfie || _needAddress) { %>
+    <form action="/portal/kyc/additional-docs" method="POST" enctype="multipart/form-data" class="portal-card">
+      <div class="ps-kyc-compliance-banner" role="alert">
+        <h3>Compliance Action Required — Additional Document(s) Requested</h3>
+        <p><%= latestSubmission.additionalDocsNote || 'Compliance requested Selfie Holding ID and/or Proof of Address.' %> Upload only the requested document(s) below — your ID Front/Back and current KYC status will remain unchanged.</p>
+      </div>
+
+      <div class="ps-grid-2">
+        <% if (_needSelfie) { %>
+          <div class="upload-box">
+            <label for="addSelfieImage">Selfie Holding ID</label>
+            <input type="file" id="addSelfieImage" name="selfieImage" class="form-input" accept=".jpg,.jpeg,.png,.webp,.pdf">
+            <div class="upload-hint">Clear JPG, PNG, WEBP, or PDF (max 5MB).</div>
+          </div>
+        <% } %>
+        <% if (_needAddress) { %>
+          <div class="upload-box">
+            <label for="addAddressProof">Proof of Address</label>
+            <input type="file" id="addAddressProof" name="addressProof" class="form-input" accept=".jpg,.jpeg,.png,.webp,.pdf">
+            <div class="upload-hint">Utility bill or bank statement (max 5MB).</div>
+          </div>
+        <% } %>
+      </div>
+
+      <div class="portal-actions">
+        <button type="submit" class="btn-primary">Upload Requested Document(s)</button>
+      </div>
+    </form>
+  <% } %>
+<% } %>
+
 <% if (isLockedKyc) { %>
   <div class="portal-card">
     <h2>Trading Account Preferences (Locked)</h2>

@@ -63,8 +63,22 @@
       <p>No open security or risk alerts. All monitored queues are clear.</p>
     </div>
   <% } else { %>
+    <div class="ps-section-toolbar">
+      <span style="font-size:0.84rem; color:var(--pages-text3);">Showing <strong id="openAlertsCount"><%= _open.length %></strong> open alert(s).</span>
+      <div class="ps-section-search-wrap">
+        <input
+          type="search"
+          id="openAlertsSearch"
+          class="form-input ps-section-search-input js-section-search"
+          data-target-table="#openAlertsTable"
+          data-count-target="#openAlertsCount"
+          placeholder="Search open alerts by severity, client, IP, ref..."
+          aria-label="Search open security alerts"
+        >
+      </div>
+    </div>
     <div class="table-wrap">
-      <table class="admin-table sec-alerts-table">
+      <table class="admin-table sec-alerts-table" id="openAlertsTable">
         <thead>
           <tr>
             <th>Severity &amp; Type</th>
@@ -143,8 +157,22 @@
       <% if (_resolved.length === 0) { %>
         <p class="sec-meta sec-empty-inline">No resolved alerts recorded yet.</p>
       <% } else { %>
+        <div class="ps-section-toolbar">
+          <span style="font-size:0.84rem; color:var(--pages-text3);">Showing <strong id="resolvedAlertsCount"><%= _resolved.length %></strong> resolved alert(s).</span>
+          <div class="ps-section-search-wrap">
+            <input
+              type="search"
+              id="resolvedAlertsSearch"
+              class="form-input ps-section-search-input js-section-search"
+              data-target-table="#resolvedAlertsTable"
+              data-count-target="#resolvedAlertsCount"
+              placeholder="Search resolved alerts by severity, client, ref, note..."
+              aria-label="Search resolved security alerts"
+            >
+          </div>
+        </div>
         <div class="table-wrap">
-          <table class="admin-table sec-alerts-table sec-alerts-table--resolved">
+          <table class="admin-table sec-alerts-table sec-alerts-table--resolved" id="resolvedAlertsTable">
             <thead>
               <tr>
                 <th>Severity &amp; Type</th>

@@ -280,14 +280,14 @@ body.portal-body *::after {
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
-.ps-nav-link span,
-.ps-sidebar a span,
-.ps-sidebar a span:hover,
-.ps-nav-link:hover span,
-.portal-nav-link span,
-.portal-sidebar a span,
-.portal-sidebar a span:hover,
-.portal-nav-link:hover span {
+.ps-nav-link span:not(.ps-nav-badge),
+.ps-sidebar a span:not(.ps-nav-badge),
+.ps-sidebar a span:not(.ps-nav-badge):hover,
+.ps-nav-link:hover span:not(.ps-nav-badge),
+.portal-nav-link span:not(.ps-nav-badge),
+.portal-sidebar a span:not(.ps-nav-badge),
+.portal-sidebar a span:not(.ps-nav-badge):hover,
+.portal-nav-link:hover span:not(.ps-nav-badge) {
   display: inline;
   width: auto;
   height: auto;
@@ -4099,8 +4099,11 @@ body.portal-body tr.ps-row-highlight {
 }
 
 
-/* ── LIVE ADMIN SIDEBAR BADGES & NON-DISRUPTIVE SYNC BANNER ── */
+/* ── LIVE ADMIN & CLIENT SIDEBAR BADGES & NON-DISRUPTIVE SYNC BANNER ── */
 body.portal-body .ps-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   margin-left: auto;
   min-width: 20px;
   height: 20px;
@@ -4110,10 +4113,12 @@ body.portal-body .ps-nav-badge {
   color: #0d1526;
   font-size: 0.7rem;
   font-weight: 800;
-  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
   text-align: center;
   letter-spacing: 0.01em;
   flex-shrink: 0;
+  box-sizing: border-box;
 }
 body.portal-body .ps-nav-badge.ps-nav-badge--danger {
   background: #dc2626;
@@ -4940,4 +4945,121 @@ body.portal-body .ps-lev-select {
   font-size: 0.78rem;
   line-height: 1.2;
 }
+body.portal-body .ps-section-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+body.portal-body .ps-section-toolbar h2 {
+  margin: 0;
+}
+body.portal-body .ps-section-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 240px;
+  max-width: 360px;
+  margin-left: auto;
+}
+body.portal-body .ps-section-search-input {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 0.84rem;
+}
+body.portal-body .ps-search-count {
+  font-size: 0.76rem;
+  color: var(--ps-text-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+body.portal-body .ps-search-empty-cell {
+  text-align: center;
+  color: var(--ps-text-3);
+  padding: 20px 14px !important;
+  font-size: 0.88rem;
+}
+body.portal-body .ps-search-empty-card {
+  text-align: center;
+  color: var(--ps-text-3);
+  padding: 20px 16px;
+  border: 1px dashed var(--ps-border);
+  border-radius: 10px;
+  background: var(--ps-tile);
+  font-size: 0.88rem;
+}
+body.portal-body .ps-section-collapse {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+body.portal-body .ps-section-collapse > summary {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  padding: 4px 0;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--pages-text);
+}
+body.portal-body .ps-section-collapse > summary::-webkit-details-marker {
+  display: none;
+}
+body.portal-body .ps-section-collapse > summary .ps-collapse-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ps-text-3);
+}
+body.portal-body .ps-section-collapse[open] > summary {
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--pages-border);
+}
+body.portal-body .ps-docs-req-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(212, 175, 55, 0.16);
+  color: var(--ps-gold, #d4af37);
+  border: 1px solid rgba(212, 175, 55, 0.42);
+  white-space: nowrap;
+}
+body.portal-body .ps-kyc-compliance-banner {
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  border-left: 4px solid var(--ps-gold, #d4af37);
+  background: rgba(212, 175, 55, 0.08);
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-bottom: 18px;
+}
+body.portal-body .ps-kyc-compliance-banner h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  color: var(--ps-gold, #d4af37);
+}
+body.portal-body .ps-kyc-compliance-banner p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--pages-text2);
+}
+@media (max-width: 640px) {
+  body.portal-body .ps-section-search-wrap {
+    max-width: none;
+    width: 100%;
+    margin-left: 0;
+  }
+}
+
 

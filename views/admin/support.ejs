@@ -37,11 +37,25 @@
 </div>
 
 <div class="portal-card" data-support-role="admin">
-  <div class="ps-ticket-filters" role="navigation" aria-label="Filter tickets">
-    <a href="/admin/support" class="mini-btn <%= statusFilter === 'all' ? 'ps-btn-gold' : '' %>">All (<%= stats.total %>)</a>
-    <a href="/admin/support?status=open" class="mini-btn <%= statusFilter === 'open' ? 'ps-btn-gold' : '' %>">Open (<%= stats.open %>)</a>
-    <a href="/admin/support?status=answered" class="mini-btn <%= statusFilter === 'answered' ? 'ps-btn-gold' : '' %>">Answered (<%= stats.answered %>)</a>
-    <a href="/admin/support?status=closed" class="mini-btn <%= statusFilter === 'closed' ? 'ps-btn-gold' : '' %>">Closed (<%= stats.closed %>)</a>
+  <div class="ps-section-toolbar">
+    <div class="ps-ticket-filters" role="navigation" aria-label="Filter tickets" style="margin-bottom:0;">
+      <a href="/admin/support" class="mini-btn <%= statusFilter === 'all' ? 'ps-btn-gold' : '' %>">All (<%= stats.total %>)</a>
+      <a href="/admin/support?status=open" class="mini-btn <%= statusFilter === 'open' ? 'ps-btn-gold' : '' %>">Open (<%= stats.open %>)</a>
+      <a href="/admin/support?status=answered" class="mini-btn <%= statusFilter === 'answered' ? 'ps-btn-gold' : '' %>">Answered (<%= stats.answered %>)</a>
+      <a href="/admin/support?status=closed" class="mini-btn <%= statusFilter === 'closed' ? 'ps-btn-gold' : '' %>">Closed (<%= stats.closed %>)</a>
+    </div>
+    <div class="ps-section-search-wrap">
+      <input
+        type="search"
+        id="adminTicketsSearch"
+        class="form-input ps-section-search-input js-section-search"
+        data-target-table="#adminTicketsList"
+        data-count-target="#adminTicketsMatchCount"
+        placeholder="Search tickets by code, subject, client, UID..."
+        aria-label="Search support tickets"
+      >
+      <span class="ps-search-count" id="adminTicketsMatchCount"><%= (tickets || []).length %></span>
+    </div>
   </div>
 
   <% if (!tickets || tickets.length === 0) { %>
@@ -49,7 +63,7 @@
       <p style="margin:0;">No support tickets match this filter.</p>
     </div>
   <% } else { %>
-    <div class="ps-ticket-list">
+    <div class="ps-ticket-list" id="adminTicketsList">
       <% tickets.forEach((ticket) => { %>
         <%
           const _owner = ticket.user || {};

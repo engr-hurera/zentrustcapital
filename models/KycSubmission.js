@@ -55,6 +55,18 @@ const kycSubmissionSchema = new mongoose.Schema(
       maxlength: 500,
     },
 
+    additionalDocsRequested: {
+      type: Boolean,
+      default: false,
+    },
+
+    additionalDocsNote: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 300,
+    },
+
     reviewedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

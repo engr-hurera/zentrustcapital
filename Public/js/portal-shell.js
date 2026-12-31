@@ -1740,9 +1740,11 @@
         if (num > 0) {
           el.textContent = num > 99 ? "99+" : String(num);
           el.hidden = false;
+          el.removeAttribute("hidden");
         } else {
-          el.textContent = "";
+          el.textContent = "0";
           el.hidden = true;
+          el.setAttribute("hidden", "");
         }
       });
   }
@@ -1875,6 +1877,124 @@
     }
   }
 
+  // ============================================================
+  // REUSABLE INSTANT SECTION SEARCH (input.js-section-search)
+  // ============================================================
+  function initSectionSearch() {
+    const inputs = document.querySelectorAll("input.js-section-search[data-target-table]");
+    if (!inputs.length) return;
+
+    inputs.forEach((input) => {
+      const selector = input.getAttribute("data-target-table");
+      if (!selector) return;
+      const target = document.querySelector(selector);
+      if (!target) return;
+
+      const countSel = input.getAttribute("data-count-target");
+      const countEl = countSel ? document.querySelector(countSel) : null;
+      const isTable = target.tagName && target.tagName.toUpperCase() === "TABLE";
+      const listHost = isTable ? target.querySelector("tbody") || target : target;
+
+      const getItems = () => {
+        if (isTable) {
+          return Array.from(listHost.querySelectorAll(":scope > tr")).filter(
+            (row) => !row.classList.contains("js-search-empty-row")
+          );
+        }
+        return Array.from(listHost.children).filter(
+          (el) => !el.classList.contains("js-search-empty-msg")
+        );
+      };
+
+      const ensureEmptyEl = () => {
+        if (isTable) {
+          let emptyRow = listHost.querySelector(":scope > tr.js-search-empty-row");
+          if (!emptyRow) {
+            emptyRow = document.createElement("tr");
+            emptyRow.className = "js-search-empty-row";
+            emptyRow.hidden = true;
+            const td = document.createElement("td");
+            const colCount = target.querySelectorAll("thead th").length || 1;
+            td.setAttribute("colspan", String(colCount));
+            td.className = "ps-search-empty-cell";
+            td.textContent = "No matching records";
+            emptyRow.appendChild(td);
+            listHost.appendChild(emptyRow);
+          }
+          return emptyRow;
+        }
+        let emptyDiv = listHost.querySelector(":scope > .js-search-empty-msg");
+        if (!emptyDiv) {
+          emptyDiv = document.createElement("div");
+          emptyDiv.className = "js-search-empty-msg ps-search-empty-card";
+          emptyDiv.hidden = true;
+          emptyDiv.textContent = "No matching records";
+          listHost.appendChild(emptyDiv);
+        }
+        return emptyDiv;
+      };
+
+      const applyFilter = () => {
+        const query = String(input.value || "").trim().toLowerCase();
+        const items = getItems();
+        let visibleCount = 0;
+
+        items.forEach((item) => {
+          if (!query) {
+            item.hidden = false;
+            item.removeAttribute("hidden");
+            visibleCount += 1;
+            return;
+          }
+          const haystack = (
+            item.getAttribute("data-search-text") || item.textContent || ""
+          )
+            .replace(/\s+/g, " ")
+            .toLowerCase();
+          const matched = haystack.includes(query);
+          item.hidden = !matched;
+          if (matched) {
+            item.removeAttribute("hidden");
+            visibleCount += 1;
+          } else {
+            item.setAttribute("hidden", "");
+          }
+        });
+
+        const emptyEl = ensureEmptyEl();
+        const showEmpty = Boolean(query) && items.length > 0 && visibleCount === 0;
+        emptyEl.hidden = !showEmpty;
+        if (showEmpty) {
+          emptyEl.removeAttribute("hidden");
+        } else {
+          emptyEl.setAttribute("hidden", "");
+        }
+
+        if (countEl) {
+          countEl.textContent = query
+            ? `${visibleCount} / ${items.length}`
+            : String(items.length);
+        }
+      };
+
+      input.addEventListener("input", applyFilter);
+      input.addEventListener("search", applyFilter);
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && input.value) {
+          e.stopPropagation();
+          input.value = "";
+          applyFilter();
+        }
+      });
+
+      if (input.value) {
+        applyFilter();
+      }
+    });
+  }
+
+  initSectionSearch();
+
   if (isPortalArea) {
     pollLiveState();
     setInterval(pollLiveState, POLL_INTERVAL_MS);
@@ -1891,3 +2011,4 @@
     });
   }
 })();
+

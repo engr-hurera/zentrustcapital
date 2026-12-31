@@ -46,6 +46,24 @@ const handleKycUploads = (req, res, next) => {
   });
 };
 
+const handleAdditionalKycUploads = (req, res, next) => {
+  const middleware = privateUpload.fields([
+    { name: "selfieImage", maxCount: 1 },
+    { name: "addressProof", maxCount: 1 },
+  ]);
+
+  middleware(req, res, (err) => {
+    if (!err) return next();
+    const message =
+      err.code === "LIMIT_FILE_SIZE"
+        ? "Each KYC file must be 5MB or smaller."
+        : err.message || "Invalid KYC file upload.";
+    return res.redirect(
+      `/portal/kyc?error=${encodeURIComponent(message)}`
+    );
+  });
+};
+
 const handleDepositScreenshot = (req, res, next) => {
   const middleware = privateUpload.single("screenshot");
 
@@ -109,6 +127,13 @@ portalRouter.post(
   attachPortalContext,
   handleKycUploads,
   portalController.postKycSubmission
+);
+portalRouter.post(
+  "/portal/kyc/additional-docs",
+  isAuthenticated,
+  attachPortalContext,
+  handleAdditionalKycUploads,
+  portalController.postAdditionalKycDocs
 );
 
 portalRouter.get(
@@ -686,6 +711,12 @@ portalRouter.post(
   isAuthenticated,
   isRole("admin"),
   portalController.postRevokeKyc
+);
+portalRouter.post(
+  "/admin/kyc-requests/:id/request-docs",
+  isAuthenticated,
+  isRole("admin"),
+  portalController.postRequestAdditionalKycDocs
 );
 
 portalRouter.get(

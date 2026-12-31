@@ -83,26 +83,40 @@
 %>
 
 <div class="portal-card">
-  <nav class="hist-tabs" aria-label="Transaction type filters">
-    <a href="/portal/history?type=all" class="hist-tab <%= _active === 'all' ? 'active' : '' %>">
-      All <span class="hist-count"><%= _counts.all %></span>
-    </a>
-    <a href="/portal/history?type=deposits" class="hist-tab <%= _active === 'deposits' ? 'active' : '' %>">
-      Deposits <span class="hist-count"><%= _counts.deposits %></span>
-    </a>
-    <a href="/portal/history?type=withdrawals" class="hist-tab <%= _active === 'withdrawals' ? 'active' : '' %>">
-      Withdrawals <span class="hist-count"><%= _counts.withdrawals %></span>
-    </a>
-    <a href="/portal/history?type=transfers" class="hist-tab <%= _active === 'transfers' ? 'active' : '' %>">
-      Internal Transfers <span class="hist-count"><%= _counts.transfers %></span>
-    </a>
-  </nav>
+  <div class="ps-section-toolbar">
+    <nav class="hist-tabs" aria-label="Transaction type filters" style="margin-bottom:0;">
+      <a href="/portal/history?type=all" class="hist-tab <%= _active === 'all' ? 'active' : '' %>">
+        All <span class="hist-count"><%= _counts.all %></span>
+      </a>
+      <a href="/portal/history?type=deposits" class="hist-tab <%= _active === 'deposits' ? 'active' : '' %>">
+        Deposits <span class="hist-count"><%= _counts.deposits %></span>
+      </a>
+      <a href="/portal/history?type=withdrawals" class="hist-tab <%= _active === 'withdrawals' ? 'active' : '' %>">
+        Withdrawals <span class="hist-count"><%= _counts.withdrawals %></span>
+      </a>
+      <a href="/portal/history?type=transfers" class="hist-tab <%= _active === 'transfers' ? 'active' : '' %>">
+        Internal Transfers <span class="hist-count"><%= _counts.transfers %></span>
+      </a>
+    </nav>
+    <div class="ps-section-search-wrap">
+      <input
+        type="search"
+        id="clientHistorySearch"
+        class="form-input ps-section-search-input js-section-search"
+        data-target-table="#clientHistoryTable"
+        data-count-target="#clientHistoryMatchCount"
+        placeholder="Search by ref ID, MT5 login, method, status..."
+        aria-label="Search transaction history"
+      >
+      <span class="ps-search-count" id="clientHistoryMatchCount"><%= _txs.length %></span>
+    </div>
+  </div>
 
   <% if (_txs.length === 0) { %>
     <p class="portal-sub" style="margin:0;">No transactions found for this filter.</p>
   <% } else { %>
     <div class="table-wrap">
-      <table class="portal-table">
+      <table class="portal-table" id="clientHistoryTable">
         <thead>
           <tr>
             <th>Reference ID</th>

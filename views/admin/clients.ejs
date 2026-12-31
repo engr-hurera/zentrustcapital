@@ -87,7 +87,9 @@
       type="search"
       id="clientSearchInput"
       name="q"
-      class="form-input"
+      class="form-input js-section-search"
+      data-target-table="#clientsDirectoryTable"
+      data-count-target="#clientsMatchCount"
       value="<%= searchQuery || '' %>"
       placeholder="Search by name, email, or 8-digit Client UID..."
       maxlength="80"
@@ -97,7 +99,7 @@
       <a href="/admin/clients" class="btn-secondary">Clear</a>
     <% } %>
     <span style="margin-left:auto; font-size:0.82rem; color:var(--pages-text2);">
-      Showing <strong><%= totalMatches %></strong> client(s)<%= searchQuery ? ` for "${searchQuery}"` : '' %>
+      Showing <strong id="clientsMatchCount"><%= totalMatches %></strong> client(s)<%= searchQuery ? ` for "${searchQuery}"` : '' %>
     </span>
   </form>
 
@@ -105,7 +107,7 @@
     <p style="color:var(--pages-text2); margin:12px 0 0;">No clients matched your query.</p>
   <% } else { %>
     <div class="table-wrap">
-      <table class="admin-table ps-table-compact">
+      <table class="admin-table ps-table-compact" id="clientsDirectoryTable">
         <thead>
           <tr>
             <th>Client</th>

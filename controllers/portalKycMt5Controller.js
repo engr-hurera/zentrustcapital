@@ -151,7 +151,9 @@ exports.getKycPage = async (req, res, next) => {
     const successMessage =
       req.query.submitted === "1"
         ? "Your KYC documents and trading preferences have been submitted for review."
-        : null;
+        : req.query.additionalSubmitted === "1"
+          ? "Your requested KYC document(s) have been securely uploaded and forwarded to compliance."
+          : null;
     const errorMessage = cleanOptionalText(req.query?.error, 240, false) || null;
     return await renderKycView(req, res, { successMessage, errorMessage });
   } catch (error) {
@@ -2554,3 +2556,190 @@ exports.postAdminUpdateMt5Leverage = async (req, res, next) => {
     return next(error);
   }
 };
+
+exports.postRequestAdditionalKycDocs = async (req, res, next) => {
+  const rawReturnTo =
+    typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
+  const safeBaseRedirect = /^\/admin\/clients\/[a-f0-9]{24}$/i.test(rawReturnTo)
+    ? rawReturnTo
+    : "/admin/kyc-requests";
+  const redirectWith = (key, msg) =>
+    res.redirect(`${safeBaseRedirect}?${key}=${encodeURIComponent(msg)}`);
+
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return redirectWith("error", "Invalid KYC submission ID.");
+    }
+
+    const submission = await KycSubmission.findById(idCheck.value).populate(
+      "user",
+      "fullName email clientUid"
+    );
+    if (!submission) {
+      return redirectWith("error", "KYC submission not found.");
+    }
+
+    const missingSelfie = !submission.selfieImageFile;
+    const missingAddress = !submission.addressProofFile;
+    if (!missingSelfie && !missingAddress) {
+      return redirectWith(
+        "error",
+        "Both Selfie Holding ID and Proof of Address are already on file."
+      );
+    }
+
+    const missingLabels = [];
+    if (missingSelfie) missingLabels.push("Selfie Holding ID");
+    if (missingAddress) missingLabels.push("Proof of Address");
+    const missingSummary = missingLabels.join(" and ");
+
+    submission.additionalDocsRequested = true;
+    submission.additionalDocsNote =
+      "Compliance requested Selfie Holding ID and/or Proof of Address";
+    await submission.save();
+
+    const targetUser = submission.user || null;
+    const tasks = [
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "ADMIN_KYC_ADDITIONAL_DOCS_REQUESTED",
+        targetType: "KycSubmission",
+        targetId: submission._id,
+        details: `Requested missing optional KYC document(s): ${missingSummary} for user ${targetUser?._id || "unknown"}.`,
+      }),
+    ];
+
+    if (targetUser && targetUser._id) {
+      tasks.push(
+        createSafeNotification({
+          user: targetUser._id,
+          title: "Additional KYC Documents Requested",
+          message: `Compliance has requested your ${missingSummary}. Please upload the missing document(s) on your KYC page.`,
+          type: "kyc",
+          link: "/portal/kyc",
+        })
+      );
+    }
+
+    await Promise.all(tasks);
+
+    if (targetUser && targetUser.email) {
+      try {
+        await sendEmail({
+          to: targetUser.email,
+          subject: "Additional KYC Documents Requested — Action Needed",
+          html: buildInstitutionalEmail({
+            eyebrow: "Compliance Verification",
+            heading: "Additional KYC Documents Requested",
+            greeting: `Hello ${targetUser.fullName || "Client"},`,
+            intro: `Our compliance team reviewed your KYC file and needs the following additional verification document(s): ${missingSummary}.`,
+            rows: [
+              { label: "Client UID", value: targetUser.clientUid || "—", mono: true },
+              { label: "Requested Document(s)", value: missingSummary },
+              { label: "Current KYC Status", value: String(submission.status || "pending").toUpperCase() },
+            ],
+            ctaLabel: "Upload Requested Documents →",
+            ctaUrl: "/portal/kyc",
+            note: "Your existing ID Front/Back and current verification status will remain unchanged when you upload the missing document(s).",
+          }),
+        });
+      } catch (emailErr) {
+        console.error("Additional KYC docs request email failed:", emailErr.message);
+      }
+    }
+
+    return res.redirect(`${safeBaseRedirect}?success=Additional+KYC+documents+requested`);
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postAdditionalKycDocs = async (req, res, next) => {
+  const uploadedFiles = [];
+
+  try {
+    const submission = await KycSubmission.findOne({
+      user: req.user._id,
+      additionalDocsRequested: true,
+    }).sort({ createdAt: -1 });
+
+    if (!submission) {
+      return res.redirect(
+        `/portal/kyc?error=${encodeURIComponent(
+          "No additional KYC documents are currently requested for your account."
+        )}`
+      );
+    }
+
+    const files = req.files || {};
+    const selfieFile = files.selfieImage?.[0];
+    const addressFile = files.addressProof?.[0];
+
+    if (!selfieFile && !addressFile) {
+      return res.redirect(
+        `/portal/kyc?error=${encodeURIComponent(
+          "Please attach your Selfie Holding ID and/or Proof of Address file before uploading."
+        )}`
+      );
+    }
+
+    const uploadedLabels = [];
+    if (selfieFile) {
+      const selfieKey = await uploadToBunnyStorage(selfieFile);
+      uploadedFiles.push(selfieKey);
+      submission.selfieImageFile = selfieKey;
+      uploadedLabels.push("Selfie Holding ID");
+    }
+
+    if (addressFile) {
+      const addressKey = await uploadToBunnyStorage(addressFile);
+      uploadedFiles.push(addressKey);
+      submission.addressProofFile = addressKey;
+      uploadedLabels.push("Proof of Address");
+    }
+
+    const stillMissing = [];
+    if (!submission.selfieImageFile) stillMissing.push("Selfie Holding ID");
+    if (!submission.addressProofFile) stillMissing.push("Proof of Address");
+
+    if (stillMissing.length === 0) {
+      submission.additionalDocsRequested = false;
+      submission.additionalDocsNote = "";
+    } else {
+      submission.additionalDocsRequested = true;
+      submission.additionalDocsNote = `Compliance requested ${stillMissing.join(" and ")}`;
+    }
+
+    await submission.save();
+
+    const user = await User.findById(req.user._id)
+      .select("fullName clientUid email")
+      .lean();
+    const clientLabel = user?.clientUid || user?.fullName || user?.email || "Client";
+
+    await Promise.all([
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "KYC_ADDITIONAL_DOCS_SUBMITTED",
+        targetType: "KycSubmission",
+        targetId: submission._id,
+        details: `Uploaded requested additional KYC document(s): ${uploadedLabels.join(", ")}.`,
+      }),
+      notifyAdmins({
+        title: "Additional KYC Docs Uploaded",
+        message: `${clientLabel} uploaded requested document(s): ${uploadedLabels.join(", ")}.`,
+        type: "kyc",
+        link: `/admin/kyc-requests#item-${submission._id}`,
+      }),
+    ]);
+
+    return res.redirect("/portal/kyc?additionalSubmitted=1");
+  } catch (error) {
+    if (uploadedFiles.length > 0) {
+      await Promise.all(uploadedFiles.map((f) => deleteFromBunnyStorage(f)));
+    }
+    return next(error);
+  }
+};
+

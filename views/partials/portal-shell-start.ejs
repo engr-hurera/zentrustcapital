@@ -55,15 +55,15 @@
           </a>
           <a href="/admin/clients" class="ps-nav-link <%= _activePage === 'admin-clients' ? 'active' : '' %>">
             <i class="fa fa-users" aria-hidden="true"></i><span>Clients Directory</span>
-            <span class="ps-nav-badge" data-badge-key="changeRequests" data-live-badge="changeRequests"<%= _adminBadges.changeRequests > 0 ? '' : ' hidden' %>><%= _adminBadges.changeRequests > 99 ? '99+' : (_adminBadges.changeRequests || '') %></span>
+            <span class="ps-nav-badge" data-badge-key="changeRequests" data-live-badge="changeRequests"<%= _adminBadges.changeRequests > 0 ? '' : ' hidden' %>><%= _adminBadges.changeRequests > 99 ? '99+' : (_adminBadges.changeRequests || 0) %></span>
           </a>
           <a href="/admin/security-alerts" class="ps-nav-link <%= _activePage === 'admin-security-alerts' ? 'active' : '' %>">
             <i class="fa fa-exclamation-triangle" aria-hidden="true"></i><span>Security Alerts</span>
-            <span class="ps-nav-badge ps-nav-badge--danger" data-badge-key="securityAlerts" data-live-badge="securityAlerts"<%= _adminBadges.securityAlerts > 0 ? '' : ' hidden' %>><%= _adminBadges.securityAlerts > 99 ? '99+' : (_adminBadges.securityAlerts || '') %></span>
+            <span class="ps-nav-badge ps-nav-badge--danger" data-badge-key="securityAlerts" data-live-badge="securityAlerts"<%= _adminBadges.securityAlerts > 0 ? '' : ' hidden' %>><%= _adminBadges.securityAlerts > 99 ? '99+' : (_adminBadges.securityAlerts || 0) %></span>
           </a>
           <a href="/admin/support" class="ps-nav-link <%= _activePage === 'admin-support' ? 'active' : '' %>">
             <i class="fa fa-life-ring" aria-hidden="true"></i><span>Support Tickets</span>
-            <span class="ps-nav-badge" data-badge-key="openTickets" data-live-badge="openTickets"<%= _openTicketsCount > 0 ? '' : ' hidden' %>><%= _openTicketsCount > 99 ? '99+' : (_openTicketsCount || '') %></span>
+            <span class="ps-nav-badge" data-badge-key="openTickets" data-live-badge="openTickets"<%= _openTicketsCount > 0 ? '' : ' hidden' %>><%= _openTicketsCount > 99 ? '99+' : (_openTicketsCount || 0) %></span>
           </a>
         </div>
 
@@ -71,23 +71,23 @@
           <div class="ps-nav-label">Approval Queues</div>
           <a href="/admin/kyc-requests" class="ps-nav-link <%= _activePage === 'admin-kyc-requests' ? 'active' : '' %>">
             <i class="fa fa-id-card-o" aria-hidden="true"></i><span>KYC Requests</span>
-            <span class="ps-nav-badge" data-badge-key="kyc" data-live-badge="kyc"<%= _adminBadges.kyc > 0 ? '' : ' hidden' %>><%= _adminBadges.kyc > 99 ? '99+' : (_adminBadges.kyc || '') %></span>
+            <span class="ps-nav-badge" data-badge-key="kyc" data-live-badge="kyc"<%= _adminBadges.kyc > 0 ? '' : ' hidden' %>><%= _adminBadges.kyc > 99 ? '99+' : (_adminBadges.kyc || 0) %></span>
           </a>
           <a href="/admin/mt5-pool" class="ps-nav-link <%= _activePage === 'admin-mt5-pool' ? 'active' : '' %>">
             <i class="fa fa-server" aria-hidden="true"></i><span>MT5 Pool</span>
-            <span class="ps-nav-badge" data-badge-key="mt5Syncs" data-live-badge="mt5Syncs"<%= _adminBadges.mt5Syncs > 0 ? '' : ' hidden' %>><%= _adminBadges.mt5Syncs > 99 ? '99+' : (_adminBadges.mt5Syncs || '') %></span>
+            <span class="ps-nav-badge" data-badge-key="mt5Syncs" data-live-badge="mt5Syncs"<%= _adminBadges.mt5Syncs > 0 ? '' : ' hidden' %>><%= _adminBadges.mt5Syncs > 99 ? '99+' : (_adminBadges.mt5Syncs || 0) %></span>
           </a>
           <a href="/admin/deposits" class="ps-nav-link <%= _activePage === 'admin-deposits' ? 'active' : '' %>">
             <i class="fa fa-arrow-down" aria-hidden="true"></i><span>Deposits</span>
-            <span class="ps-nav-badge" data-badge-key="deposits" data-live-badge="deposits"<%= _adminBadges.deposits > 0 ? '' : ' hidden' %>><%= _adminBadges.deposits > 99 ? '99+' : (_adminBadges.deposits || '') %></span>
+            <span class="ps-nav-badge" data-badge-key="deposits" data-live-badge="deposits"<%= _adminBadges.deposits > 0 ? '' : ' hidden' %>><%= _adminBadges.deposits > 99 ? '99+' : (_adminBadges.deposits || 0) %></span>
           </a>
           <a href="/admin/withdrawals" class="ps-nav-link <%= _activePage === 'admin-withdrawals' ? 'active' : '' %>">
             <i class="fa fa-arrow-up" aria-hidden="true"></i><span>Withdrawals</span>
-            <span class="ps-nav-badge" data-badge-key="withdrawals" data-live-badge="withdrawals"<%= _adminBadges.withdrawals > 0 ? '' : ' hidden' %>><%= _adminBadges.withdrawals > 99 ? '99+' : (_adminBadges.withdrawals || '') %></span>
+            <span class="ps-nav-badge" data-badge-key="withdrawals" data-live-badge="withdrawals"<%= _adminBadges.withdrawals > 0 ? '' : ' hidden' %>><%= _adminBadges.withdrawals > 99 ? '99+' : (_adminBadges.withdrawals || 0) %></span>
           </a>
           <a href="/admin/transfers" class="ps-nav-link <%= _activePage === 'admin-transfers' ? 'active' : '' %>">
             <i class="fa fa-exchange" aria-hidden="true"></i><span>Transfers</span>
-            <span class="ps-nav-badge" data-badge-key="transfers" data-live-badge="transfers"<%= _adminBadges.transfers > 0 ? '' : ' hidden' %>><%= _adminBadges.transfers > 99 ? '99+' : (_adminBadges.transfers || '') %></span>
+            <span class="ps-nav-badge" data-badge-key="transfers" data-live-badge="transfers"<%= _adminBadges.transfers > 0 ? '' : ' hidden' %>><%= _adminBadges.transfers > 99 ? '99+' : (_adminBadges.transfers || 0) %></span>
           </a>
         </div>
 
@@ -150,7 +150,7 @@
           <div class="ps-nav-label">Tools &amp; Social</div>
           <a href="/portal/signals" class="ps-nav-link <%= _activePage === 'portal-signals' ? 'active' : '' %>">
             <i class="fa fa-line-chart" aria-hidden="true"></i><span>Trading Signals</span>
-            <span class="ps-nav-badge" data-badge-key="activeSignalsCount" data-live-badge="activeSignalsCount"<%= _clientBadges.activeSignalsCount > 0 ? '' : ' hidden' %>><%= _clientBadges.activeSignalsCount > 99 ? '99+' : (_clientBadges.activeSignalsCount || '') %></span>
+            <span class="ps-nav-badge" data-badge-key="activeSignalsCount" data-live-badge="activeSignalsCount"<%= _clientBadges.activeSignalsCount > 0 ? '' : ' hidden' %>><%= _clientBadges.activeSignalsCount > 99 ? '99+' : (_clientBadges.activeSignalsCount || 0) %></span>
           </a>
           <a href="/portal/copy-trading" class="ps-nav-link <%= _activePage === 'portal-copy-trading' ? 'active' : '' %>">
             <i class="fa fa-clone" aria-hidden="true"></i><span>Copy Trading</span>
@@ -167,14 +167,14 @@
           </a>
           <a href="/portal/security-alerts" class="ps-nav-link <%= _activePage === 'portal-security-alerts' ? 'active' : '' %>">
             <i class="fa fa-exclamation-circle" aria-hidden="true"></i><span>Security &amp; Alerts</span>
-            <span class="ps-nav-badge ps-nav-badge--danger" data-badge-key="unreadSecurityEvents" data-live-badge="unreadSecurityEvents"<%= _clientBadges.unreadSecurityEvents > 0 ? '' : ' hidden' %>><%= _clientBadges.unreadSecurityEvents > 99 ? '99+' : (_clientBadges.unreadSecurityEvents || '') %></span>
+            <span class="ps-nav-badge ps-nav-badge--danger" data-badge-key="unreadSecurityEvents" data-live-badge="unreadSecurityEvents"<%= _clientBadges.unreadSecurityEvents > 0 ? '' : ' hidden' %>><%= _clientBadges.unreadSecurityEvents > 99 ? '99+' : (_clientBadges.unreadSecurityEvents || 0) %></span>
           </a>
           <a href="/portal/settings" class="ps-nav-link <%= _activePage === 'portal-settings' ? 'active' : '' %>">
             <i class="fa fa-shield" aria-hidden="true"></i><span>Account &amp; Security</span>
           </a>
           <a href="/portal/support" class="ps-nav-link <%= _activePage === 'portal-support' ? 'active' : '' %>">
             <i class="fa fa-life-ring" aria-hidden="true"></i><span>Support Desk</span>
-            <span class="ps-nav-badge" data-badge-key="unreadTickets" data-live-badge="unreadTickets"<%= _clientBadges.unreadTickets > 0 ? '' : ' hidden' %>><%= _clientBadges.unreadTickets > 99 ? '99+' : (_clientBadges.unreadTickets || '') %></span>
+            <span class="ps-nav-badge" data-badge-key="unreadTickets" data-live-badge="unreadTickets"<%= _clientBadges.unreadTickets > 0 ? '' : ' hidden' %>><%= _clientBadges.unreadTickets > 99 ? '99+' : (_clientBadges.unreadTickets || 0) %></span>
           </a>
         </div>
       <% } %>

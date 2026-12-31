@@ -377,8 +377,19 @@
                 <% } %>
               </td>
               <td>
-                <% if (sub.status === 'pending') { %>
-                  <div style="display:flex; flex-direction:column; gap:6px;">
+                <% const _cdMissingOptional = !sub.selfieImageFile || !sub.addressProofFile; %>
+                <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
+                  <% if (_cdMissingOptional) { %>
+                    <% if (sub.additionalDocsRequested) { %>
+                      <span class="ps-docs-req-badge">Docs Requested</span>
+                    <% } else { %>
+                      <form action="/admin/kyc-requests/<%= sub._id %>/request-docs" method="POST">
+                        <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
+                        <button type="submit" class="btn-secondary btn-sm">Request Selfie / Address</button>
+                      </form>
+                    <% } %>
+                  <% } %>
+                  <% if (sub.status === 'pending') { %>
                     <form action="/admin/kyc-requests/<%= sub._id %>/approve" method="POST">
                       <button type="submit" class="btn-primary btn-sm">Approve KYC</button>
                     </form>
@@ -386,41 +397,41 @@
                       <input type="text" name="rejectionReason" class="form-input ps-revoke-input" placeholder="Rejection reason..." maxlength="500" required>
                       <button type="submit" class="btn-secondary btn-sm">Reject</button>
                     </form>
-                  </div>
-                <% } else if (sub.status === 'approved') { %>
-                  <form
-                    action="/admin/kyc-requests/<%= sub._id %>/revoke"
-                    method="POST"
-                    class="ps-revoke-form"
-                    data-confirm="Revoke this client's approved KYC verification and require them to re-submit documents?"
-                    data-confirm-title="Revoke KYC Verification"
-                    data-confirm-btn="Yes, Revoke"
-                  >
-                    <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
-                    <input
-                      type="text"
-                      name="rejectionReason"
-                      class="form-input ps-revoke-input"
-                      placeholder="Revocation reason..."
-                      maxlength="500"
-                      required
+                  <% } else if (sub.status === 'approved') { %>
+                    <form
+                      action="/admin/kyc-requests/<%= sub._id %>/revoke"
+                      method="POST"
+                      class="ps-revoke-form"
+                      data-confirm="Revoke this client's approved KYC verification and require them to re-submit documents?"
+                      data-confirm-title="Revoke KYC Verification"
+                      data-confirm-btn="Yes, Revoke"
                     >
-                    <button type="submit" class="btn-secondary btn-sm">Revoke / Reject</button>
-                  </form>
-                <% } else if (sub.status === 'rejected') { %>
-                  <form
-                    action="/admin/kyc-requests/<%= sub._id %>/reapprove"
-                    method="POST"
-                    data-confirm="Re-approve this rejected KYC submission and grant full trading portal access?"
-                    data-confirm-title="Re-Approve KYC Verification"
-                    data-confirm-btn="Yes, Re-Approve"
-                  >
-                    <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
-                    <button type="submit" class="btn-primary btn-sm">Re-Approve</button>
-                  </form>
-                <% } else { %>
-                  <span style="color:var(--pages-text3); font-size:0.78rem;">Closed</span>
-                <% } %>
+                      <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
+                      <input
+                        type="text"
+                        name="rejectionReason"
+                        class="form-input ps-revoke-input"
+                        placeholder="Revocation reason..."
+                        maxlength="500"
+                        required
+                      >
+                      <button type="submit" class="btn-secondary btn-sm">Revoke / Reject</button>
+                    </form>
+                  <% } else if (sub.status === 'rejected') { %>
+                    <form
+                      action="/admin/kyc-requests/<%= sub._id %>/reapprove"
+                      method="POST"
+                      data-confirm="Re-approve this rejected KYC submission and grant full trading portal access?"
+                      data-confirm-title="Re-Approve KYC Verification"
+                      data-confirm-btn="Yes, Re-Approve"
+                    >
+                      <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
+                      <button type="submit" class="btn-primary btn-sm">Re-Approve</button>
+                    </form>
+                  <% } else if (!_cdMissingOptional) { %>
+                    <span style="color:var(--pages-text3); font-size:0.78rem;">Closed</span>
+                  <% } %>
+                </div>
               </td>
             </tr>
           <% }) %>
