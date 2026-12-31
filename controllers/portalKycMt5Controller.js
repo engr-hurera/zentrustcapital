@@ -245,6 +245,15 @@ exports.postKycSubmission = async (req, res, next) => {
       const prevReason = String(
         latestRejectedSub.docRejectionReason || latestRejectedSub.rejectionReason || ""
       ).trim().slice(0, 300);
+      let prevAdminName = "";
+      if (latestRejectedSub.reviewedBy) {
+        const revAdmin = await User.findById(latestRejectedSub.reviewedBy)
+          .select("fullName")
+          .lean();
+        prevAdminName = String(revAdmin?.fullName || "").trim().slice(0, 160);
+      }
+      const prevUploadedAt =
+        latestRejectedSub.updatedAt || latestRejectedSub.createdAt || null;
 
       for (const docKey of selectiveRejectedDocs) {
         const meta = DOC_MAP[docKey];
@@ -256,6 +265,8 @@ exports.postKycSubmission = async (req, res, next) => {
             docType: docKey,
             filename: oldFilename,
             rejectionReason: prevReason,
+            rejectedByAdminName: prevAdminName,
+            originallyUploadedAt: prevUploadedAt,
             archivedAt: new Date(),
           });
         }
@@ -271,6 +282,9 @@ exports.postKycSubmission = async (req, res, next) => {
       latestRejectedSub.additionalDocsNote = "";
       latestRejectedSub.autoReminderEnabled = false;
       latestRejectedSub.lastReminderSentAt = null;
+      latestRejectedSub.rejectionAutoReminderEnabled = false;
+      latestRejectedSub.rejectionLastReminderSentAt = null;
+      latestRejectedSub.rejectionReminderCount = 0;
       latestRejectedSub.status = "pending";
       await latestRejectedSub.save();
 
@@ -386,6 +400,8 @@ exports.postKycSubmission = async (req, res, next) => {
             docType: entry.docType,
             filename: String(entry.filename).trim(),
             rejectionReason: String(entry.rejectionReason || "").trim().slice(0, 300),
+            rejectedByAdminName: String(entry.rejectedByAdminName || "").trim().slice(0, 160),
+            originallyUploadedAt: entry.originallyUploadedAt || null,
             archivedAt: entry.archivedAt || new Date(),
           });
         }
@@ -393,6 +409,15 @@ exports.postKycSubmission = async (req, res, next) => {
       const fullPrevReason = String(
         latestRejectedSub.rejectionReason || latestRejectedSub.docRejectionReason || ""
       ).trim().slice(0, 300);
+      let fullPrevAdminName = "";
+      if (latestRejectedSub.reviewedBy) {
+        const revAdmin = await User.findById(latestRejectedSub.reviewedBy)
+          .select("fullName")
+          .lean();
+        fullPrevAdminName = String(revAdmin?.fullName || "").trim().slice(0, 160);
+      }
+      const fullPrevUploadedAt =
+        latestRejectedSub.updatedAt || latestRejectedSub.createdAt || null;
       const archivedNow = new Date();
       const prevPairs = [
         ["front", latestRejectedSub.frontImageFile],
@@ -407,6 +432,8 @@ exports.postKycSubmission = async (req, res, next) => {
             docType: docKey,
             filename: cleanOld,
             rejectionReason: fullPrevReason,
+            rejectedByAdminName: fullPrevAdminName,
+            originallyUploadedAt: fullPrevUploadedAt,
             archivedAt: archivedNow,
           });
         }
@@ -1816,6 +1843,9 @@ exports.postRejectKyc = async (req, res, next) => {
           lastReminderSentAt: null,
           rejectedDocs: [],
           docRejectionReason: "",
+          rejectionAutoReminderEnabled: false,
+          rejectionLastReminderSentAt: null,
+          rejectionReminderCount: 0,
           reviewedBy: req.user._id,
           reviewedAt: new Date(),
         },
@@ -1993,6 +2023,9 @@ exports.postRejectSpecificKycDocs = async (req, res, next) => {
     submission.docRejectionReason = reason;
     submission.status = "rejected";
     submission.rejectionReason = reason;
+    submission.rejectionLastReminderSentAt = new Date();
+    submission.rejectionReminderCount =
+      Number(submission.rejectionReminderCount || 0) + 1;
     submission.reviewedBy = req.user._id;
     submission.reviewedAt = new Date();
     await submission.save();
@@ -2139,6 +2172,9 @@ exports.postReapproveKyc = async (req, res, next) => {
           rejectionReason: "",
           rejectedDocs: [],
           docRejectionReason: "",
+          rejectionAutoReminderEnabled: false,
+          rejectionLastReminderSentAt: null,
+          rejectionReminderCount: 0,
           reviewedBy: req.user._id,
           reviewedAt: new Date(),
         },
@@ -2336,6 +2372,9 @@ exports.postRevokeKyc = async (req, res, next) => {
           lastReminderSentAt: null,
           rejectedDocs: [],
           docRejectionReason: "",
+          rejectionAutoReminderEnabled: false,
+          rejectionLastReminderSentAt: null,
+          rejectionReminderCount: 0,
           reviewedBy: req.user._id,
           reviewedAt: new Date(),
         },
@@ -3410,6 +3449,198 @@ exports.postToggleKycAutoReminder = async (req, res, next) => {
       nextEnabled
         ? "Auto-Remind every 12h (max 3x) enabled."
         : "Auto-Remind disabled."
+    );
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postSendKycRejectionReminder = async (req, res, next) => {
+  const rawReturnTo =
+    typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
+  const safeBaseRedirect = /^\/admin\/clients\/[a-f0-9]{24}$/i.test(rawReturnTo)
+    ? rawReturnTo
+    : "/admin/kyc-requests";
+  const redirectWith = (key, msg) =>
+    res.redirect(`${safeBaseRedirect}?${key}=${encodeURIComponent(msg)}`);
+
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return redirectWith("error", "Invalid KYC submission ID.");
+    }
+
+    const submission = await KycSubmission.findById(idCheck.value).populate(
+      "user",
+      "fullName email clientUid"
+    );
+    if (!submission) {
+      return redirectWith("error", "KYC submission not found.");
+    }
+
+    const REJ_DOC_LABELS = {
+      front: "ID Front",
+      back: "ID Back",
+      selfie: "Selfie Holding ID",
+      address: "Proof of Address",
+    };
+    const rejDocs = (Array.isArray(submission.rejectedDocs)
+      ? submission.rejectedDocs
+      : []
+    ).filter((k) => Boolean(REJ_DOC_LABELS[k]));
+
+    if (submission.status !== "rejected" || rejDocs.length === 0) {
+      return redirectWith(
+        "error",
+        "No rejected documents are pending re-upload on this KYC submission."
+      );
+    }
+
+    const rejectedSummary = rejDocs.map((k) => REJ_DOC_LABELS[k]).join(", ");
+    const reason = String(
+      submission.docRejectionReason || submission.rejectionReason || "Please upload a clearer document."
+    ).trim();
+    const targetUser = submission.user || null;
+
+    submission.rejectionLastReminderSentAt = new Date();
+    submission.rejectionReminderCount =
+      Number(submission.rejectionReminderCount || 0) + 1;
+    await submission.save();
+
+    const tasks = [
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "ADMIN_KYC_REJECTION_REMINDER_SENT",
+        targetType: "KycSubmission",
+        targetId: submission._id,
+        details: `Sent re-upload reminder #${submission.rejectionReminderCount} for rejected doc(s): ${rejectedSummary}. Reason: ${reason}`,
+      }),
+    ];
+
+    if (targetUser && targetUser._id) {
+      tasks.push(
+        createSafeNotification({
+          user: targetUser._id,
+          title: "KYC Re-Upload Reminder",
+          message: `Reminder: Please re-upload ${rejectedSummary}. Reason: ${reason}`,
+          type: "kyc",
+          link: "/portal/kyc",
+        }),
+        createSafeClientSecurityEvent({
+          user: targetUser._id,
+          severity: "warning",
+          title: "Reminder: Re-upload rejected KYC document(s)",
+          message: `Compliance sent a reminder for: ${rejectedSummary}. Reason: ${reason}`,
+          learningTip: "Your other valid documents stay on file — only re-upload the rejected file(s) in /portal/kyc.",
+          ipAddress: extractClientIp(req),
+        })
+      );
+    }
+
+    await Promise.all(tasks);
+
+    let emailWarning = false;
+    if (targetUser && targetUser.email) {
+      try {
+        await sendEmail({
+          to: targetUser.email,
+          subject: `Reminder: Re-Upload Rejected KYC Document(s) — ${getSiteName() || "Client Portal"}`,
+          html: buildInstitutionalEmail({
+            eyebrow: "Compliance Reminder",
+            heading: "Action Required: Re-Upload Rejected Document(s)",
+            greeting: `Hello ${targetUser.fullName || "Client"},`,
+            intro: `This is a reminder from our compliance team that we still need replacement file(s) for: ${rejectedSummary}.`,
+            highlightLabel: "Reason",
+            highlightValue: reason,
+            highlightTone: "danger",
+            rows: [
+              { label: "Client UID", value: targetUser.clientUid || "—", mono: true },
+              { label: "Rejected Document(s)", value: rejectedSummary },
+              { label: "Other Valid Docs", value: "Kept on file — no re-upload needed" },
+            ],
+            ctaLabel: "Re-Upload Rejected Document(s) →",
+            ctaUrl: "/portal/kyc",
+            note: "Upload only the rejected file(s) listed above to resume your KYC review.",
+          }),
+        });
+      } catch (emailErr) {
+        emailWarning = true;
+        console.error(
+          "[KYC Rejection Reminder Email Error]",
+          emailErr?.message || emailErr,
+          emailErr?.brevoResponse ? JSON.stringify(emailErr.brevoResponse) : ""
+        );
+      }
+    }
+
+    const msg = emailWarning
+      ? `Re-upload reminder sent in-app for ${rejectedSummary} (email could not be delivered via Brevo).`
+      : `Re-upload reminder sent for ${rejectedSummary}.`;
+    return redirectWith("success", msg);
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postToggleKycRejectionAutoReminder = async (req, res, next) => {
+  const rawReturnTo =
+    typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
+  const safeBaseRedirect = /^\/admin\/clients\/[a-f0-9]{24}$/i.test(rawReturnTo)
+    ? rawReturnTo
+    : "/admin/kyc-requests";
+  const redirectWith = (key, msg) =>
+    res.redirect(`${safeBaseRedirect}?${key}=${encodeURIComponent(msg)}`);
+
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return redirectWith("error", "Invalid KYC submission ID.");
+    }
+
+    const submission = await KycSubmission.findById(idCheck.value);
+    if (!submission) {
+      return redirectWith("error", "KYC submission not found.");
+    }
+
+    const nextEnabled = !Boolean(submission.rejectionAutoReminderEnabled);
+    if (nextEnabled) {
+      const hasRejectedDocs =
+        submission.status === "rejected" &&
+        Array.isArray(submission.rejectedDocs) &&
+        submission.rejectedDocs.length > 0;
+      if (!hasRejectedDocs) {
+        return redirectWith(
+          "error",
+          "Auto-remind can only be enabled when specific documents are rejected and awaiting re-upload."
+        );
+      }
+      if (Number(submission.rejectionReminderCount || 0) >= 4) {
+        return redirectWith(
+          "error",
+          "Maximum of 3 automated reminders already reached. Use Send Re-Upload Reminder manually."
+        );
+      }
+      if (!submission.rejectionLastReminderSentAt) {
+        submission.rejectionLastReminderSentAt = new Date();
+      }
+    }
+
+    submission.rejectionAutoReminderEnabled = nextEnabled;
+    await submission.save();
+
+    await createSafeAuditLog({
+      actor: req.user._id,
+      action: "ADMIN_KYC_REJECTION_AUTO_REMINDER_TOGGLED",
+      targetType: "KycSubmission",
+      targetId: submission._id,
+      details: `${nextEnabled ? "Enabled" : "Disabled"} 12-hour rejection auto-reminder for KYC submission ${submission._id}.`,
+    });
+
+    return redirectWith(
+      "success",
+      nextEnabled
+        ? "Rejected-doc Auto-Remind every 12h (max 3x) enabled."
+        : "Rejected-doc Auto-Remind disabled."
     );
   } catch (error) {
     return next(error);

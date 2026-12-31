@@ -166,6 +166,125 @@ async function runKycAutoRemindersOnce() {
       }
     }
 
+    const REJ_DOC_LABELS = {
+      front: "ID Front",
+      back: "ID Back",
+      selfie: "Selfie Holding ID",
+      address: "Proof of Address",
+    };
+
+    const dueRejectedSubmissions = await KycSubmission.find({
+      status: "rejected",
+      "rejectedDocs.0": { $exists: true },
+      rejectionAutoReminderEnabled: true,
+      rejectionReminderCount: { $lt: MAX_REMINDER_COUNT },
+      rejectionLastReminderSentAt: { $lte: cutoff },
+    }).populate("user", "fullName email clientUid");
+
+    for (const submission of dueRejectedSubmissions) {
+      processed += 1;
+      try {
+        const rejDocs = (Array.isArray(submission.rejectedDocs)
+          ? submission.rejectedDocs
+          : []
+        ).filter((docKey) => Boolean(REJ_DOC_LABELS[docKey]));
+
+        if (rejDocs.length === 0) {
+          submission.rejectionAutoReminderEnabled = false;
+          await submission.save();
+          continue;
+        }
+
+        const rejectedSummary = rejDocs.map((k) => REJ_DOC_LABELS[k]).join(", ");
+        const rejReason = String(
+          submission.docRejectionReason || submission.rejectionReason || "Please upload a clearer document."
+        ).trim();
+        const targetUser = submission.user || null;
+
+        if (targetUser && targetUser.email) {
+          try {
+            await sendEmail({
+              to: targetUser.email,
+              subject: "Reminder: Please Re-Upload Your Rejected KYC Document(s)",
+              html: buildInstitutionalEmail({
+                eyebrow: "Compliance Reminder",
+                heading: "Action Required: Re-Upload Rejected Document(s)",
+                greeting: `Hello ${targetUser.fullName || "Client"},`,
+                intro: `This is an automated reminder that we are still awaiting your replacement upload for the following rejected KYC document(s): ${rejectedSummary}.`,
+                highlightLabel: "Reason",
+                highlightValue: rejReason,
+                highlightTone: "danger",
+                rows: [
+                  { label: "Client UID", value: targetUser.clientUid || "—", mono: true },
+                  { label: "Rejected Document(s)", value: rejectedSummary },
+                  { label: "Other Valid Docs", value: "Kept on file — no re-upload needed" },
+                ],
+                ctaLabel: "Re-Upload Rejected Document(s) →",
+                ctaUrl: "/portal/kyc",
+                note: "Only upload the rejected file(s) listed above so compliance can complete your review promptly.",
+              }),
+            });
+          } catch (emailErr) {
+            console.error(
+              "[KYC Rejection Auto-Reminder Email Error]",
+              emailErr?.message || emailErr,
+              emailErr?.brevoResponse ? JSON.stringify(emailErr.brevoResponse) : ""
+            );
+          }
+        }
+
+        if (targetUser && targetUser._id) {
+          await Promise.all([
+            Notification.create({
+              user: targetUser._id,
+              title: "KYC Re-Upload Reminder",
+              message: `Please re-upload: ${rejectedSummary}. Reason: ${rejReason}`,
+              type: "kyc",
+              link: "/portal/kyc",
+            }).catch((err) => {
+              console.error("[KYC Rejection Auto-Reminder Notification Error]", err.message);
+            }),
+            createSafeClientSecurityEvent({
+              user: targetUser._id,
+              severity: "warning",
+              title: "Reminder: Re-upload rejected KYC document(s)",
+              message: `Automated reminder: please re-upload ${rejectedSummary}. Reason: ${rejReason}`,
+              learningTip: "Your other valid documents stay on file — only re-upload the rejected file(s) in /portal/kyc.",
+            }),
+          ]);
+        }
+
+        const nextRejCount = Number(submission.rejectionReminderCount || 0) + 1;
+        submission.rejectionLastReminderSentAt = new Date();
+        submission.rejectionReminderCount = nextRejCount;
+        if (nextRejCount >= MAX_REMINDER_COUNT) {
+          submission.rejectionAutoReminderEnabled = false;
+        }
+        await submission.save();
+
+        const actorId = await resolveSystemActorId(submission);
+        if (actorId) {
+          await AuditLog.create({
+            actor: actorId,
+            action: "SYSTEM_KYC_REJECTION_AUTO_REMINDER",
+            targetType: "KycSubmission",
+            targetId: String(submission._id),
+            details: `Sent automated 12h KYC rejection reminder #${nextRejCount} for ${rejectedSummary} to user ${targetUser?._id || "unknown"}.`,
+          }).catch((err) => {
+            console.error("[KYC Rejection Auto-Reminder AuditLog Error]", err.message);
+          });
+        }
+
+        sent += 1;
+      } catch (itemErr) {
+        console.error(
+          "[KYC Rejection Auto-Reminder Item Error]",
+          String(submission._id),
+          itemErr?.message || itemErr
+        );
+      }
+    }
+
     return { skipped: false, processed, sent };
   } finally {
     isRunning = false;

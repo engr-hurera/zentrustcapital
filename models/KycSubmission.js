@@ -101,6 +101,21 @@ const kycSubmissionSchema = new mongoose.Schema(
       maxlength: 300,
     },
 
+    rejectionLastReminderSentAt: {
+      type: Date,
+      default: null,
+    },
+
+    rejectionReminderCount: {
+      type: Number,
+      default: 0,
+    },
+
+    rejectionAutoReminderEnabled: {
+      type: Boolean,
+      default: false,
+    },
+
     previousDocuments: [
       {
         docType: {
@@ -117,6 +132,16 @@ const kycSubmissionSchema = new mongoose.Schema(
           default: "",
           trim: true,
           maxlength: 300,
+        },
+        rejectedByAdminName: {
+          type: String,
+          default: "",
+          trim: true,
+          maxlength: 160,
+        },
+        originallyUploadedAt: {
+          type: Date,
+          default: null,
         },
         archivedAt: {
           type: Date,

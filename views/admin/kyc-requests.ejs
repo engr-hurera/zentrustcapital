@@ -181,12 +181,34 @@
               : [];
             const _fmtPkt = (d) => {
               if (!d) return '—';
+              const dt = new Date(d);
+              if (Number.isNaN(dt.getTime())) return '—';
               try {
-                return `${new Date(d).toLocaleString('en-US', { timeZone: 'Asia/Karachi', year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true })} PKT`;
+                const parts = {};
+                for (const p of new Intl.DateTimeFormat('en-US', {
+                  timeZone: 'Asia/Karachi',
+                  weekday: 'long',
+                  month: 'short',
+                  day: '2-digit',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: true,
+                }).formatToParts(dt)) {
+                  parts[p.type] = p.value;
+                }
+                const period = (parts.dayPeriod || '').toUpperCase();
+                return `${parts.weekday}, ${parts.month} ${parts.day}, ${parts.year} · ${parts.hour}:${parts.minute} ${period} PKT`;
               } catch (_) {
                 return _fmtDt(d);
               }
             };
+            const _unrejectedUploaded = [
+              { key: 'front', label: 'ID Front', file: sub.frontImageFile },
+              { key: 'back', label: 'ID Back', file: sub.backImageFile },
+              { key: 'selfie', label: 'Selfie', file: sub.selfieImageFile },
+              { key: 'address', label: 'Address Proof', file: sub.addressProofFile },
+            ].filter((item) => Boolean(item.file) && !_rejDocsList.includes(item.key));
           %>
           <% if (_prevDocsRaw.length > 0) { %>
             <details class="ps-prev-docs-box">
@@ -204,9 +226,12 @@
                         <img src="<%= _pUrl %>" alt="<%= _pLabel %>" loading="lazy">
                       </a>
                     <% } %>
-                    <div class="ps-prev-doc-time ps-mono">Archived: <%= _fmtPkt(pDoc.archivedAt) %></div>
+                    <div class="ps-prev-doc-time ps-mono"><strong>Archived / Replaced:</strong> <%= _fmtPkt(pDoc.archivedAt) %></div>
+                    <% if (pDoc.rejectedByAdminName) { %>
+                      <div class="ps-prev-doc-time"><strong>Rejected By:</strong> <%= pDoc.rejectedByAdminName %></div>
+                    <% } %>
                     <% if (pDoc.rejectionReason) { %>
-                      <div class="ps-prev-doc-reason"><%= pDoc.rejectionReason %></div>
+                      <div class="ps-prev-doc-reason"><strong>Reason:</strong> <%= pDoc.rejectionReason %></div>
                     <% } %>
                     <a href="<%= _pUrl %>" class="doc-link js-proof-preview" data-proof-url="<%= _pUrl %>" data-proof-title="<%= _pTitle %>">
                       <%= _pIsPdf ? 'Preview PDF' : 'View Full Size' %>
@@ -235,13 +260,31 @@
                 </form>
               <% } %>
 
+              <% if (_st === 'rejected' && _rejDocsList.length > 0) { %>
+                <div class="ps-kyc-reminder-box">
+                  <span class="ps-kyc-doc-bad-pill">Rejected: <%= _rejDocsList.map((d) => _rejDocLabelsMap[d]).join(', ') %></span>
+                  <span class="ps-kyc-reminder-meta ps-mono">
+                    Last Reminder: <strong><%= sub.rejectionLastReminderSentAt ? _fmtPkt(sub.rejectionLastReminderSentAt) : 'Not sent yet' %></strong><% if (Number(sub.rejectionReminderCount || 0) > 0) { %> · <%= Number(sub.rejectionReminderCount) %> sent<% } %>
+                  </span>
+                  <form action="/admin/kyc-requests/<%= sub._id %>/send-rejection-reminder" method="POST" class="ps-req-docs-form">
+                    <button type="submit" class="btn-secondary btn-sm">Send Re-Upload Reminder</button>
+                  </form>
+                  <form action="/admin/kyc-requests/<%= sub._id %>/toggle-rejection-auto-reminder" method="POST" class="ps-auto-remind-form">
+                    <button type="submit" class="ps-auto-remind-btn<%= sub.rejectionAutoReminderEnabled ? ' is-on' : '' %>">
+                      <span><%= sub.rejectionAutoReminderEnabled ? '☑' : '☐' %></span>
+                      <span>Auto-Remind every 12h (max 3x): <%= sub.rejectionAutoReminderEnabled ? 'ON' : 'OFF' %></span>
+                    </button>
+                  </form>
+                </div>
+              <% } %>
+
               <% if (_hasActiveRequested || _hasUnreqMissing) { %>
                 <div class="ps-kyc-controls-stack">
                   <% if (_hasActiveRequested) { %>
                     <div class="ps-kyc-reminder-box">
                       <span class="ps-docs-req-badge"><%= _reqBadgeText %></span>
                       <span class="ps-kyc-reminder-meta ps-mono">
-                        Last Reminder: <strong><%= sub.lastReminderSentAt ? _fmtDt(sub.lastReminderSentAt) : 'Not sent yet' %></strong><% if (Number(sub.reminderCount || 0) > 0) { %> · <%= Number(sub.reminderCount) %> sent<% } %>
+                        Last Reminder: <strong><%= sub.lastReminderSentAt ? _fmtPkt(sub.lastReminderSentAt) : 'Not sent yet' %></strong><% if (Number(sub.reminderCount || 0) > 0) { %> · <%= Number(sub.reminderCount) %> sent<% } %>
                       </span>
                       <form action="/admin/kyc-requests/<%= sub._id %>/send-reminder" method="POST" class="ps-req-docs-form">
                         <% if (_effReqDocs.includes('selfie')) { %>
@@ -277,21 +320,12 @@
               <% } %>
             </div>
 
-            <% if (_st === 'pending' || _st === 'approved' || _st === 'rejected') { %>
+            <% if ((_st === 'pending' || _st === 'approved' || _st === 'rejected') && _unrejectedUploaded.length > 0) { %>
               <form action="/admin/kyc-requests/<%= sub._id %>/reject-docs" method="POST" class="ps-reject-docs-panel">
                 <span class="ps-reject-docs-title">Reject Specific Doc(s):</span>
-                <% if (sub.frontImageFile) { %>
-                  <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="front"> ID Front<% if (_rejDocsList.includes('front')) { %><span class="ps-rej-already-tag">(rejected)</span><% } %></label>
-                <% } %>
-                <% if (sub.backImageFile) { %>
-                  <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="back"> ID Back<% if (_rejDocsList.includes('back')) { %><span class="ps-rej-already-tag">(rejected)</span><% } %></label>
-                <% } %>
-                <% if (sub.selfieImageFile) { %>
-                  <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="selfie"> Selfie<% if (_rejDocsList.includes('selfie')) { %><span class="ps-rej-already-tag">(rejected)</span><% } %></label>
-                <% } %>
-                <% if (sub.addressProofFile) { %>
-                  <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="address"> Address Proof<% if (_rejDocsList.includes('address')) { %><span class="ps-rej-already-tag">(rejected)</span><% } %></label>
-                <% } %>
+                <% _unrejectedUploaded.forEach((docOpt) => { %>
+                  <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="<%= docOpt.key %>"> <%= docOpt.label %></label>
+                <% }) %>
                 <input type="text" name="reason" class="form-input ps-reject-docs-reason" placeholder="e.g., ID Back is blurry — please upload a clearer photo" maxlength="300" required>
                 <button type="submit" class="btn-secondary btn-sm">Reject Selected Doc(s)</button>
               </form>
