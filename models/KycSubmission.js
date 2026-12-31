@@ -88,6 +88,19 @@ const kycSubmissionSchema = new mongoose.Schema(
       default: false,
     },
 
+    rejectedDocs: {
+      type: [String],
+      enum: ["front", "back", "selfie", "address"],
+      default: [],
+    },
+
+    docRejectionReason: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 300,
+    },
+
     reviewedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

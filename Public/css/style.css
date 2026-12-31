@@ -538,7 +538,7 @@ nav span {
   background-color: var(--white-to-ink3) !important;
 }
 
-nav span:hover>.drop-down {
+nav.main span:hover>.drop-down {
   display: flex;
   background-color: var(--drop-down-bg);
   animation-name: dropdownAnimation;
@@ -579,14 +579,14 @@ nav span li:nth-child(3) {
 }
 
 
-nav span:hover {
+nav.main span:hover {
   display: flex;
   width: 9vw;
   height: 4vh;
   background-color: var(--sage);
 }
 
-nav span:hover>a:nth-child(1) {
+nav.main span:hover>a:nth-child(1) {
   font-weight: 900;
   /* border: 1px solid var(--mist); */
   background: none !important;

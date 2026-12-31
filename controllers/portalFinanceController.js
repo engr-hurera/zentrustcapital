@@ -2091,7 +2091,7 @@ exports.getLiveStateApi = async (req, res, next) => {
         .lean(),
       KycSubmission.findOne({ user: userId })
         .sort({ createdAt: -1 })
-        .select("status updatedAt createdAt additionalDocsRequested requestedDocs")
+        .select("status updatedAt createdAt additionalDocsRequested requestedDocs rejectedDocs")
         .lean(),
     ]);
 
@@ -2164,6 +2164,11 @@ exports.getLiveStateApi = async (req, res, next) => {
     const kycSubmissionSignature = latestKyc
       ? `${String(latestKyc.status || "")}:${toTs(latestKyc)}:${latestKyc.additionalDocsRequested ? 1 : 0}:${(
           Array.isArray(latestKyc.requestedDocs) ? latestKyc.requestedDocs : []
+        )
+          .filter(Boolean)
+          .sort()
+          .join(",")}:${(
+          Array.isArray(latestKyc.rejectedDocs) ? latestKyc.rejectedDocs : []
         )
           .filter(Boolean)
           .sort()

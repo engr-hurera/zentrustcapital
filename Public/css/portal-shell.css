@@ -144,6 +144,7 @@ body.portal-body *::after {
   left: 0;
   bottom: 0;
   width: var(--ps-sidebar-w);
+  overflow-x: hidden;
   background: var(--ps-chrome);
   border-right: 1px solid var(--ps-border);
   display: flex;
@@ -291,6 +292,10 @@ body.portal-body *::after {
   display: inline;
   width: auto;
   height: auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: transparent;
   background-color: transparent;
   color: inherit;
@@ -4100,59 +4105,76 @@ body.portal-body tr.ps-row-highlight {
 
 
 /* ── LIVE ADMIN & CLIENT SIDEBAR BADGES & NON-DISRUPTIVE SYNC BANNER ── */
-body.portal-body .ps-nav-badge {
+body.portal-body .ps-sidebar nav span:hover {
+  width: auto;
+  height: auto;
+  background-color: transparent;
+}
+body.portal-body .ps-nav-badge,
+body.portal-body .ps-nav-badge:hover,
+body.portal-body .ps-nav-link:hover .ps-nav-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   margin-left: auto;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
+  width: auto !important;
+  min-width: 20px !important;
+  height: 20px !important;
+  padding: 0 6px !important;
   border-radius: 999px;
-  background: var(--ps-gold, #d4af37);
-  color: #0d1526;
+  background: var(--ps-gold, #d4af37) !important;
+  color: #0d1526 !important;
   font-size: 0.7rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1;
   text-align: center;
   letter-spacing: 0.01em;
-  flex-shrink: 0;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
   box-sizing: border-box;
 }
-body.portal-body .ps-nav-badge.ps-nav-badge--danger {
-  background: #dc2626;
-  color: #ffffff;
+body.portal-body .ps-nav-badge.ps-nav-badge--danger,
+body.portal-body .ps-nav-badge.ps-nav-badge--danger:hover,
+body.portal-body .ps-nav-link:hover .ps-nav-badge.ps-nav-badge--danger {
+  background: #dc2626 !important;
+  color: #ffffff !important;
 }
 body.portal-body .ps-nav-badge[hidden] {
   display: none !important;
 }
-body.portal-body .ps-nav-badge-group {
+body.portal-body .ps-nav-badge-group,
+body.portal-body .ps-nav-badge-group:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  width: auto !important;
+  height: auto !important;
   margin-left: auto;
   flex-shrink: 0;
+  background: transparent !important;
 }
 body.portal-body .ps-nav-badge-group .ps-nav-badge {
   margin-left: 0;
 }
-body.portal-body .ps-nav-new-tag {
+body.portal-body .ps-nav-new-tag,
+body.portal-body .ps-nav-new-tag:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 18px;
-  padding: 0 5px;
+  width: auto !important;
+  height: 18px !important;
+  padding: 0 5px !important;
   border-radius: 4px;
-  background: rgba(212, 175, 55, 0.16);
+  background: rgba(212, 175, 55, 0.16) !important;
   border: 1px solid rgba(212, 175, 55, 0.55);
-  color: var(--ps-gold, #d4af37);
+  color: var(--ps-gold, #d4af37) !important;
   font-size: 0.62rem;
   font-weight: 800;
   letter-spacing: 0.05em;
   line-height: 1;
   text-transform: uppercase;
-  white-space: nowrap;
+  white-space: nowrap !important;
   flex-shrink: 0;
   box-sizing: border-box;
 }
@@ -5366,3 +5388,61 @@ body.portal-body .ps-kyc-reject-reason {
   border-left: 3px solid #ef4444;
   color: var(--ps-text) !important;
 }
+
+/* ── SELECTIVE PER-DOCUMENT KYC REJECTION ── */
+body.portal-body .ps-reject-docs-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.34);
+  background: rgba(239, 68, 68, 0.06);
+  width: 100%;
+  box-sizing: border-box;
+}
+body.portal-body .ps-reject-docs-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #f87171;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+body.portal-body .ps-reject-docs-reason {
+  min-width: 190px;
+  flex: 1 1 210px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+}
+body.portal-body .ps-kyc-verified-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+body.portal-body .ps-kyc-doc-ok-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.1);
+  color: var(--ps-emerald, #10b981);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+body.portal-body .ps-kyc-doc-bad-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+

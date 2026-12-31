@@ -707,6 +707,12 @@ portalRouter.post(
   portalController.postRejectKyc
 );
 portalRouter.post(
+  "/admin/kyc-requests/:id/reject-docs",
+  isAuthenticated,
+  isRole("admin"),
+  portalController.postRejectSpecificKycDocs
+);
+portalRouter.post(
   "/admin/kyc-requests/:id/reapprove",
   isAuthenticated,
   isRole("admin"),

@@ -429,13 +429,40 @@
                       <% } %>
                     </div>
                   <% } %>
+                  <%
+                    const _cdRejMap = { front: 'ID Front', back: 'ID Back', selfie: 'Selfie', address: 'Address Proof' };
+                    const _cdRejDocs = Array.isArray(sub.rejectedDocs) ? sub.rejectedDocs.filter((d) => _cdRejMap[d]) : [];
+                  %>
+                  <% if (sub.status === 'rejected' && _cdRejDocs.length > 0) { %>
+                    <span class="ps-kyc-doc-bad-pill">Rejected: <%= _cdRejDocs.map((d) => _cdRejMap[d]).join(', ') %></span>
+                  <% } %>
+                  <% if (sub.status === 'pending' || sub.status === 'approved') { %>
+                    <form action="/admin/kyc-requests/<%= sub._id %>/reject-docs" method="POST" class="ps-reject-docs-panel">
+                      <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
+                      <span class="ps-reject-docs-title">Reject Specific Doc(s):</span>
+                      <% if (sub.frontImageFile) { %>
+                        <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="front"> ID Front</label>
+                      <% } %>
+                      <% if (sub.backImageFile) { %>
+                        <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="back"> ID Back</label>
+                      <% } %>
+                      <% if (sub.selfieImageFile) { %>
+                        <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="selfie"> Selfie</label>
+                      <% } %>
+                      <% if (sub.addressProofFile) { %>
+                        <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="address"> Address Proof</label>
+                      <% } %>
+                      <input type="text" name="reason" class="form-input ps-reject-docs-reason" placeholder="e.g., ID Back is blurry — please upload a clearer photo" maxlength="300" required>
+                      <button type="submit" class="btn-secondary btn-sm">Reject Selected Doc(s)</button>
+                    </form>
+                  <% } %>
                   <% if (sub.status === 'pending') { %>
                     <form action="/admin/kyc-requests/<%= sub._id %>/approve" method="POST">
                       <button type="submit" class="btn-primary btn-sm">Approve KYC</button>
                     </form>
                     <form action="/admin/kyc-requests/<%= sub._id %>/reject" method="POST" class="ps-revoke-form">
-                      <input type="text" name="rejectionReason" class="form-input ps-revoke-input" placeholder="Rejection reason..." maxlength="500" required>
-                      <button type="submit" class="btn-secondary btn-sm">Reject</button>
+                      <input type="text" name="rejectionReason" class="form-input ps-revoke-input" placeholder="Full rejection reason..." maxlength="500" required>
+                      <button type="submit" class="btn-secondary btn-sm">Reject Entire KYC</button>
                     </form>
                   <% } else if (sub.status === 'approved') { %>
                     <form
@@ -468,7 +495,7 @@
                       <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
                       <button type="submit" class="btn-primary btn-sm">Re-Approve</button>
                     </form>
-                  <% } else if (!_cdMissingOptional) { %>
+                  <% } else if (!_cdHasActiveReq && !_cdHasUnreq) { %>
                     <span style="color:var(--pages-text3); font-size:0.78rem;">Closed</span>
                   <% } %>
                 </div>

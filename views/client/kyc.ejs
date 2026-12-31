@@ -33,6 +33,21 @@
   <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
 <% } %>
 
+<%
+  const _rejDocMeta = [
+    { key: 'front', field: 'frontImage', label: 'ID Front Side', file: latestSubmission?.frontImageFile, hint: 'All four corners clearly visible (JPG, PNG, WEBP, or PDF · max 5MB).' },
+    { key: 'back', field: 'backImage', label: 'ID Back Side', file: latestSubmission?.backImageFile, hint: 'Back of CNIC or passport bio/signature page (max 5MB).' },
+    { key: 'selfie', field: 'selfieImage', label: 'Selfie Holding ID', file: latestSubmission?.selfieImageFile, hint: 'Clear photo of your face holding your ID (max 5MB).' },
+    { key: 'address', field: 'addressProof', label: 'Proof of Address', file: latestSubmission?.addressProofFile, hint: 'Utility bill or bank statement (max 5MB).' },
+  ];
+  const _rejDocKeys = (currentStatus === 'rejected' && latestSubmission && Array.isArray(latestSubmission.rejectedDocs))
+    ? latestSubmission.rejectedDocs.filter((d) => ['front', 'back', 'selfie', 'address'].includes(d))
+    : [];
+  const _isSelectiveReject = _rejDocKeys.length > 0;
+  const _rejDocItems = _rejDocMeta.filter((m) => _rejDocKeys.includes(m.key));
+  const _keptDocItems = _rejDocMeta.filter((m) => Boolean(m.file) && !_rejDocKeys.includes(m.key));
+%>
+
 <div class="portal-card">
   <div class="status-row">
     <div>
@@ -42,7 +57,23 @@
     <span class="status-pill status-<%= currentStatus %>"><%= currentStatus.replace('_', ' ') %></span>
   </div>
 
-  <% if (currentStatus === 'rejected') { %>
+  <% if (_isSelectiveReject) { %>
+    <div class="ps-kyc-reject-banner" role="alert">
+      <h3>Action Required — Re-Upload Rejected Document(s)</h3>
+      <p>Please replace only the rejected document(s) listed below. Your other uploaded documents remain safe on file.</p>
+      <% if (latestSubmission?.docRejectionReason || user?.kycRejectionReason) { %>
+        <p class="ps-kyc-reject-reason"><strong>Reason:</strong> <%= latestSubmission?.docRejectionReason || user.kycRejectionReason %></p>
+      <% } %>
+      <div class="ps-kyc-verified-list">
+        <% _rejDocItems.forEach((doc) => { %>
+          <span class="ps-kyc-doc-bad-pill">Rejected: <%= doc.label %></span>
+        <% }) %>
+        <% _keptDocItems.forEach((doc) => { %>
+          <span class="ps-kyc-doc-ok-pill">✓ <%= doc.label %> — Verified — No re-upload needed</span>
+        <% }) %>
+      </div>
+    </div>
+  <% } else if (currentStatus === 'rejected') { %>
     <div class="ps-kyc-reject-banner" role="alert">
       <h3>Verification Rejected — Please Try Again With Real Documents</h3>
       <p>Your previous verification submission could not be approved. Please review the reason below and submit clear, authentic documents to complete your verification.</p>
@@ -139,6 +170,27 @@
       <a href="/portal/settings" class="btn-secondary">Request Detail Change</a>
     </div>
   </div>
+<% } else if (_isSelectiveReject) { %>
+  <form action="/portal/kyc" method="POST" enctype="multipart/form-data" class="portal-card" novalidate>
+    <h2>Re-Upload Rejected Document(s)</h2>
+    <p class="portal-sub">Upload clear replacement file(s) only for the rejected item(s) below. All other verified documents remain on file.</p>
+
+    <div class="ps-grid-2">
+      <% _rejDocItems.forEach((doc) => { %>
+        <div class="upload-box">
+          <label for="reupload_<%= doc.field %>"><%= doc.label %> *</label>
+          <input type="file" id="reupload_<%= doc.field %>" name="<%= doc.field %>" class="form-input<%= _fe[doc.field] ? ' is-invalid' : '' %>" accept=".jpg,.jpeg,.png,.webp,.pdf" required aria-invalid="<%= _fe[doc.field] ? 'true' : 'false' %>">
+          <% if (_fe[doc.field]) { %><small class="field-error" data-field="<%= doc.field %>"><%= _fe[doc.field] %></small><% } %>
+          <div class="upload-hint"><%= doc.hint %></div>
+        </div>
+      <% }) %>
+    </div>
+
+    <div class="portal-actions">
+      <button type="submit" class="btn-primary">Submit Replacement Document(s)</button>
+      <a href="/portal/accounts" class="btn-secondary">View My MT5 Accounts</a>
+    </div>
+  </form>
 <% } else { %>
   <form action="/portal/kyc" method="POST" enctype="multipart/form-data" class="portal-card" novalidate>
     <h2>Trading Account Preferences</h2>

@@ -202,6 +202,107 @@ exports.postKycSubmission = async (req, res, next) => {
     const selfieFile = files.selfieImage?.[0];
     const addressFile = files.addressProof?.[0];
 
+    const latestRejectedSub =
+      user.kycStatus === "rejected"
+        ? await KycSubmission.findOne({ user: user._id, status: "rejected" })
+            .sort({ createdAt: -1 })
+        : null;
+    const selectiveRejectedDocs =
+      latestRejectedSub && Array.isArray(latestRejectedSub.rejectedDocs)
+        ? latestRejectedSub.rejectedDocs.filter((d) =>
+            ["front", "back", "selfie", "address"].includes(d)
+          )
+        : [];
+
+    if (latestRejectedSub && selectiveRejectedDocs.length > 0) {
+      const DOC_MAP = {
+        front: { field: "frontImage", prop: "frontImageFile", label: "ID Front Side", file: frontFile },
+        back: { field: "backImage", prop: "backImageFile", label: "ID Back Side", file: backFile },
+        selfie: { field: "selfieImage", prop: "selfieImageFile", label: "Selfie Holding ID", file: selfieFile },
+        address: { field: "addressProof", prop: "addressProofFile", label: "Proof of Address", file: addressFile },
+      };
+
+      const fieldErrors = {};
+      for (const docKey of selectiveRejectedDocs) {
+        const meta = DOC_MAP[docKey];
+        if (!meta.file) {
+          fieldErrors[meta.field] = `Please upload a replacement for ${meta.label}.`;
+        }
+      }
+
+      if (Object.keys(fieldErrors).length > 0) {
+        return renderKycView(req, res, {
+          statusCode: 422,
+          errorMessage: "Please upload replacement file(s) for all rejected document(s).",
+          fieldErrors,
+        });
+      }
+
+      const replacedLabels = [];
+      for (const docKey of selectiveRejectedDocs) {
+        const meta = DOC_MAP[docKey];
+        const key = await uploadToBunnyStorage(meta.file);
+        uploadedFiles.push(key);
+        latestRejectedSub[meta.prop] = key;
+        replacedLabels.push(meta.label);
+      }
+
+      latestRejectedSub.rejectedDocs = [];
+      latestRejectedSub.docRejectionReason = "";
+      latestRejectedSub.rejectionReason = "";
+      latestRejectedSub.additionalDocsRequested = false;
+      latestRejectedSub.requestedDocs = [];
+      latestRejectedSub.additionalDocsNote = "";
+      latestRejectedSub.autoReminderEnabled = false;
+      latestRejectedSub.lastReminderSentAt = null;
+      latestRejectedSub.status = "pending";
+      await latestRejectedSub.save();
+
+      user.kycStatus = "pending";
+      user.kycRejectionReason = "";
+      await user.save();
+
+      const clientLabel = user.clientUid || user.fullName || user.email || "Client";
+      const replacedText = replacedLabels.join(", ");
+      await Promise.all([
+        createSafeNotification({
+          user: user._id,
+          title: "KYC Documents Re-Submitted",
+          message: `Your replacement document(s) (${replacedText}) are now under review.`,
+          type: "kyc",
+          link: "/portal/kyc",
+        }),
+        notifyAdmins({
+          title: "KYC Rejected Docs Re-Uploaded",
+          message: `${clientLabel} replaced rejected KYC document(s): ${replacedText}.`,
+          type: "kyc",
+          link: `/admin/kyc-requests#item-${latestRejectedSub._id}`,
+        }),
+        createSafeAuditLog({
+          actor: user._id,
+          action: "KYC_REJECTED_DOCS_RESUBMITTED",
+          targetType: "KycSubmission",
+          targetId: latestRejectedSub._id,
+          details: `Replaced rejected KYC document(s): ${replacedText}.`,
+        }),
+      ]);
+
+      const appOrigin = process.env.APP_URL || `${req.protocol}://${req.get("host")}`;
+      void sendAdminAlertEmail({
+        subject: `KYC Re-Submission — ${user.clientUid || user.fullName || "Client"}`,
+        heading: "Rejected KYC Document(s) Re-Uploaded",
+        rows: [
+          { label: "Client Name", value: user.fullName || "—" },
+          { label: "Client UID", value: user.clientUid || "—" },
+          { label: "Replaced Document(s)", value: replacedText },
+        ],
+        actionPath: "/admin/kyc-requests",
+        baseUrl: appOrigin,
+      });
+
+      return res.redirect("/portal/kyc?submitted=1");
+    }
+
     const fieldErrors = {};
     if (!countryCheck.valid || !ALLOWED_COUNTRY_NAMES.has(country)) {
       fieldErrors.country = "Please select a valid country.";
@@ -1648,6 +1749,8 @@ exports.postRejectKyc = async (req, res, next) => {
           additionalDocsNote: "",
           autoReminderEnabled: false,
           lastReminderSentAt: null,
+          rejectedDocs: [],
+          docRejectionReason: "",
           reviewedBy: req.user._id,
           reviewedAt: new Date(),
         },
@@ -1738,6 +1841,178 @@ exports.postRejectKyc = async (req, res, next) => {
         ? "/admin/kyc-requests?rejected=1&emailWarning=1"
         : "/admin/kyc-requests?rejected=1"
     );
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postRejectSpecificKycDocs = async (req, res, next) => {
+  const rawReturnTo =
+    typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
+  const safeBaseRedirect = /^\/admin\/clients\/[a-f0-9]{24}$/i.test(rawReturnTo)
+    ? rawReturnTo
+    : "/admin/kyc-requests";
+  const redirectWith = (key, msg) =>
+    res.redirect(`${safeBaseRedirect}?${key}=${encodeURIComponent(msg)}`);
+
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return redirectWith("error", "Invalid KYC submission ID.");
+    }
+
+    const reasonCheck = sanitizeStrictText(req.body?.reason, {
+      min: 1,
+      max: 300,
+      allowNewlines: false,
+      rejectMarkup: true,
+    });
+    if (!reasonCheck.valid) {
+      return redirectWith(
+        "error",
+        reasonCheck.reason || "A clear reason is required when rejecting specific documents."
+      );
+    }
+    const reason = reasonCheck.value;
+
+    const submission = await KycSubmission.findById(idCheck.value).populate(
+      "user",
+      "fullName email clientUid"
+    );
+    if (!submission) {
+      return redirectWith("error", "KYC submission not found.");
+    }
+
+    const ALLOWED_REJECT_DOCS = ["front", "back", "selfie", "address"];
+    const DOC_LABELS = {
+      front: "ID Front",
+      back: "ID Back",
+      selfie: "Selfie Holding ID",
+      address: "Proof of Address",
+    };
+    const DOC_FILES = {
+      front: submission.frontImageFile,
+      back: submission.backImageFile,
+      selfie: submission.selfieImageFile,
+      address: submission.addressProofFile,
+    };
+
+    const rawRejected = Array.isArray(req.body?.rejectedDocs)
+      ? req.body.rejectedDocs
+      : typeof req.body?.rejectedDocs === "string"
+        ? [req.body.rejectedDocs]
+        : [];
+    const selectedDocs = [
+      ...new Set(
+        rawRejected
+          .map((item) => String(item || "").trim().toLowerCase())
+          .filter((item) => ALLOWED_REJECT_DOCS.includes(item) && Boolean(DOC_FILES[item]))
+      ),
+    ];
+
+    if (selectedDocs.length === 0) {
+      return redirectWith(
+        "error",
+        "Please select at least one uploaded document to reject."
+      );
+    }
+
+    submission.rejectedDocs = selectedDocs;
+    submission.docRejectionReason = reason;
+    submission.status = "rejected";
+    submission.rejectionReason = reason;
+    submission.additionalDocsRequested = false;
+    submission.requestedDocs = [];
+    submission.additionalDocsNote = "";
+    submission.autoReminderEnabled = false;
+    submission.lastReminderSentAt = null;
+    submission.reviewedBy = req.user._id;
+    submission.reviewedAt = new Date();
+    await submission.save();
+
+    const targetUser = submission.user || null;
+    if (targetUser && targetUser._id) {
+      await User.findByIdAndUpdate(targetUser._id, {
+        $set: {
+          kycStatus: "rejected",
+          kycRejectionReason: reason,
+        },
+      });
+    }
+
+    const rejectedLabels = selectedDocs.map((k) => DOC_LABELS[k]);
+    const rejectedSummary = rejectedLabels.join(", ");
+
+    const tasks = [
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "ADMIN_KYC_DOCS_REJECTED",
+        targetType: "KycSubmission",
+        targetId: submission._id,
+        details: `Rejected specific KYC document(s): ${rejectedSummary}. Reason: ${reason}`,
+      }),
+    ];
+
+    if (targetUser && targetUser._id) {
+      tasks.push(
+        createSafeNotification({
+          user: targetUser._id,
+          title: "KYC Document(s) Need Re-Upload",
+          message: `Please re-upload: ${rejectedSummary}. Reason: ${reason}`,
+          type: "kyc",
+          link: "/portal/kyc",
+        }),
+        createSafeClientSecurityEvent({
+          user: targetUser._id,
+          severity: "warning",
+          title: "Action required: Re-upload rejected KYC document(s)",
+          message: `Compliance rejected ${rejectedSummary}. Reason: ${reason}`,
+          learningTip: "Your other valid documents stay on file — only re-upload the rejected file(s) inside /portal/kyc.",
+          ipAddress: extractClientIp(req),
+        })
+      );
+    }
+
+    await Promise.all(tasks);
+
+    let emailWarning = false;
+    if (targetUser && targetUser.email) {
+      try {
+        await sendEmail({
+          to: targetUser.email,
+          subject: `Action Required: Re-Upload Rejected KYC Document(s) — ${getSiteName() || "Client Portal"}`,
+          html: buildInstitutionalEmail({
+            eyebrow: "Compliance Notice",
+            heading: "Re-Upload Rejected Document(s)",
+            greeting: `Hello ${targetUser.fullName || "Client"},`,
+            intro: "Our compliance team reviewed your KYC files. Your other uploaded documents remain safe on file — please re-upload only the rejected document(s) listed below.",
+            highlightLabel: "Reason",
+            highlightValue: reason,
+            highlightTone: "danger",
+            rows: [
+              { label: "Client UID", value: targetUser.clientUid || "—", mono: true },
+              { label: "Rejected Document(s)", value: rejectedSummary },
+              { label: "Other Valid Docs", value: "Kept on file — no re-upload needed" },
+            ],
+            ctaLabel: "Re-Upload Rejected Document(s) →",
+            ctaUrl: "/portal/kyc",
+            note: "Once you upload the replacement file(s), our compliance team will review your verification promptly.",
+          }),
+        });
+      } catch (emailErr) {
+        emailWarning = true;
+        console.error(
+          "[KYC Reject Docs Email Error]",
+          emailErr?.message || emailErr,
+          emailErr?.brevoResponse ? JSON.stringify(emailErr.brevoResponse) : ""
+        );
+      }
+    }
+
+    const msg = emailWarning
+      ? `Rejected document(s): ${rejectedSummary} (in-app alert sent; email could not be delivered via Brevo).`
+      : `Rejected document(s): ${rejectedSummary}`;
+    return redirectWith("success", msg);
   } catch (error) {
     return next(error);
   }
@@ -1990,6 +2265,8 @@ exports.postRevokeKyc = async (req, res, next) => {
           additionalDocsNote: "",
           autoReminderEnabled: false,
           lastReminderSentAt: null,
+          rejectedDocs: [],
+          docRejectionReason: "",
           reviewedBy: req.user._id,
           reviewedAt: new Date(),
         },
