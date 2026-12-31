@@ -367,6 +367,67 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  const mt5TabBar = document.querySelector(".js-mt5-pool-tabs");
+  const mt5TabPanels = Array.from(document.querySelectorAll(".js-mt5-tab-panel[data-mt5-panel]"));
+
+  function activateMt5PoolTab(tabKey, updateHash) {
+    if (!mt5TabBar || !mt5TabPanels.length) return false;
+    const validBtn = mt5TabBar.querySelector(`[data-mt5-tab="${tabKey}"]`);
+    if (!validBtn) return false;
+
+    mt5TabBar.querySelectorAll("[data-mt5-tab]").forEach((btn) => {
+      const isActive = btn.getAttribute("data-mt5-tab") === tabKey;
+      btn.classList.toggle("is-active", isActive);
+      btn.setAttribute("aria-selected", isActive ? "true" : "false");
+    });
+
+    mt5TabPanels.forEach((panel) => {
+      const show = panel.getAttribute("data-mt5-panel") === tabKey;
+      panel.hidden = !show;
+      if (show) {
+        panel.removeAttribute("hidden");
+      } else {
+        panel.setAttribute("hidden", "");
+      }
+    });
+
+    if (updateHash && window.history && typeof window.history.replaceState === "function") {
+      window.history.replaceState(null, "", `#tab-${tabKey}`);
+    }
+    return true;
+  }
+
+  function syncMt5TabFromHash() {
+    if (!mt5TabBar || !mt5TabPanels.length) return;
+    const rawHash = window.location.hash || "";
+    const tabMatch = rawHash.match(/^#tab-([a-z0-9-]+)$/i);
+    if (tabMatch && activateMt5PoolTab(tabMatch[1], false)) {
+      return;
+    }
+    if (/^#item-[A-Za-z0-9_-]+$/.test(rawHash)) {
+      const target = document.getElementById(rawHash.slice(1));
+      const hostPanel = target && target.closest(".js-mt5-tab-panel[data-mt5-panel]");
+      if (hostPanel) {
+        activateMt5PoolTab(hostPanel.getAttribute("data-mt5-panel"), false);
+        return;
+      }
+    }
+    const defaultTab = mt5TabBar.getAttribute("data-default-tab") || "assigned";
+    if (!activateMt5PoolTab(defaultTab, false)) {
+      activateMt5PoolTab("assigned", false);
+    }
+  }
+
+  if (mt5TabBar && mt5TabPanels.length) {
+    mt5TabBar.querySelectorAll("[data-mt5-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activateMt5PoolTab(btn.getAttribute("data-mt5-tab"), true);
+      });
+    });
+    syncMt5TabFromHash();
+    window.addEventListener("hashchange", syncMt5TabFromHash);
+  }
+
   const queueHighlightTimers = new Map();
   document.addEventListener("click", (event) => {
     const queueBtn = event.target.closest(".js-queue-reveal-btn");
@@ -375,6 +436,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const login = queueBtn.dataset.login || "";
     const row = login ? document.getElementById(`item-${login}`) : null;
     if (row) {
+      const hostPanel = row.closest(".js-mt5-tab-panel[data-mt5-panel]");
+      if (hostPanel) {
+        activateMt5PoolTab(hostPanel.getAttribute("data-mt5-panel"), true);
+      }
       row.scrollIntoView({ behavior: "smooth", block: "center" });
       row.classList.remove("ps-row-highlight");
       // Force reflow so rapid repeat clicks replay the highlight pulse.

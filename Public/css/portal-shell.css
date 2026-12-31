@@ -5201,3 +5201,75 @@ body.portal-body .ps-transfer-notice p {
   line-height: 1.5;
 }
 
+/* ── MT5 POOL COMPACT 6-TAB LAYOUT & NOWRAP LOGIN/LEVERAGE CELLS ── */
+body.portal-body .ps-mt5-pool-tabbar {
+  margin-bottom: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+body.portal-body .ps-mt5-tab-panel[hidden] {
+  display: none !important;
+}
+body.portal-body .ps-mt5-pool-table td[data-label="Login"],
+body.portal-body .ps-mt5-pool-table th.ps-mt5-login-col,
+body.portal-body .ps-mt5-login-cell,
+body.portal-body .ps-mt5-pool-table td[data-label="Leverage"],
+body.portal-body .ps-mt5-pool-table th.ps-mt5-lev-col,
+body.portal-body .ps-mt5-lev-cell,
+body.portal-body .ps-mt5-lev-text {
+  white-space: nowrap !important;
+  word-break: normal !important;
+  overflow-wrap: normal !important;
+}
+body.portal-body .ps-mt5-login-cell strong {
+  white-space: nowrap;
+  display: inline-block;
+}
+body.portal-body .ps-mt5-empty-state {
+  padding: 28px 18px;
+  text-align: center;
+  color: var(--ps-text-2);
+  font-size: 0.9rem;
+  background: var(--ps-tile);
+  border: 1px dashed var(--ps-border);
+  border-radius: 10px;
+}
+body.portal-body .ps-mt5-empty-state strong {
+  display: block;
+  color: var(--ps-emerald);
+  margin-bottom: 4px;
+  font-size: 0.96rem;
+}
+
+/* ── GRANULAR KYC OPTIONAL DOC REQUEST CHECKBOXES ── */
+body.portal-body .ps-req-docs-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--ps-border);
+  background: var(--ps-tile);
+}
+body.portal-body .ps-req-docs-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ps-text);
+  cursor: pointer;
+  white-space: nowrap;
+  margin: 0;
+}
+body.portal-body .ps-req-docs-check input[type="checkbox"] {
+  accent-color: var(--ps-gold, #d4af37);
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  cursor: pointer;
+}
+

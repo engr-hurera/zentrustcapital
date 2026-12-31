@@ -58,8 +58,19 @@
 </div>
 
 <% if (latestSubmission && latestSubmission.additionalDocsRequested === true) { %>
-  <% const _needSelfie = !latestSubmission.selfieImageFile; %>
-  <% const _needAddress = !latestSubmission.addressProofFile; %>
+  <%
+    const _storedReqDocs = Array.isArray(latestSubmission.requestedDocs)
+      ? latestSubmission.requestedDocs.filter((d) => d === 'selfie' || d === 'address')
+      : [];
+    const _activeReqDocs = _storedReqDocs.length > 0
+      ? _storedReqDocs
+      : [
+          ...(!latestSubmission.selfieImageFile ? ['selfie'] : []),
+          ...(!latestSubmission.addressProofFile ? ['address'] : []),
+        ];
+    const _needSelfie = _activeReqDocs.includes('selfie') && !latestSubmission.selfieImageFile;
+    const _needAddress = _activeReqDocs.includes('address') && !latestSubmission.addressProofFile;
+  %>
   <% if (_needSelfie || _needAddress) { %>
     <form action="/portal/kyc/additional-docs" method="POST" enctype="multipart/form-data" class="portal-card">
       <div class="ps-kyc-compliance-banner" role="alert">

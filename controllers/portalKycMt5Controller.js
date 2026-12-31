@@ -2640,14 +2640,49 @@ exports.postRequestAdditionalKycDocs = async (req, res, next) => {
       );
     }
 
-    const missingLabels = [];
-    if (missingSelfie) missingLabels.push("Selfie Holding ID");
-    if (missingAddress) missingLabels.push("Proof of Address");
-    const missingSummary = missingLabels.join(" and ");
+    const ALLOWED_OPTIONAL_DOCS = ["selfie", "address"];
+    const DOC_LABELS = {
+      selfie: "Selfie Holding ID",
+      address: "Proof of Address",
+    };
+
+    const rawDocsInput = req.body?.docs;
+    const rawDocsList = Array.isArray(rawDocsInput)
+      ? rawDocsInput
+      : typeof rawDocsInput === "string"
+        ? [rawDocsInput]
+        : [];
+    const selectedDocs = [
+      ...new Set(
+        rawDocsList
+          .map((item) => String(item || "").trim().toLowerCase())
+          .filter((item) => ALLOWED_OPTIONAL_DOCS.includes(item))
+      ),
+    ];
+
+    if (selectedDocs.length === 0) {
+      return redirectWith(
+        "error",
+        "Please select at least one document to request (Selfie and/or Address Proof)."
+      );
+    }
+
+    const requestedDocs = selectedDocs.filter((docKey) =>
+      docKey === "selfie" ? missingSelfie : missingAddress
+    );
+    if (requestedDocs.length === 0) {
+      return redirectWith(
+        "error",
+        "The selected document(s) are already uploaded on this KYC submission."
+      );
+    }
+
+    const requestedLabels = requestedDocs.map((k) => DOC_LABELS[k]);
+    const missingSummary = requestedLabels.join(" and ");
 
     submission.additionalDocsRequested = true;
-    submission.additionalDocsNote =
-      "Compliance requested Selfie Holding ID and/or Proof of Address";
+    submission.requestedDocs = requestedDocs;
+    submission.additionalDocsNote = `Compliance requested ${missingSummary}.`;
     await submission.save();
 
     const targetUser = submission.user || null;
@@ -2666,7 +2701,7 @@ exports.postRequestAdditionalKycDocs = async (req, res, next) => {
         createSafeNotification({
           user: targetUser._id,
           title: "Additional KYC Documents Requested",
-          message: `Compliance has requested your ${missingSummary}. Please upload the missing document(s) on your KYC page.`,
+          message: `Compliance has requested your ${missingSummary}. Please upload the requested document(s) on your KYC page.`,
           type: "kyc",
           link: "/portal/kyc",
         })
@@ -2692,7 +2727,7 @@ exports.postRequestAdditionalKycDocs = async (req, res, next) => {
             ],
             ctaLabel: "Upload Requested Documents →",
             ctaUrl: "/portal/kyc",
-            note: "Your existing ID Front/Back and current verification status will remain unchanged when you upload the missing document(s).",
+            note: "Your existing ID Front/Back and current verification status will remain unchanged when you upload the requested document(s).",
           }),
         });
       } catch (emailErr) {
@@ -2700,7 +2735,9 @@ exports.postRequestAdditionalKycDocs = async (req, res, next) => {
       }
     }
 
-    return res.redirect(`${safeBaseRedirect}?success=Additional+KYC+documents+requested`);
+    return res.redirect(
+      `${safeBaseRedirect}?success=${encodeURIComponent(`Requested: ${missingSummary}`)}`
+    );
   } catch (error) {
     return next(error);
   }
@@ -2723,14 +2760,36 @@ exports.postAdditionalKycDocs = async (req, res, next) => {
       );
     }
 
+    const DOC_LABELS = {
+      selfie: "Selfie Holding ID",
+      address: "Proof of Address",
+    };
+    const storedRequested = Array.isArray(submission.requestedDocs)
+      ? submission.requestedDocs.filter((d) => d === "selfie" || d === "address")
+      : [];
+    const activeRequestedDocs =
+      storedRequested.length > 0
+        ? storedRequested
+        : [
+            ...(!submission.selfieImageFile ? ["selfie"] : []),
+            ...(!submission.addressProofFile ? ["address"] : []),
+          ];
+
     const files = req.files || {};
-    const selfieFile = files.selfieImage?.[0];
-    const addressFile = files.addressProof?.[0];
+    const selfieFile = activeRequestedDocs.includes("selfie")
+      ? files.selfieImage?.[0]
+      : null;
+    const addressFile = activeRequestedDocs.includes("address")
+      ? files.addressProof?.[0]
+      : null;
 
     if (!selfieFile && !addressFile) {
+      const neededText =
+        activeRequestedDocs.map((k) => DOC_LABELS[k]).join(" and ") ||
+        "the requested document(s)";
       return res.redirect(
         `/portal/kyc?error=${encodeURIComponent(
-          "Please attach your Selfie Holding ID and/or Proof of Address file before uploading."
+          `Please attach your ${neededText} file before uploading.`
         )}`
       );
     }
@@ -2750,16 +2809,20 @@ exports.postAdditionalKycDocs = async (req, res, next) => {
       uploadedLabels.push("Proof of Address");
     }
 
-    const stillMissing = [];
-    if (!submission.selfieImageFile) stillMissing.push("Selfie Holding ID");
-    if (!submission.addressProofFile) stillMissing.push("Proof of Address");
+    const remainingRequested = activeRequestedDocs.filter((docKey) =>
+      docKey === "selfie" ? !submission.selfieImageFile : !submission.addressProofFile
+    );
 
-    if (stillMissing.length === 0) {
+    if (remainingRequested.length === 0) {
       submission.additionalDocsRequested = false;
+      submission.requestedDocs = [];
       submission.additionalDocsNote = "";
     } else {
       submission.additionalDocsRequested = true;
-      submission.additionalDocsNote = `Compliance requested ${stillMissing.join(" and ")}`;
+      submission.requestedDocs = remainingRequested;
+      submission.additionalDocsNote = `Compliance requested ${remainingRequested
+        .map((k) => DOC_LABELS[k])
+        .join(" and ")}.`;
     }
 
     await submission.save();

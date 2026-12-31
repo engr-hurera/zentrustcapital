@@ -60,6 +60,12 @@ const kycSubmissionSchema = new mongoose.Schema(
       default: false,
     },
 
+    requestedDocs: {
+      type: [String],
+      enum: ["selfie", "address"],
+      default: [],
+    },
+
     additionalDocsNote: {
       type: String,
       default: "",

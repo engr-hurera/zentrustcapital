@@ -98,7 +98,12 @@
           { label: 'Selfie with ID', file: sub.selfieImageFile },
           { label: 'Address Proof', file: sub.addressProofFile },
         ]; %>
-        <% const _missingOptional = !sub.selfieImageFile || !sub.addressProofFile; %>
+        <% const _missingSelfie = !sub.selfieImageFile; %>
+        <% const _missingAddress = !sub.addressProofFile; %>
+        <% const _missingOptional = _missingSelfie || _missingAddress; %>
+        <% const _reqDocsRaw = Array.isArray(sub.requestedDocs) ? sub.requestedDocs.filter((d) => d === 'selfie' || d === 'address') : []; %>
+        <% const _effReqDocs = _reqDocsRaw.length > 0 ? _reqDocsRaw : [...(_missingSelfie ? ['selfie'] : []), ...(_missingAddress ? ['address'] : [])]; %>
+        <% const _reqBadgeText = (_effReqDocs.includes('selfie') && _effReqDocs.includes('address')) ? 'Requested: Selfie & Address' : (_effReqDocs.includes('selfie') ? 'Requested: Selfie' : (_effReqDocs.includes('address') ? 'Requested: Address Proof' : 'Docs Requested')); %>
         <% const _st = String(sub.status || 'pending').toLowerCase(); %>
 
         <div class="kyc-card" id="item-<%= sub._id %>" data-status="<%= _st %>" style="margin-bottom:16px;">
@@ -130,7 +135,7 @@
             </div>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
               <% if (sub.additionalDocsRequested) { %>
-                <span class="ps-docs-req-badge">Docs Requested</span>
+                <span class="ps-docs-req-badge"><%= _reqBadgeText %></span>
               <% } %>
               <span class="status-pill status-<%= _st %>"><%= _st %></span>
             </div>
@@ -179,10 +184,16 @@
 
               <% if (_missingOptional) { %>
                 <% if (sub.additionalDocsRequested) { %>
-                  <span class="ps-docs-req-badge">Docs Requested</span>
+                  <span class="ps-docs-req-badge"><%= _reqBadgeText %></span>
                 <% } else { %>
-                  <form action="/admin/kyc-requests/<%= sub._id %>/request-docs" method="POST">
-                    <button type="submit" class="btn-secondary btn-sm">Request Selfie / Address</button>
+                  <form action="/admin/kyc-requests/<%= sub._id %>/request-docs" method="POST" class="ps-req-docs-form">
+                    <% if (_missingSelfie) { %>
+                      <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="selfie" checked> Selfie</label>
+                    <% } %>
+                    <% if (_missingAddress) { %>
+                      <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="address" checked> Address</label>
+                    <% } %>
+                    <button type="submit" class="btn-secondary btn-sm">Request Docs</button>
                   </form>
                 <% } %>
               <% } %>
