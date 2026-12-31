@@ -280,14 +280,14 @@ body.portal-body *::after {
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
-.ps-nav-link span:not(.ps-nav-badge),
-.ps-sidebar a span:not(.ps-nav-badge),
-.ps-sidebar a span:not(.ps-nav-badge):hover,
-.ps-nav-link:hover span:not(.ps-nav-badge),
-.portal-nav-link span:not(.ps-nav-badge),
-.portal-sidebar a span:not(.ps-nav-badge),
-.portal-sidebar a span:not(.ps-nav-badge):hover,
-.portal-nav-link:hover span:not(.ps-nav-badge) {
+.ps-nav-link span:not(.ps-nav-badge):not(.ps-nav-new-tag):not(.ps-nav-badge-group),
+.ps-sidebar a span:not(.ps-nav-badge):not(.ps-nav-new-tag):not(.ps-nav-badge-group),
+.ps-sidebar a span:not(.ps-nav-badge):not(.ps-nav-new-tag):not(.ps-nav-badge-group):hover,
+.ps-nav-link:hover span:not(.ps-nav-badge):not(.ps-nav-new-tag):not(.ps-nav-badge-group),
+.portal-nav-link span:not(.ps-nav-badge):not(.ps-nav-new-tag):not(.ps-nav-badge-group),
+.portal-sidebar a span:not(.ps-nav-badge):not(.ps-nav-new-tag):not(.ps-nav-badge-group),
+.portal-sidebar a span:not(.ps-nav-badge):not(.ps-nav-new-tag):not(.ps-nav-badge-group):hover,
+.portal-nav-link:hover span:not(.ps-nav-badge):not(.ps-nav-new-tag):not(.ps-nav-badge-group) {
   display: inline;
   width: auto;
   height: auto;
@@ -4127,6 +4127,38 @@ body.portal-body .ps-nav-badge.ps-nav-badge--danger {
 body.portal-body .ps-nav-badge[hidden] {
   display: none !important;
 }
+body.portal-body .ps-nav-badge-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+body.portal-body .ps-nav-badge-group .ps-nav-badge {
+  margin-left: 0;
+}
+body.portal-body .ps-nav-new-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(212, 175, 55, 0.16);
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  color: var(--ps-gold, #d4af37);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+body.portal-body .ps-nav-new-tag[hidden] {
+  display: none !important;
+}
 
 /* ── SECURITY & RISK ALERTS COMMAND CENTER ── */
 body.portal-body .sec-kpi-grid {
@@ -5082,6 +5114,13 @@ body.portal-body .ps-contact-msg-text {
   word-break: break-word;
   max-width: 44ch;
   line-height: 1.5;
+}
+body.portal-body .ps-msg-clamp {
+  max-width: 420px;
+  max-height: 110px;
+  overflow-y: auto;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 /* ── UNIFIED FILTER TAB PILLS (SCOPED TO .js-section-search) ── */
 body.portal-body .ps-filter-tabs {

@@ -3,6 +3,7 @@ const session = require("express-session");
 const MongoDBStore = require("connect-mongodb-session")(session);
 const helmet = require("helmet");
 const path = require("path");
+const crypto = require("crypto");
 
 // Load environment variables
 require("dotenv").config();
@@ -56,7 +57,8 @@ const portalRoutes = require("./routes/portalRoutes.js");
 // Error Controller
 const pageNotFoundRouter = require("./controllers/error404.js");
 
-const PORT = process.env.PORT || 3000;
+const PORT =
+  process.env.NODE_ENV === "production" ? process.env.PORT || 3000 : 3000;
 const DB_PATH = process.env.MONGO_URI;
 
 // Trust proxy (recommended for production)
@@ -107,28 +109,45 @@ app.use(express.static(path.join(rootdir, "Public")));
 app.set("view engine", "ejs");
 app.set("views", path.join(rootdir, "views"));
 
-// Ensure a real session secret exists
+// Ensure a real session secret exists in production; use an ephemeral secret in dev if unset
+const SESSION_SECRET = process.env.SESSION_SECRET
+  ? process.env.SESSION_SECRET
+  : process.env.NODE_ENV === "production"
+    ? (() => {
+        throw new Error("FATAL: SESSION_SECRET is required.");
+      })()
+    : crypto.randomBytes(32).toString("hex");
+
 if (!process.env.SESSION_SECRET) {
-  throw new Error("FATAL: SESSION_SECRET is required.");
+  console.warn(
+    "⚠️ SESSION_SECRET not set — using an ephemeral in-memory secret for development."
+  );
 }
 
-// Mongo Session Store
-const store = new MongoDBStore({
-  uri: DB_PATH,
-  collection: "sessions",
-});
+// Mongo Session Store (falls back to in-memory store when MONGO_URI is not configured)
+let store;
+if (DB_PATH) {
+  store = new MongoDBStore({
+    uri: DB_PATH,
+    collection: "sessions",
+  });
 
-store.on("error", (error) => {
-  console.error("❌ Session Store Error:", error);
-});
+  store.on("error", (error) => {
+    console.error("❌ Session Store Error:", error);
+  });
+} else {
+  console.warn(
+    "⚠️ MONGO_URI not set — using express-session in-memory store."
+  );
+}
 
 // Session Middleware
 app.use(
   session({
-    secret: process.env.SESSION_SECRET,
+    secret: SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
-    store,
+    ...(store ? { store } : {}),
     cookie: {
       maxAge: 1000 * 60 * 60 * 24, // 1 day
       httpOnly: true,
@@ -233,6 +252,22 @@ app.use((err, req, res, next) => {
   console.error(err.stack);
   console.error("===================================");
 
+  const isMongoOffline =
+    err?.name === "MongooseError" ||
+    err?.name === "MongoNetworkError" ||
+    err?.name === "MongoServerSelectionError" ||
+    (typeof err?.message === "string" &&
+      (err.message.includes("buffering timed out") ||
+        err.message.includes("Client must be connected")));
+
+  if (isMongoOffline) {
+    console.warn("⚠️ Database offline — request failed gracefully.");
+    return res.status(503).json({
+      success: false,
+      message: "Database is not connected. Please configure MONGO_URI and try again.",
+    });
+  }
+
   const statusCode = err.status || 500;
 
   return res.status(statusCode).json({
@@ -244,16 +279,14 @@ app.use((err, req, res, next) => {
 /* ============================================================
    START SERVER
 ============================================================ */
-connectMongo()
-  .then(() => {
+connectMongo().then((connected) => {
+  if (connected) {
     console.log("✅ MongoDB Connected");
+  } else {
+    console.warn("⚠️ Starting server without an active MongoDB connection.");
+  }
 
-    app.listen(PORT, () => {
-      console.log(`🚀 Server running at http://localhost:${PORT}`);
-    });
-  })
-  .catch((err) => {
-    console.error("❌ Database Connection Failed");
-    console.error(err);
-    process.exit(1);
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`🚀 Server running at http://0.0.0.0:${PORT}`);
   });
+});

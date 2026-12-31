@@ -1602,6 +1602,8 @@
     openTickets: { text: "New Support Message", variant: "info" },
     unreadSecurityEvents: { text: "New Security Alert", variant: "error" },
     unreadTickets: { text: "New Support Message", variant: "success" },
+    mt5SyncPendingCount: { text: "MT5 Password Sync Pending", variant: "info" },
+    kycPendingCount: { text: "KYC Verification Pending", variant: "info" },
     activeSignalsCount: { text: "New Trading Signal Posted", variant: "success" },
   };
 
@@ -1747,6 +1749,20 @@
           el.setAttribute("hidden", "");
         }
       });
+
+    if (Object.prototype.hasOwnProperty.call(badges, "hasNewSignals")) {
+      const showNew = Boolean(
+        badges.hasNewSignals && Number(badges.activeSignalsCount || 0) > 0
+      );
+      document.querySelectorAll("[data-live-new-signals]").forEach((el) => {
+        el.hidden = !showNew;
+        if (showNew) {
+          el.removeAttribute("hidden");
+        } else {
+          el.setAttribute("hidden", "");
+        }
+      });
+    }
   }
 
   function classifyNotificationToastVariant(note) {

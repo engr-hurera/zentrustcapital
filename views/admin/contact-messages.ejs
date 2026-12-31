@@ -115,7 +115,7 @@
               </td>
               <td>
                 <div style="font-weight:600; margin-bottom:4px;"><%= m.subject %></div>
-                <div class="ps-contact-msg-text"><%= m.message %></div>
+                <div class="ps-contact-msg-text ps-msg-clamp"><%= m.message %></div>
               </td>
               <td class="ps-mono" style="font-size:0.8rem;"><%= m.clientIp || '—' %></td>
               <td class="ps-mono ps-time-cell"><%= _fmtDt(m.createdAt) %></td>

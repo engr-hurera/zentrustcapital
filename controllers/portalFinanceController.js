@@ -45,6 +45,8 @@ const {
   invalidatePublicSiteSettingsCache,
   formatPortalDateTime,
   getAdminPendingBadges,
+  getClientPendingBadges,
+  buildActiveSignalQuery,
 } = require("../middleware/portalContext");
 const { getLiveQuotes } = require("../services/marketApiService");
 const countries = require("../helpers/countries");
@@ -1796,6 +1798,16 @@ exports.getClientHistory = async (req, res, next) => {
 exports.getClientSignals = async (req, res, next) => {
   try {
     const isAuthed = Boolean(req.session?.isLoggedIn && req.session?.user?.id);
+    const sessionUserId = req.user?._id || req.session?.user?.id;
+    if (sessionUserId) {
+      await User.updateOne(
+        { _id: sessionUserId },
+        { $set: { lastSeenSignalsAt: new Date() } }
+      );
+      if (res.locals.portalClientBadges) {
+        res.locals.portalClientBadges.hasNewSignals = false;
+      }
+    }
     const rawSignals = await Signal.find()
       .sort({ createdAt: -1 })
       .limit(40)
@@ -2031,6 +2043,8 @@ exports.getLiveStateApi = async (req, res, next) => {
       });
     }
 
+    const activeSignalQuery = buildActiveSignalQuery(new Date());
+
     const [
       freshUser,
       depCount,
@@ -2043,14 +2057,11 @@ exports.getLiveStateApi = async (req, res, next) => {
       pendingTransfers,
       latestTr,
       accounts,
-      unreadTickets,
-      unreadSecurityEvents,
-      activeSignalsCount,
       latestSignalDoc,
       latestCopySub,
     ] = await Promise.all([
       User.findById(userId)
-        .select("kycStatus status fullName email phone country tradingPreferences")
+        .select("kycStatus status fullName email phone country tradingPreferences lastSeenSignalsAt")
         .lean(),
       Deposit.countDocuments({ user: userId }),
       Deposit.countDocuments({ user: userId, status: "pending" }),
@@ -2067,10 +2078,7 @@ exports.getLiveStateApi = async (req, res, next) => {
         )
         .sort({ loginNumber: 1 })
         .lean(),
-      SupportTicket.countDocuments({ user: userId, unreadByClient: true }),
-      ClientSecurityEvent.countDocuments({ user: userId, isRead: false }),
-      Signal.countDocuments({ status: "active" }),
-      Signal.findOne({ status: "active" })
+      Signal.findOne(activeSignalQuery)
         .sort({ createdAt: -1 })
         .select("_id updatedAt createdAt")
         .lean(),
@@ -2079,6 +2087,12 @@ exports.getLiveStateApi = async (req, res, next) => {
         .select("status updatedAt createdAt")
         .lean(),
     ]);
+
+    const clientBadges = await getClientPendingBadges(
+      userId,
+      freshUser || req.user,
+      unreadNotificationsCount
+    );
 
     const totalAvailableBalance = Math.round(
       accounts.reduce((sum, acc) => sum + getAccountAvailableBalance(acc), 0) * 100
@@ -2140,17 +2154,12 @@ exports.getLiveStateApi = async (req, res, next) => {
       ? `${String(latestCopySub.status || "")}:${toTs(latestCopySub)}`
       : "none";
 
-    const clientBadges = {
-      unreadNotificationsCount: Number(unreadNotificationsCount || 0),
-      unreadTickets: Number(unreadTickets || 0),
-      unreadSecurityEvents: Number(unreadSecurityEvents || 0),
-      activeSignalsCount: Number(activeSignalsCount || 0),
-    };
-
     const alertsAndSocialState = [
       clientBadges.unreadNotificationsCount,
       clientBadges.unreadSecurityEvents,
       clientBadges.unreadTickets,
+      clientBadges.mt5SyncPendingCount,
+      clientBadges.kycPendingCount,
       clientBadges.activeSignalsCount,
       latestSignalId,
       copySubState,

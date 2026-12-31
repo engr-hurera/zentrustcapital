@@ -275,6 +275,91 @@ async function getAdminPendingBadges() {
   };
 }
 
+function buildActiveSignalQuery(now = new Date()) {
+  return {
+    status: "active",
+    $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
+  };
+}
+
+async function getClientPendingBadges(userId, userDoc = null, unreadNotificationsCount = 0) {
+  if (!userId || mongoose.connection.readyState !== 1) {
+    return {
+      unreadNotificationsCount: Number(unreadNotificationsCount || 0),
+      unreadTickets: 0,
+      unreadSecurityEvents: 0,
+      mt5SyncPendingCount: 0,
+      kycPendingCount: 0,
+      activeSignalsCount: 0,
+      hasNewSignals: false,
+      latestActiveSignalCreatedAt: null,
+    };
+  }
+
+  const SupportTicket = require("../models/SupportTicket");
+  const ClientSecurityEvent = require("../models/ClientSecurityEvent");
+  const Mt5Account = require("../models/Mt5Account");
+  const KycSubmission = require("../models/KycSubmission");
+  const Signal = require("../models/Signal");
+
+  const activeQuery = buildActiveSignalQuery(new Date());
+
+  const [
+    unreadTickets,
+    unreadSecurityEvents,
+    mt5SyncPendingCount,
+    kycAdditionalDocs,
+    activeSignalsCount,
+    latestActiveSignalDoc,
+  ] = await Promise.all([
+    SupportTicket.countDocuments({ user: userId, unreadByClient: true }),
+    ClientSecurityEvent.countDocuments({ user: userId, isRead: false }),
+    Mt5Account.countDocuments({
+      assignedTo: userId,
+      status: "assigned",
+      $or: [
+        { masterSyncPending: true },
+        { investorSyncPending: true },
+        { passwordResetRequested: true },
+      ],
+    }),
+    KycSubmission.exists({
+      user: userId,
+      additionalDocsRequested: true,
+      status: { $ne: "approved" },
+    }),
+    Signal.countDocuments(activeQuery),
+    Signal.findOne(activeQuery).sort({ createdAt: -1 }).select("_id createdAt updatedAt").lean(),
+  ]);
+
+  const kycStatus = String(userDoc?.kycStatus || "").toLowerCase();
+  const kycPendingCount = kycStatus === "pending" || Boolean(kycAdditionalDocs) ? 1 : 0;
+
+  const activeCount = Number(activeSignalsCount || 0);
+  const latestActiveSignalCreatedAt = latestActiveSignalDoc?.createdAt || null;
+  const lastSeenSignalsAt = userDoc?.lastSeenSignalsAt || null;
+  const hasNewSignals = Boolean(
+    activeCount > 0 &&
+      latestActiveSignalCreatedAt &&
+      (!lastSeenSignalsAt ||
+        new Date(latestActiveSignalCreatedAt).getTime() >
+          new Date(lastSeenSignalsAt).getTime())
+  );
+
+  return {
+    unreadNotificationsCount: Number(unreadNotificationsCount || 0),
+    unreadTickets: Number(unreadTickets || 0),
+    unreadSecurityEvents: Number(unreadSecurityEvents || 0),
+    mt5SyncPendingCount: Number(mt5SyncPendingCount || 0),
+    kycPendingCount: Number(kycPendingCount || 0),
+    activeSignalsCount: activeCount,
+    hasNewSignals,
+    latestActiveSignalCreatedAt: latestActiveSignalCreatedAt
+      ? new Date(latestActiveSignalCreatedAt).toISOString()
+      : null,
+  };
+}
+
 // Populate shared portal shell user info & unread notification badge
 const attachPortalContext = async (req, res, next) => {
   try {
@@ -287,7 +372,7 @@ const attachPortalContext = async (req, res, next) => {
 
     const [pUser, unreadCount, recentNotifs] = await Promise.all([
       User.findById(sessionUserId)
-        .select("fullName email role clientUid kycStatus emailVerified status")
+        .select("fullName email role clientUid kycStatus emailVerified status lastSeenSignalsAt")
         .lean(),
       Notification.countDocuments({ user: sessionUserId, isRead: false }),
       Notification.find({ user: sessionUserId })
@@ -301,21 +386,11 @@ const attachPortalContext = async (req, res, next) => {
       if (pUser.role === "admin") {
         res.locals.portalAdminBadges = await getAdminPendingBadges();
       } else {
-        const SupportTicket = require("../models/SupportTicket");
-        const ClientSecurityEvent = require("../models/ClientSecurityEvent");
-        const Signal = require("../models/Signal");
-        const [unreadTickets, unreadSecurityEvents, activeSignalsCount] =
-          await Promise.all([
-            SupportTicket.countDocuments({ user: sessionUserId, unreadByClient: true }),
-            ClientSecurityEvent.countDocuments({ user: sessionUserId, isRead: false }),
-            Signal.countDocuments({ status: "active" }),
-          ]);
-        res.locals.portalClientBadges = {
-          unreadNotificationsCount: Number(unreadCount || 0),
-          unreadTickets: Number(unreadTickets || 0),
-          unreadSecurityEvents: Number(unreadSecurityEvents || 0),
-          activeSignalsCount: Number(activeSignalsCount || 0),
-        };
+        res.locals.portalClientBadges = await getClientPendingBadges(
+          sessionUserId,
+          pUser,
+          unreadCount
+        );
       }
     }
     res.locals.portalUnreadCount = unreadCount;
@@ -340,6 +415,8 @@ module.exports = {
   attachSiteBrandContext,
   attachPortalContext,
   getAdminPendingBadges,
+  getClientPendingBadges,
+  buildActiveSignalQuery,
   invalidatePublicSiteSettingsCache,
   resolveNotificationHref,
   formatPortalDateTime,

@@ -5,13 +5,21 @@ require("dotenv").config();
 const DB_PATH = process.env.MONGO_URI;
 
 const connectMongo = async () => {
+  if (!DB_PATH) {
+    mongoose.set("bufferCommands", false);
+    console.warn("⚠️ MONGO_URI not set — running without MongoDB connection.");
+    return false;
+  }
+
   try {
     // Mongoose manages its own internal connection state globally
-    await mongoose.connect(DB_PATH);
+    await mongoose.connect(DB_PATH, { serverSelectionTimeoutMS: 5000 });
     console.log("✅ Mongoose connected to MongoDB successfully.");
+    return true;
   } catch (err) {
-    console.error("❌ Mongoose connection failure: ", err);
-    throw err; // Throws error up to app.js to stop the server from starting
+    mongoose.set("bufferCommands", false);
+    console.error("❌ Mongoose connection failure: ", err.message);
+    return false;
   }
 };
 
