@@ -48,7 +48,10 @@ async function runKycAutoRemindersOnce() {
     const cutoff = new Date(Date.now() - TWELVE_HOURS_MS);
     const dueSubmissions = await KycSubmission.find({
       autoReminderEnabled: true,
-      status: { $ne: "rejected" },
+      $or: [
+        { status: { $ne: "rejected" } },
+        { "rejectedDocs.0": { $exists: true } },
+      ],
       additionalDocsRequested: true,
       "requestedDocs.0": { $exists: true },
       reminderCount: { $lt: MAX_REMINDER_COUNT },

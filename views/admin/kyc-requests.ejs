@@ -175,6 +175,48 @@
             <% }) %>
           </div>
 
+          <%
+            const _prevDocsRaw = Array.isArray(sub.previousDocuments)
+              ? sub.previousDocuments.filter((p) => p && p.filename && _rejDocLabelsMap[p.docType])
+              : [];
+            const _fmtPkt = (d) => {
+              if (!d) return '—';
+              try {
+                return `${new Date(d).toLocaleString('en-US', { timeZone: 'Asia/Karachi', year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true })} PKT`;
+              } catch (_) {
+                return _fmtDt(d);
+              }
+            };
+          %>
+          <% if (_prevDocsRaw.length > 0) { %>
+            <details class="ps-prev-docs-box">
+              <summary>Previous Rejected Documents (<%= _prevDocsRaw.length %>) — Compare With Current</summary>
+              <div class="ps-prev-docs-grid">
+                <% _prevDocsRaw.forEach((pDoc) => { %>
+                  <% const _pLabel = `${_rejDocLabelsMap[pDoc.docType]} (Previous)`; %>
+                  <% const _pUrl = `/admin/private-file/${encodeURIComponent(pDoc.filename)}`; %>
+                  <% const _pIsPdf = String(pDoc.filename).toLowerCase().endsWith('.pdf'); %>
+                  <% const _pTitle = `${u.fullName || 'Client'} — ${_pLabel}`; %>
+                  <div class="ps-prev-doc-card">
+                    <span class="ps-prev-doc-meta"><%= _pLabel %></span>
+                    <% if (!_pIsPdf) { %>
+                      <a href="<%= _pUrl %>" class="js-proof-preview" data-proof-url="<%= _pUrl %>" data-proof-title="<%= _pTitle %>">
+                        <img src="<%= _pUrl %>" alt="<%= _pLabel %>" loading="lazy">
+                      </a>
+                    <% } %>
+                    <div class="ps-prev-doc-time ps-mono">Archived: <%= _fmtPkt(pDoc.archivedAt) %></div>
+                    <% if (pDoc.rejectionReason) { %>
+                      <div class="ps-prev-doc-reason"><%= pDoc.rejectionReason %></div>
+                    <% } %>
+                    <a href="<%= _pUrl %>" class="doc-link js-proof-preview" data-proof-url="<%= _pUrl %>" data-proof-title="<%= _pTitle %>">
+                      <%= _pIsPdf ? 'Preview PDF' : 'View Full Size' %>
+                    </a>
+                  </div>
+                <% }) %>
+              </div>
+            </details>
+          <% } %>
+
           <div class="review-actions">
             <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
               <% if (_st === 'pending') { %>
@@ -193,7 +235,7 @@
                 </form>
               <% } %>
 
-              <% if (_st !== 'rejected' && (_hasActiveRequested || _hasUnreqMissing)) { %>
+              <% if (_hasActiveRequested || _hasUnreqMissing) { %>
                 <div class="ps-kyc-controls-stack">
                   <% if (_hasActiveRequested) { %>
                     <div class="ps-kyc-reminder-box">
@@ -235,27 +277,27 @@
               <% } %>
             </div>
 
-            <% if (_st === 'pending' || _st === 'approved') { %>
+            <% if (_st === 'pending' || _st === 'approved' || _st === 'rejected') { %>
               <form action="/admin/kyc-requests/<%= sub._id %>/reject-docs" method="POST" class="ps-reject-docs-panel">
                 <span class="ps-reject-docs-title">Reject Specific Doc(s):</span>
                 <% if (sub.frontImageFile) { %>
-                  <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="front"> ID Front</label>
+                  <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="front"> ID Front<% if (_rejDocsList.includes('front')) { %><span class="ps-rej-already-tag">(rejected)</span><% } %></label>
                 <% } %>
                 <% if (sub.backImageFile) { %>
-                  <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="back"> ID Back</label>
+                  <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="back"> ID Back<% if (_rejDocsList.includes('back')) { %><span class="ps-rej-already-tag">(rejected)</span><% } %></label>
                 <% } %>
                 <% if (sub.selfieImageFile) { %>
-                  <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="selfie"> Selfie</label>
+                  <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="selfie"> Selfie<% if (_rejDocsList.includes('selfie')) { %><span class="ps-rej-already-tag">(rejected)</span><% } %></label>
                 <% } %>
                 <% if (sub.addressProofFile) { %>
-                  <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="address"> Address Proof</label>
+                  <label class="ps-req-docs-check"><input type="checkbox" name="rejectedDocs" value="address"> Address Proof<% if (_rejDocsList.includes('address')) { %><span class="ps-rej-already-tag">(rejected)</span><% } %></label>
                 <% } %>
                 <input type="text" name="reason" class="form-input ps-reject-docs-reason" placeholder="e.g., ID Back is blurry — please upload a clearer photo" maxlength="300" required>
                 <button type="submit" class="btn-secondary btn-sm">Reject Selected Doc(s)</button>
               </form>
             <% } %>
 
-            <% if (_st === 'pending') { %>
+            <% if (_st === 'pending' || _st === 'rejected') { %>
               <form action="/admin/kyc-requests/<%= sub._id %>/reject" method="POST" class="reject-form">
                 <input type="text" name="rejectionReason" class="form-input reject-input" placeholder="Full rejection reason (required)..." maxlength="500" required>
                 <button type="submit" class="btn-secondary">Reject Entire KYC</button>

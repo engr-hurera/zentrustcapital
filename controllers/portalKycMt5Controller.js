@@ -239,10 +239,26 @@ exports.postKycSubmission = async (req, res, next) => {
       }
 
       const replacedLabels = [];
+      if (!Array.isArray(latestRejectedSub.previousDocuments)) {
+        latestRejectedSub.previousDocuments = [];
+      }
+      const prevReason = String(
+        latestRejectedSub.docRejectionReason || latestRejectedSub.rejectionReason || ""
+      ).trim().slice(0, 300);
+
       for (const docKey of selectiveRejectedDocs) {
         const meta = DOC_MAP[docKey];
+        const oldFilename = String(latestRejectedSub[meta.prop] || "").trim();
         const key = await uploadToBunnyStorage(meta.file);
         uploadedFiles.push(key);
+        if (oldFilename) {
+          latestRejectedSub.previousDocuments.push({
+            docType: docKey,
+            filename: oldFilename,
+            rejectionReason: prevReason,
+            archivedAt: new Date(),
+          });
+        }
         latestRejectedSub[meta.prop] = key;
         replacedLabels.push(meta.label);
       }
@@ -355,6 +371,48 @@ exports.postKycSubmission = async (req, res, next) => {
       uploadedFiles.push(addressProofFile);
     }
 
+    const previousDocuments = [];
+    if (latestRejectedSub) {
+      const priorHistory = Array.isArray(latestRejectedSub.previousDocuments)
+        ? latestRejectedSub.previousDocuments
+        : [];
+      for (const entry of priorHistory) {
+        if (
+          entry &&
+          ["front", "back", "selfie", "address"].includes(entry.docType) &&
+          entry.filename
+        ) {
+          previousDocuments.push({
+            docType: entry.docType,
+            filename: String(entry.filename).trim(),
+            rejectionReason: String(entry.rejectionReason || "").trim().slice(0, 300),
+            archivedAt: entry.archivedAt || new Date(),
+          });
+        }
+      }
+      const fullPrevReason = String(
+        latestRejectedSub.rejectionReason || latestRejectedSub.docRejectionReason || ""
+      ).trim().slice(0, 300);
+      const archivedNow = new Date();
+      const prevPairs = [
+        ["front", latestRejectedSub.frontImageFile],
+        ["back", latestRejectedSub.backImageFile],
+        ["selfie", latestRejectedSub.selfieImageFile],
+        ["address", latestRejectedSub.addressProofFile],
+      ];
+      for (const [docKey, oldFile] of prevPairs) {
+        const cleanOld = String(oldFile || "").trim();
+        if (cleanOld) {
+          previousDocuments.push({
+            docType: docKey,
+            filename: cleanOld,
+            rejectionReason: fullPrevReason,
+            archivedAt: archivedNow,
+          });
+        }
+      }
+    }
+
     const submission = await KycSubmission.create({
       user: user._id,
       docType,
@@ -362,6 +420,7 @@ exports.postKycSubmission = async (req, res, next) => {
       backImageFile,
       selfieImageFile,
       addressProofFile,
+      previousDocuments,
       status: "pending",
       rejectionReason: "",
     });
@@ -1716,10 +1775,16 @@ exports.postApproveKyc = async (req, res, next) => {
 };
 
 exports.postRejectKyc = async (req, res, next) => {
+  const rawReturnTo =
+    typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
+  const safeBaseRedirect = /^\/admin\/clients\/[a-f0-9]{24}$/i.test(rawReturnTo)
+    ? rawReturnTo
+    : "/admin/kyc-requests";
+
   try {
     const idCheck = validateObjectIdStrict(req.params?.id);
     if (!idCheck.valid) {
-      return res.redirect("/admin/kyc-requests?error=Invalid+submission+ID");
+      return res.redirect(`${safeBaseRedirect}?error=Invalid+submission+ID`);
     }
     const id = idCheck.value;
 
@@ -1731,7 +1796,7 @@ exports.postRejectKyc = async (req, res, next) => {
     });
     if (!reasonCheck.valid) {
       return res.redirect(
-        `/admin/kyc-requests?error=${encodeURIComponent(
+        `${safeBaseRedirect}?error=${encodeURIComponent(
           reasonCheck.reason || "A rejection reason is required."
         )}`
       );
@@ -1739,7 +1804,7 @@ exports.postRejectKyc = async (req, res, next) => {
     const rejectionReason = reasonCheck.value;
 
     const updatedSubmission = await KycSubmission.findOneAndUpdate(
-      { _id: id, status: "pending" },
+      { _id: id, status: { $in: ["pending", "rejected"] } },
       {
         $set: {
           status: "rejected",
@@ -1760,7 +1825,7 @@ exports.postRejectKyc = async (req, res, next) => {
 
     if (!updatedSubmission) {
       return res.redirect(
-        "/admin/kyc-requests?error=Pending+submission+not+found"
+        `${safeBaseRedirect}?error=Submission+not+found+or+already+approved`
       );
     }
 
@@ -1838,8 +1903,8 @@ exports.postRejectKyc = async (req, res, next) => {
 
     return res.redirect(
       emailWarning
-        ? "/admin/kyc-requests?rejected=1&emailWarning=1"
-        : "/admin/kyc-requests?rejected=1"
+        ? `${safeBaseRedirect}?rejected=1&emailWarning=1`
+        : `${safeBaseRedirect}?rejected=1`
     );
   } catch (error) {
     return next(error);
@@ -1917,15 +1982,17 @@ exports.postRejectSpecificKycDocs = async (req, res, next) => {
       );
     }
 
-    submission.rejectedDocs = selectedDocs;
+    const existingRejectedDocs = (
+      Array.isArray(submission.rejectedDocs) ? submission.rejectedDocs : []
+    ).filter((item) => ALLOWED_REJECT_DOCS.includes(item) && Boolean(DOC_FILES[item]));
+    const mergedRejectedDocs = [
+      ...new Set([...existingRejectedDocs, ...selectedDocs]),
+    ];
+
+    submission.rejectedDocs = mergedRejectedDocs;
     submission.docRejectionReason = reason;
     submission.status = "rejected";
     submission.rejectionReason = reason;
-    submission.additionalDocsRequested = false;
-    submission.requestedDocs = [];
-    submission.additionalDocsNote = "";
-    submission.autoReminderEnabled = false;
-    submission.lastReminderSentAt = null;
     submission.reviewedBy = req.user._id;
     submission.reviewedAt = new Date();
     await submission.save();
@@ -1940,7 +2007,7 @@ exports.postRejectSpecificKycDocs = async (req, res, next) => {
       });
     }
 
-    const rejectedLabels = selectedDocs.map((k) => DOC_LABELS[k]);
+    const rejectedLabels = mergedRejectedDocs.map((k) => DOC_LABELS[k]);
     const rejectedSummary = rejectedLabels.join(", ");
 
     const tasks = [
@@ -2070,6 +2137,8 @@ exports.postReapproveKyc = async (req, res, next) => {
         $set: {
           status: "approved",
           rejectionReason: "",
+          rejectedDocs: [],
+          docRejectionReason: "",
           reviewedBy: req.user._id,
           reviewedAt: new Date(),
         },
@@ -3146,7 +3215,10 @@ exports.postSendKycDocReminder = async (req, res, next) => {
     if (!submission) {
       return redirectWith("error", "KYC submission not found.");
     }
-    if (submission.status === "rejected" || !submission.additionalDocsRequested) {
+    const isFullRejected =
+      submission.status === "rejected" &&
+      !(Array.isArray(submission.rejectedDocs) && submission.rejectedDocs.length > 0);
+    if (isFullRejected || !submission.additionalDocsRequested) {
       return redirectWith(
         "error",
         "No active optional document request exists on this KYC submission."
@@ -3299,8 +3371,11 @@ exports.postToggleKycAutoReminder = async (req, res, next) => {
     }
 
     const nextEnabled = !Boolean(submission.autoReminderEnabled);
+    const isFullRejected =
+      submission.status === "rejected" &&
+      !(Array.isArray(submission.rejectedDocs) && submission.rejectedDocs.length > 0);
     if (nextEnabled) {
-      if (submission.status === "rejected" || !submission.additionalDocsRequested) {
+      if (isFullRejected || !submission.additionalDocsRequested) {
         return redirectWith(
           "error",
           "Auto-remind can only be enabled when optional documents are actively requested."
