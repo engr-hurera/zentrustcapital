@@ -48,7 +48,7 @@
   <div class="ps-inspector-grid">
     <div class="ps-kv">
       <div class="ps-kv-label">Client UID</div>
-      <div class="ps-kv-value ps-mono"><%= client.clientUid || 'Pending' %></div>
+      <div class="ps-kv-value ps-mono"><span class="ps-num-plain"><%= client.clientUid || 'Pending' %></span></div>
     </div>
     <div class="ps-kv">
       <div class="ps-kv-label">Full Name</div>
@@ -65,7 +65,7 @@
     </div>
     <div class="ps-kv">
       <div class="ps-kv-label">Phone / WhatsApp</div>
-      <div class="ps-kv-value ps-mono"><%= client.phone || '—' %></div>
+      <div class="ps-kv-value ps-mono"><span class="ps-num-plain"><%= client.phone || '—' %></span></div>
     </div>
     <div class="ps-kv">
       <div class="ps-kv-label">Country</div>
@@ -97,7 +97,7 @@
     </div>
     <div class="ps-kv">
       <div class="ps-kv-label">Total Portfolio Balance</div>
-      <div class="ps-kv-value ps-mono">$<%= _fmtMoney(fundsSummary?.totalBalance) %></div>
+      <div class="ps-kv-value ps-mono"><span class="ps-num-plain">$<%= _fmtMoney(fundsSummary?.totalBalance) %></span></div>
     </div>
   </div>
 
@@ -359,7 +359,7 @@
                         data-proof-title="<%= `${client.fullName} — ${d.label}` %>"
                       ><%= d.label %></a>
                     <% } else if (d.label === 'Selfie' || d.label === 'Address Proof') { %>
-                      <span class="ps-doc-optional-badge" title="<%= d.label %>">Not provided (Optional)</span>
+                      <span class="ps-doc-optional-badge">Not provided (Optional)</span>
                     <% } %>
                   <% }) %>
                 </div>
@@ -379,32 +379,55 @@
               <td>
                 <% const _cdMissingSelfie = !sub.selfieImageFile; %>
                 <% const _cdMissingAddress = !sub.addressProofFile; %>
-                <% const _cdMissingOptional = _cdMissingSelfie || _cdMissingAddress; %>
                 <% const _cdReqRaw = Array.isArray(sub.requestedDocs) ? sub.requestedDocs.filter((d) => d === 'selfie' || d === 'address') : []; %>
-                <% const _cdEffReq = _cdReqRaw.length > 0 ? _cdReqRaw : [...(_cdMissingSelfie ? ['selfie'] : []), ...(_cdMissingAddress ? ['address'] : [])]; %>
+                <% const _cdEffReq = sub.additionalDocsRequested ? _cdReqRaw.filter((d) => (d === 'selfie' ? _cdMissingSelfie : _cdMissingAddress)) : []; %>
                 <% const _cdReqBadge = (_cdEffReq.includes('selfie') && _cdEffReq.includes('address')) ? 'Requested: Selfie & Address' : (_cdEffReq.includes('selfie') ? 'Requested: Selfie' : (_cdEffReq.includes('address') ? 'Requested: Address Proof' : 'Docs Requested')); %>
+                <% const _cdUnreqSelfie = _cdMissingSelfie && !_cdEffReq.includes('selfie'); %>
+                <% const _cdUnreqAddress = _cdMissingAddress && !_cdEffReq.includes('address'); %>
+                <% const _cdHasUnreq = _cdUnreqSelfie || _cdUnreqAddress; %>
+                <% const _cdHasActiveReq = Boolean(sub.additionalDocsRequested) && _cdEffReq.length > 0; %>
                 <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
-                  <% if (sub.additionalDocsRequested) { %>
-                    <span class="ps-docs-req-badge"><%= _cdReqBadge %></span>
-                  <% } %>
-                  <% if (_cdMissingOptional) { %>
-                    <%
-                      const _cdSelfieAlreadyReq = Boolean(sub.additionalDocsRequested) && _cdEffReq.includes('selfie');
-                      const _cdAddrAlreadyReq = Boolean(sub.additionalDocsRequested) && _cdEffReq.includes('address');
-                      const _cdHasUnrequested = (_cdMissingSelfie && !_cdSelfieAlreadyReq) || (_cdMissingAddress && !_cdAddrAlreadyReq);
-                      const _cdSelfieChecked = _cdHasUnrequested ? (_cdMissingSelfie && !_cdSelfieAlreadyReq) : _cdMissingSelfie;
-                      const _cdAddrChecked = _cdHasUnrequested ? (_cdMissingAddress && !_cdAddrAlreadyReq) : _cdMissingAddress;
-                    %>
-                    <form action="/admin/kyc-requests/<%= sub._id %>/request-docs" method="POST" class="ps-req-docs-form">
-                      <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
-                      <% if (_cdMissingSelfie) { %>
-                        <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="selfie"<%= _cdSelfieChecked ? ' checked' : '' %>> Selfie</label>
+                  <% if (sub.status !== 'rejected' && (_cdHasActiveReq || _cdHasUnreq)) { %>
+                    <div class="ps-kyc-controls-stack">
+                      <% if (_cdHasActiveReq) { %>
+                        <div class="ps-kyc-reminder-box">
+                          <span class="ps-docs-req-badge"><%= _cdReqBadge %></span>
+                          <span class="ps-kyc-reminder-meta ps-mono">
+                            Last Reminder: <strong><%= sub.lastReminderSentAt ? _fmtDt(sub.lastReminderSentAt) : 'Not sent yet' %></strong><% if (Number(sub.reminderCount || 0) > 0) { %> · <%= Number(sub.reminderCount) %> sent<% } %>
+                          </span>
+                          <form action="/admin/kyc-requests/<%= sub._id %>/send-reminder" method="POST" class="ps-req-docs-form">
+                            <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
+                            <% if (_cdEffReq.includes('selfie')) { %>
+                              <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="selfie" checked> Selfie</label>
+                            <% } %>
+                            <% if (_cdEffReq.includes('address')) { %>
+                              <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="address" checked> Address Proof</label>
+                            <% } %>
+                            <button type="submit" class="btn-secondary btn-sm">Send Reminder</button>
+                          </form>
+                          <form action="/admin/kyc-requests/<%= sub._id %>/toggle-auto-reminder" method="POST" class="ps-auto-remind-form">
+                            <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
+                            <button type="submit" class="ps-auto-remind-btn<%= sub.autoReminderEnabled ? ' is-on' : '' %>">
+                              <span><%= sub.autoReminderEnabled ? '☑' : '☐' %></span>
+                              <span>Auto-Remind every 12h (max 3x): <%= sub.autoReminderEnabled ? 'ON' : 'OFF' %></span>
+                            </button>
+                          </form>
+                        </div>
                       <% } %>
-                      <% if (_cdMissingAddress) { %>
-                        <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="address"<%= _cdAddrChecked ? ' checked' : '' %>> Address</label>
+                      <% if (_cdHasUnreq) { %>
+                        <form action="/admin/kyc-requests/<%= sub._id %>/request-docs" method="POST" class="ps-req-docs-form">
+                          <input type="hidden" name="returnTo" value="/admin/clients/<%= client._id %>">
+                          <% if (_cdUnreqSelfie) { %>
+                            <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="selfie"> Selfie</label>
+                          <% } %>
+                          <% if (_cdUnreqAddress) { %>
+                            <label class="ps-req-docs-check"><input type="checkbox" name="docs" value="address"> Address Proof</label>
+                          <% } %>
+                          <label class="ps-req-docs-check"><input type="checkbox" name="autoReminder" value="1"> Auto 12h</label>
+                          <button type="submit" class="btn-secondary btn-sm">Request Doc</button>
+                        </form>
                       <% } %>
-                      <button type="submit" class="btn-secondary btn-sm">Request Docs</button>
-                    </form>
+                    </div>
                   <% } %>
                   <% if (sub.status === 'pending') { %>
                     <form action="/admin/kyc-requests/<%= sub._id %>/approve" method="POST">

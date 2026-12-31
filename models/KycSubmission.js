@@ -73,6 +73,21 @@ const kycSubmissionSchema = new mongoose.Schema(
       maxlength: 300,
     },
 
+    lastReminderSentAt: {
+      type: Date,
+      default: null,
+    },
+
+    reminderCount: {
+      type: Number,
+      default: 0,
+    },
+
+    autoReminderEnabled: {
+      type: Boolean,
+      default: false,
+    },
+
     reviewedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

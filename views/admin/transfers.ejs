@@ -83,12 +83,12 @@
             <tr id="item-<%= t.referenceId %>" data-status="<%= _filterSt %>">
               <td class="ps-mono" data-label="Ref"><strong><%= t.referenceId %></strong></td>
               <td data-label="Client">
-                <div class="ps-cell-val"><%= t.user?.fullName || 'N/A' %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= t.user?.clientUid || t.user?.email || '' %></span></div>
+                <div class="ps-cell-val"><%= t.user?.fullName || 'N/A' %><br><span class="ps-num-plain ps-mono" style="color:var(--pages-text3); font-size:0.78rem;"><%= t.user?.clientUid || t.user?.email || '' %></span></div>
               </td>
               <td class="ps-mono" data-label="From → To">
-                <div class="ps-cell-val"><strong><%= t.fromMt5Login %></strong> → <strong><%= t.toMt5Login %></strong></div>
+                <div class="ps-cell-val"><strong class="ps-num-plain"><%= t.fromMt5Login %></strong> → <strong class="ps-num-plain"><%= t.toMt5Login %></strong></div>
               </td>
-              <td class="ps-mono" data-label="Amount"><strong>$<%= Number(t.amount).toFixed(2) %></strong></td>
+              <td class="ps-mono" data-label="Amount"><strong class="ps-num-plain">$<%= Number(t.amount).toFixed(2) %></strong></td>
               <td class="ps-mono ps-time-cell" data-label="Date &amp; Time"><%= _fmtDt(t.createdAt) %></td>
               <td data-label="Status">
                 <div class="ps-cell-val">

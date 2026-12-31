@@ -93,16 +93,16 @@
             %>
             <tr id="item-<%= w.referenceId %>" data-status="<%= _st %>" class="<%= _fraudRowClass %>">
               <td data-label="Ref" class="ps-mono"><strong><%= w.referenceId %></strong></td>
-              <td data-label="Client"><div class="ps-cell-val"><%= w.user?.fullName || 'N/A' %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= w.user?.clientUid || w.user?.email || '' %></span></div></td>
-              <td data-label="MT5 / Method"><div class="ps-cell-val"><%= w.sourceMt5Login %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= w.method %></span></div></td>
-              <td data-label="Amount" class="ps-mono"><strong>$<%= Number(w.amount).toFixed(2) %></strong></td>
+              <td data-label="Client"><div class="ps-cell-val"><%= w.user?.fullName || 'N/A' %><br><span class="ps-num-plain ps-mono" style="color:var(--pages-text3); font-size:0.78rem;"><%= w.user?.clientUid || w.user?.email || '' %></span></div></td>
+              <td data-label="MT5 / Method"><div class="ps-cell-val"><span class="ps-num-plain ps-mono"><%= w.sourceMt5Login %></span><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= w.method %></span></div></td>
+              <td data-label="Amount" class="ps-mono"><strong class="ps-num-plain">$<%= Number(w.amount).toFixed(2) %></strong></td>
               <td data-label="Destination"><div class="dest-text ps-cell-val"><%= w.walletOrBankDetails %></div></td>
               <td data-label="Risk / IP Check">
                 <div class="ps-cell-val fraud-cell">
                   <div class="fraud-ip-line">
-                    <span class="ps-mono fraud-ip-text"><%= w.clientIp || '—' %></span>
+                    <span class="ps-mono ps-num-plain fraud-ip-text"><%= w.clientIp || '—' %></span>
                     <% if (w.ipIsVpn === true) { %>
-                      <span class="fraud-vpn-pill" title="<%= w.ipIsp || 'VPN / Proxy / Hosting detected' %>">VPN / Hosting</span>
+                      <span class="fraud-vpn-pill">VPN / Hosting</span>
                     <% } %>
                   </div>
                   <% if (w.ipIsp) { %>

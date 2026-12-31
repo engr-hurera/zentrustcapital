@@ -1646,6 +1646,8 @@ exports.postRejectKyc = async (req, res, next) => {
           additionalDocsRequested: false,
           requestedDocs: [],
           additionalDocsNote: "",
+          autoReminderEnabled: false,
+          lastReminderSentAt: null,
           reviewedBy: req.user._id,
           reviewedAt: new Date(),
         },
@@ -1986,6 +1988,8 @@ exports.postRevokeKyc = async (req, res, next) => {
           additionalDocsRequested: false,
           requestedDocs: [],
           additionalDocsNote: "",
+          autoReminderEnabled: false,
+          lastReminderSentAt: null,
           reviewedBy: req.user._id,
           reviewedAt: new Date(),
         },
@@ -2711,15 +2715,14 @@ exports.postRequestAdditionalKycDocs = async (req, res, next) => {
       address: "Proof of Address",
     };
 
-    const rawDocsInput = req.body?.docs;
-    const rawDocsList = Array.isArray(rawDocsInput)
-      ? rawDocsInput
-      : typeof rawDocsInput === "string"
-        ? [rawDocsInput]
+    const rawDocs = Array.isArray(req.body?.docs)
+      ? req.body.docs
+      : typeof req.body?.docs === "string"
+        ? [req.body.docs]
         : [];
     const selectedDocs = [
       ...new Set(
-        rawDocsList
+        rawDocs
           .map((item) => String(item || "").trim().toLowerCase())
           .filter((item) => ALLOWED_OPTIONAL_DOCS.includes(item))
       ),
@@ -2764,6 +2767,11 @@ exports.postRequestAdditionalKycDocs = async (req, res, next) => {
     submission.additionalDocsRequested = true;
     submission.requestedDocs = mergedRequestedDocs;
     submission.additionalDocsNote = `Compliance requested ${mergedSummary}.`;
+    submission.lastReminderSentAt = new Date();
+    submission.reminderCount = Number(submission.reminderCount || 0) + 1;
+    if (String(req.body?.autoReminder || "") === "1") {
+      submission.autoReminderEnabled = true;
+    }
     await submission.save();
 
     const targetUser = submission.user || null;
@@ -2785,12 +2793,21 @@ exports.postRequestAdditionalKycDocs = async (req, res, next) => {
           message: `Compliance has requested your ${missingSummary}. Please upload the requested document(s) on your KYC page.`,
           type: "kyc",
           link: "/portal/kyc",
+        }),
+        createSafeClientSecurityEvent({
+          user: targetUser._id,
+          severity: "warning",
+          title: "Please complete your KYC verification",
+          message: `Our compliance team requested the following document(s): ${missingSummary}.`,
+          learningTip: "Submit only the requested document(s) inside /portal/kyc.",
+          ipAddress: extractClientIp(req),
         })
       );
     }
 
     await Promise.all(tasks);
 
+    let emailWarning = false;
     if (targetUser && targetUser.email) {
       try {
         await sendEmail({
@@ -2812,12 +2829,235 @@ exports.postRequestAdditionalKycDocs = async (req, res, next) => {
           }),
         });
       } catch (emailErr) {
-        console.error("Additional KYC docs request email failed:", emailErr.message);
+        emailWarning = true;
+        console.error(
+          "[KYC Request Docs Email Error]",
+          emailErr?.message || emailErr,
+          emailErr?.brevoResponse ? JSON.stringify(emailErr.brevoResponse) : ""
+        );
       }
     }
 
-    return res.redirect(
-      `${safeBaseRedirect}?success=${encodeURIComponent(`Requested: ${missingSummary}`)}`
+    const msg = emailWarning
+      ? `Requested: ${missingSummary} (in-app alert sent; email could not be delivered via Brevo).`
+      : `Requested: ${missingSummary}`;
+    return res.redirect(`${safeBaseRedirect}?success=${encodeURIComponent(msg)}`);
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postSendKycDocReminder = async (req, res, next) => {
+  const rawReturnTo =
+    typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
+  const safeBaseRedirect = /^\/admin\/clients\/[a-f0-9]{24}$/i.test(rawReturnTo)
+    ? rawReturnTo
+    : "/admin/kyc-requests";
+  const redirectWith = (key, msg) =>
+    res.redirect(`${safeBaseRedirect}?${key}=${encodeURIComponent(msg)}`);
+
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return redirectWith("error", "Invalid KYC submission ID.");
+    }
+
+    const submission = await KycSubmission.findById(idCheck.value).populate(
+      "user",
+      "fullName email clientUid"
+    );
+    if (!submission) {
+      return redirectWith("error", "KYC submission not found.");
+    }
+    if (submission.status === "rejected" || !submission.additionalDocsRequested) {
+      return redirectWith(
+        "error",
+        "No active optional document request exists on this KYC submission."
+      );
+    }
+
+    const ALLOWED_OPTIONAL_DOCS = ["selfie", "address"];
+    const DOC_LABELS = {
+      selfie: "Selfie Holding ID",
+      address: "Proof of Address",
+    };
+
+    const missingSelfie = !submission.selfieImageFile;
+    const missingAddress = !submission.addressProofFile;
+    const activeRequested = (Array.isArray(submission.requestedDocs)
+      ? submission.requestedDocs
+      : []
+    ).filter(
+      (docKey) =>
+        ALLOWED_OPTIONAL_DOCS.includes(docKey) &&
+        (docKey === "selfie" ? missingSelfie : missingAddress)
+    );
+
+    if (activeRequested.length === 0) {
+      submission.additionalDocsRequested = false;
+      submission.requestedDocs = [];
+      submission.additionalDocsNote = "";
+      submission.autoReminderEnabled = false;
+      await submission.save();
+      return redirectWith("error", "All requested documents have already been uploaded.");
+    }
+
+    const rawDocs = Array.isArray(req.body?.docs)
+      ? req.body.docs
+      : typeof req.body?.docs === "string"
+        ? [req.body.docs]
+        : [];
+    const selectedDocs = [
+      ...new Set(
+        rawDocs
+          .map((item) => String(item || "").trim().toLowerCase())
+          .filter((item) => activeRequested.includes(item))
+      ),
+    ];
+
+    if (selectedDocs.length === 0) {
+      return redirectWith(
+        "error",
+        "Please select which requested document(s) to remind the client about."
+      );
+    }
+
+    const reminderSummary = selectedDocs.map((k) => DOC_LABELS[k]).join(" and ");
+    const targetUser = submission.user || null;
+
+    submission.lastReminderSentAt = new Date();
+    submission.reminderCount = Number(submission.reminderCount || 0) + 1;
+    await submission.save();
+
+    const tasks = [
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "ADMIN_KYC_DOC_REMINDER_SENT",
+        targetType: "KycSubmission",
+        targetId: submission._id,
+        details: `Sent manual KYC reminder #${submission.reminderCount} for ${reminderSummary} to user ${targetUser?._id || "unknown"}.`,
+      }),
+    ];
+
+    if (targetUser && targetUser._id) {
+      tasks.push(
+        createSafeNotification({
+          user: targetUser._id,
+          title: "KYC Verification Reminder",
+          message: `Reminder: Compliance is still awaiting your ${reminderSummary}. Please upload the requested document(s) on your KYC page.`,
+          type: "kyc",
+          link: "/portal/kyc",
+        }),
+        createSafeClientSecurityEvent({
+          user: targetUser._id,
+          severity: "warning",
+          title: "Please complete your KYC verification",
+          message: `Compliance sent a reminder for your missing document(s): ${reminderSummary}.`,
+          learningTip: "Upload the requested document(s) inside /portal/kyc.",
+          ipAddress: extractClientIp(req),
+        })
+      );
+    }
+
+    await Promise.all(tasks);
+
+    let emailWarning = false;
+    if (targetUser && targetUser.email) {
+      try {
+        await sendEmail({
+          to: targetUser.email,
+          subject: "Reminder: Please Complete Your KYC Verification",
+          html: buildInstitutionalEmail({
+            eyebrow: "Compliance Reminder",
+            heading: "Please Complete Your KYC Verification",
+            greeting: `Hello ${targetUser.fullName || "Client"},`,
+            intro: `This is a friendly reminder from our compliance team that we still need the following document(s): ${reminderSummary}.`,
+            rows: [
+              { label: "Client UID", value: targetUser.clientUid || "—", mono: true },
+              { label: "Pending Document(s)", value: reminderSummary },
+              { label: "Current KYC Status", value: String(submission.status || "pending").toUpperCase() },
+            ],
+            ctaLabel: "Upload Requested Documents →",
+            ctaUrl: "/portal/kyc",
+            note: "Your existing ID Front/Back and current verification status remain unchanged until upload is complete.",
+          }),
+        });
+      } catch (emailErr) {
+        emailWarning = true;
+        console.error(
+          "[KYC Reminder Email Error]",
+          emailErr?.message || emailErr,
+          emailErr?.brevoResponse ? JSON.stringify(emailErr.brevoResponse) : ""
+        );
+      }
+    }
+
+    const msg = emailWarning
+      ? `Reminder sent in-app for ${reminderSummary} (email could not be delivered via Brevo).`
+      : `Reminder sent for ${reminderSummary}.`;
+    return redirectWith("success", msg);
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postToggleKycAutoReminder = async (req, res, next) => {
+  const rawReturnTo =
+    typeof req.body?.returnTo === "string" ? req.body.returnTo.trim() : "";
+  const safeBaseRedirect = /^\/admin\/clients\/[a-f0-9]{24}$/i.test(rawReturnTo)
+    ? rawReturnTo
+    : "/admin/kyc-requests";
+  const redirectWith = (key, msg) =>
+    res.redirect(`${safeBaseRedirect}?${key}=${encodeURIComponent(msg)}`);
+
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return redirectWith("error", "Invalid KYC submission ID.");
+    }
+
+    const submission = await KycSubmission.findById(idCheck.value);
+    if (!submission) {
+      return redirectWith("error", "KYC submission not found.");
+    }
+
+    const nextEnabled = !Boolean(submission.autoReminderEnabled);
+    if (nextEnabled) {
+      if (submission.status === "rejected" || !submission.additionalDocsRequested) {
+        return redirectWith(
+          "error",
+          "Auto-remind can only be enabled when optional documents are actively requested."
+        );
+      }
+      if (Number(submission.reminderCount || 0) >= 4) {
+        return redirectWith(
+          "error",
+          "Maximum of 3 automated reminders already reached for this request. Use Send Reminder manually."
+        );
+      }
+      if (!submission.lastReminderSentAt) {
+        submission.lastReminderSentAt = new Date();
+      }
+    }
+
+    submission.autoReminderEnabled = nextEnabled;
+    await submission.save();
+
+    await createSafeAuditLog({
+      actor: req.user._id,
+      action: nextEnabled
+        ? "ADMIN_KYC_AUTO_REMINDER_ENABLED"
+        : "ADMIN_KYC_AUTO_REMINDER_DISABLED",
+      targetType: "KycSubmission",
+      targetId: submission._id,
+      details: `${nextEnabled ? "Enabled" : "Disabled"} 12-hour auto-reminder for KYC submission ${submission._id}.`,
+    });
+
+    return redirectWith(
+      "success",
+      nextEnabled
+        ? "Auto-Remind every 12h (max 3x) enabled."
+        : "Auto-Remind disabled."
     );
   } catch (error) {
     return next(error);
@@ -2898,6 +3138,7 @@ exports.postAdditionalKycDocs = async (req, res, next) => {
       submission.additionalDocsRequested = false;
       submission.requestedDocs = [];
       submission.additionalDocsNote = "";
+      submission.autoReminderEnabled = false;
     } else {
       submission.additionalDocsRequested = true;
       submission.requestedDocs = remainingRequested;

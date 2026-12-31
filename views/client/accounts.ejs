@@ -53,22 +53,22 @@
       <div class="stat-lbl">Total Funds</div>
       <a href="/portal/accounts" class="ps-refresh-btn" title="Refresh live balances">↻ Refresh Balance</a>
     </div>
-    <div class="stat-val ps-mono"><%= fmtUsd(_funds.totalBalance) %></div>
+    <div class="stat-val ps-mono"><span class="ps-num-plain"><%= fmtUsd(_funds.totalBalance) %></span></div>
     <div class="fund-note"><%= (accounts || []).length %> / <%= Math.max(3, (accounts || []).length) %> MT5 Accounts Active</div>
   </div>
   <div class="stat-card">
     <div class="stat-lbl">Total Balance</div>
-    <div class="stat-val ps-mono"><%= fmtUsd(_funds.totalBalance) %></div>
-    <div class="fund-note">Held / Reserved: <%= fmtUsd(_funds.totalReserved) %></div>
+    <div class="stat-val ps-mono"><span class="ps-num-plain"><%= fmtUsd(_funds.totalBalance) %></span></div>
+    <div class="fund-note">Held / Reserved: <span class="ps-num-plain"><%= fmtUsd(_funds.totalReserved) %></span></div>
   </div>
   <div class="stat-card">
     <div class="stat-lbl">Available Balance</div>
-    <div class="stat-val ps-mono"><%= fmtUsd(_funds.totalAvailable) %></div>
+    <div class="stat-val ps-mono"><span class="ps-num-plain"><%= fmtUsd(_funds.totalAvailable) %></span></div>
     <div class="fund-note">Ready to withdraw or transfer</div>
   </div>
   <div class="stat-card">
     <div class="stat-lbl">Total Equity</div>
-    <div class="stat-val ps-mono"><%= fmtUsd(_funds.totalEquity) %></div>
+    <div class="stat-val ps-mono"><span class="ps-num-plain"><%= fmtUsd(_funds.totalEquity) %></span></div>
     <div class="fund-note">Live portfolio equity</div>
   </div>
 </div>
@@ -193,26 +193,26 @@
         <div class="mt5-bal-grid">
           <div class="ps-kv">
             <div class="ps-kv-label">Balance</div>
-            <div class="ps-kv-value ps-mono"><%= fmtUsd(accBal) %></div>
+            <div class="ps-kv-value ps-mono"><span class="ps-num-plain"><%= fmtUsd(accBal) %></span></div>
           </div>
           <div class="ps-kv">
             <div class="ps-kv-label">Reserved / Held</div>
-            <div class="ps-kv-value ps-mono"><%= fmtUsd(accRes) %></div>
+            <div class="ps-kv-value ps-mono"><span class="ps-num-plain"><%= fmtUsd(accRes) %></span></div>
           </div>
           <div class="ps-kv">
             <div class="ps-kv-label">Available Balance</div>
-            <div class="ps-kv-value ps-mono"><%= fmtUsd(accAvail) %></div>
+            <div class="ps-kv-value ps-mono"><span class="ps-num-plain"><%= fmtUsd(accAvail) %></span></div>
           </div>
           <div class="ps-kv">
             <div class="ps-kv-label">Equity</div>
-            <div class="ps-kv-value ps-mono"><%= fmtUsd(accEq) %></div>
+            <div class="ps-kv-value ps-mono"><span class="ps-num-plain"><%= fmtUsd(accEq) %></span></div>
           </div>
         </div>
 
         <div class="cred-row">
           <span class="cred-label">Login Number</span>
           <div class="cred-value-group">
-            <span class="cred-val"><%= acc.loginNumber %></span>
+            <span class="cred-val ps-num-plain"><%= acc.loginNumber %></span>
             <button type="button" class="mini-btn js-copy-btn" data-copy="<%= acc.loginNumber %>">Copy</button>
           </div>
         </div>

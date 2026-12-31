@@ -81,9 +81,9 @@
             <% const _st = String(d.status || 'pending').toLowerCase(); %>
             <tr id="item-<%= d.referenceId %>" data-status="<%= _st %>">
               <td data-label="Ref" class="ps-mono"><strong><%= d.referenceId %></strong></td>
-              <td data-label="Client"><div class="ps-cell-val"><%= d.user?.fullName || 'N/A' %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= d.user?.clientUid || d.user?.email || '' %></span></div></td>
-              <td data-label="MT5 / Method"><div class="ps-cell-val"><%= d.targetMt5Login %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= d.method %></span></div></td>
-              <td data-label="Amount" class="ps-mono"><strong>$<%= Number(d.amount).toFixed(2) %></strong></td>
+              <td data-label="Client"><div class="ps-cell-val"><%= d.user?.fullName || 'N/A' %><br><span class="ps-num-plain ps-mono" style="color:var(--pages-text3); font-size:0.78rem;"><%= d.user?.clientUid || d.user?.email || '' %></span></div></td>
+              <td data-label="MT5 / Method"><div class="ps-cell-val"><span class="ps-num-plain ps-mono"><%= d.targetMt5Login %></span><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= d.method %></span></div></td>
+              <td data-label="Amount" class="ps-mono"><strong class="ps-num-plain">$<%= Number(d.amount).toFixed(2) %></strong></td>
               <td data-label="TxID & Proof">
                 <div class="ps-cell-val">
                   <%= d.txId || '—' %>

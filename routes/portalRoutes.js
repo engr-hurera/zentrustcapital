@@ -724,6 +724,18 @@ portalRouter.post(
   isRole("admin"),
   portalController.postRequestAdditionalKycDocs
 );
+portalRouter.post(
+  "/admin/kyc-requests/:id/send-reminder",
+  isAuthenticated,
+  isRole("admin"),
+  portalController.postSendKycDocReminder
+);
+portalRouter.post(
+  "/admin/kyc-requests/:id/toggle-auto-reminder",
+  isAuthenticated,
+  isRole("admin"),
+  portalController.postToggleKycAutoReminder
+);
 
 portalRouter.get(
   "/admin/security-alerts",

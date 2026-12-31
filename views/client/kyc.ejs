@@ -37,14 +37,18 @@
   <div class="status-row">
     <div>
       <h2>Verification Status</h2>
-      <p class="portal-sub" style="margin-bottom:0;">Client UID: <strong class="ps-mono"><%= user?.clientUid || 'Pending' %></strong></p>
+      <p class="portal-sub" style="margin-bottom:0;">Client UID: <strong class="ps-mono ps-num-plain"><%= user?.clientUid || 'Pending' %></strong></p>
     </div>
     <span class="status-pill status-<%= currentStatus %>"><%= currentStatus.replace('_', ' ') %></span>
   </div>
 
-  <% if (currentStatus === 'rejected' && user?.kycRejectionReason) { %>
-    <div class="portal-status-callout portal-status-callout--error">
-      <strong>Rejection Reason:</strong> <%= user.kycRejectionReason %>
+  <% if (currentStatus === 'rejected') { %>
+    <div class="ps-kyc-reject-banner" role="alert">
+      <h3>Verification Rejected — Please Try Again With Real Documents</h3>
+      <p>Your previous verification submission could not be approved. Please review the reason below and submit clear, authentic documents to complete your verification.</p>
+      <% if (user?.kycRejectionReason) { %>
+        <p class="ps-kyc-reject-reason"><strong>Rejection Reason:</strong> <%= user.kycRejectionReason %></p>
+      <% } %>
     </div>
   <% } else if (currentStatus === 'pending') { %>
     <div class="portal-status-callout portal-status-callout--info">
@@ -64,18 +68,15 @@
       : [];
     const _activeReqDocs = _storedReqDocs.length > 0
       ? _storedReqDocs
-      : [
-          ...(!latestSubmission.selfieImageFile ? ['selfie'] : []),
-          ...(!latestSubmission.addressProofFile ? ['address'] : []),
-        ];
+      : [];
     const _needSelfie = _activeReqDocs.includes('selfie') && !latestSubmission.selfieImageFile;
     const _needAddress = _activeReqDocs.includes('address') && !latestSubmission.addressProofFile;
   %>
   <% if (_needSelfie || _needAddress) { %>
     <form action="/portal/kyc/additional-docs" method="POST" enctype="multipart/form-data" class="portal-card">
       <div class="ps-kyc-compliance-banner" role="alert">
-        <h3>Compliance Action Required — Additional Document(s) Requested</h3>
-        <p><%= latestSubmission.additionalDocsNote || 'Compliance requested Selfie Holding ID and/or Proof of Address.' %> Upload only the requested document(s) below — your ID Front/Back and current KYC status will remain unchanged.</p>
+        <h3>Please complete your KYC verification</h3>
+        <p>Please complete your KYC verification — our compliance team requested the document(s) below. Upload only the requested document(s); your ID Front/Back and current KYC status will remain unchanged.</p>
       </div>
 
       <div class="ps-grid-2">

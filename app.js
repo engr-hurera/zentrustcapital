@@ -28,6 +28,7 @@ app.locals.siteShortName = SITE_SHORT_NAME;
 
 const rootdir = require("./utils/pathutils.js");
 const { connectMongo } = require("./utils/databaseutil.js");
+const { startKycReminderScheduler } = require("./services/kycReminderScheduler");
 
 
 // Routers
@@ -282,6 +283,7 @@ app.use((err, req, res, next) => {
 connectMongo().then((connected) => {
   if (connected) {
     console.log("✅ MongoDB Connected");
+    startKycReminderScheduler();
   } else {
     console.warn("⚠️ Starting server without an active MongoDB connection.");
   }

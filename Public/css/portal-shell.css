@@ -5273,3 +5273,96 @@ body.portal-body .ps-req-docs-check input[type="checkbox"] {
   cursor: pointer;
 }
 
+/* ── PLAIN NUMERIC RENDERING (NO HOVER POPUPS) ── */
+body.portal-body .ps-num-plain {
+  user-select: text;
+  -webkit-user-select: text;
+  text-decoration: none;
+  cursor: text;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── SEPARATED KYC REQUEST / REMINDER / AUTO-REMIND CONTROLS ── */
+body.portal-body .ps-kyc-controls-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  width: 100%;
+}
+body.portal-body .ps-kyc-reminder-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 175, 55, 0.28);
+  background: rgba(212, 175, 55, 0.06);
+}
+body.portal-body .ps-kyc-reminder-meta {
+  font-size: 0.74rem;
+  color: var(--ps-text-2);
+  white-space: nowrap;
+}
+body.portal-body .ps-kyc-reminder-meta strong {
+  color: var(--ps-text);
+  font-weight: 600;
+}
+body.portal-body .ps-auto-remind-form {
+  display: inline-flex;
+  margin: 0;
+}
+body.portal-body .ps-auto-remind-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--ps-border);
+  background: var(--ps-tile);
+  color: var(--ps-text-2);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+body.portal-body .ps-auto-remind-btn:hover {
+  border-color: var(--ps-gold, #d4af37);
+  color: var(--ps-text);
+}
+body.portal-body .ps-auto-remind-btn.is-on {
+  border-color: rgba(212, 175, 55, 0.55);
+  background: rgba(212, 175, 55, 0.14);
+  color: var(--ps-gold, #d4af37);
+}
+body.portal-body .ps-kyc-reject-banner {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  background: rgba(239, 68, 68, 0.08);
+  color: var(--ps-text);
+}
+body.portal-body .ps-kyc-reject-banner h3 {
+  margin: 0 0 6px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #f87171;
+}
+body.portal-body .ps-kyc-reject-banner p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--ps-text-2);
+}
+body.portal-body .ps-kyc-reject-reason {
+  margin-top: 10px !important;
+  padding: 8px 11px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.22);
+  border-left: 3px solid #ef4444;
+  color: var(--ps-text) !important;
+}

@@ -190,12 +190,12 @@
         <div class="ps-sync-queue-row ps-recent-assigned-row">
           <div class="ps-sync-queue-meta">
             <div class="ps-sync-queue-login-line">
-              <strong class="ps-mono">MT5 #<%= nAcc.loginNumber %></strong>
+              <strong class="ps-mono ps-num-plain">MT5 #<%= nAcc.loginNumber %></strong>
               <span class="status-pill status-approved"><%= _nSrcBadge %></span>
             </div>
             <div class="ps-sync-queue-client">
               <% if (_nClient && _nClient._id) { %>
-                <a href="/admin/clients/<%= _nClient._id %>" class="doc-link"><%= _nClient.fullName || 'Client' %><%= _nClient.clientUid ? ' · UID ' + _nClient.clientUid : (_nClient.email ? ' · ' + _nClient.email : '') %></a>
+                <a href="/admin/clients/<%= _nClient._id %>" class="doc-link"><%= _nClient.fullName || 'Client' %></a><% if (_nClient.clientUid) { %> · <span class="ps-num-plain ps-mono">UID <%= _nClient.clientUid %></span><% } else if (_nClient.email) { %> · <%= _nClient.email %><% } %>
               <% } else { %>
                 Unassigned
               <% } %>
