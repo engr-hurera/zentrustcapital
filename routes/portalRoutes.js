@@ -336,6 +336,12 @@ portalRouter.post(
   attachPortalContext,
   supportController.postClientReplyTicket
 );
+portalRouter.post(
+  "/portal/support/:id/resolve",
+  isAuthenticated,
+  attachPortalContext,
+  supportController.postClientResolveTicket
+);
 portalRouter.get(
   "/portal/support/attachment/:ticketId/:filename",
   isAuthenticated,
@@ -753,6 +759,26 @@ portalRouter.post(
   handleSupportUpload,
   attachPortalContext,
   supportController.postAdminReplyTicket
+);
+portalRouter.get(
+  "/admin/contact-messages",
+  isAuthenticated,
+  isRole("admin"),
+  attachPortalContext,
+  financeController.getAdminContactMessages
+);
+portalRouter.post(
+  "/admin/contact-messages/:id/resolve",
+  isAuthenticated,
+  isRole("admin"),
+  financeController.postResolveContactMessage
+);
+
+portalRouter.post(
+  "/admin/support/:id/resolve",
+  isAuthenticated,
+  isRole("admin"),
+  supportController.postAdminResolveTicket
 );
 portalRouter.post(
   "/admin/support/:id/close",

@@ -16,6 +16,7 @@ const MasterTrader = require("../models/MasterTrader");
 const CopySubscription = require("../models/CopySubscription");
 const SecurityAlert = require("../models/SecurityAlert");
 const SupportTicket = require("../models/SupportTicket");
+const ContactMessage = require("../models/ContactMessage");
 const ClientSecurityEvent = require("../models/ClientSecurityEvent");
 const EducationLesson = require("../models/EducationLesson");
 const Broker = require("../models/Admin/broker");
@@ -68,6 +69,7 @@ const {
   validateWithdrawalDestination,
   validateMoneyCents,
   validateLotSize,
+  validateHttpsUrlStrict,
   validateSignalSymbolStrict,
   validateSignalLevelStrict,
   normalizeClientIp,
@@ -1918,6 +1920,7 @@ exports.getLiveStateApi = async (req, res, next) => {
         latestCr,
         latestSecAlert,
         latestTicket,
+        latestContactMsg,
         latestSignal,
         latestCopyMaster,
         latestBroker,
@@ -1941,6 +1944,7 @@ exports.getLiveStateApi = async (req, res, next) => {
         ProfileChangeRequest.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
         SecurityAlert.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
         SupportTicket.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
+        ContactMessage.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
         Signal.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
         MasterTrader.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
         Broker.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
@@ -1961,6 +1965,7 @@ exports.getLiveStateApi = async (req, res, next) => {
         adminBadges.changeRequests,
         adminBadges.securityAlerts,
         adminBadges.openTickets,
+        adminBadges.contactMessages,
         // Collection counts & latest timestamps
         mt5AssignedCount,
         mt5AvailableCount,
@@ -1975,6 +1980,7 @@ exports.getLiveStateApi = async (req, res, next) => {
         toTs(latestCr),
         toTs(latestSecAlert),
         toTs(latestTicket),
+        toTs(latestContactMsg),
         toTs(latestSignal),
         toTs(latestCopyMaster),
         toTs(latestBroker),
@@ -2370,6 +2376,14 @@ exports.postAdminDepositSettings = async (req, res, next) => {
     const rawWire = typeof req.body?.bankWireDetails === "string" ? req.body.bankWireDetails : "";
     const rawWhatsapp = cleanOptionalText(req.body?.supportWhatsappNumber, 32, false);
     const rawLabel = typeof req.body?.supportLabel === "string" ? req.body.supportLabel.trim() : "";
+    const rawFacebookUrl = typeof req.body?.facebookUrl === "string" ? req.body.facebookUrl.trim() : "";
+    const rawTwitterUrl = typeof req.body?.twitterUrl === "string" ? req.body.twitterUrl.trim() : "";
+    const rawInstagramUrl = typeof req.body?.instagramUrl === "string" ? req.body.instagramUrl.trim() : "";
+    const rawTelegramUrl = typeof req.body?.telegramUrl === "string" ? req.body.telegramUrl.trim() : "";
+    const rawYoutubeUrl = typeof req.body?.youtubeUrl === "string" ? req.body.youtubeUrl.trim() : "";
+    const rawContactEmail = typeof req.body?.contactEmail === "string" ? req.body.contactEmail.trim() : "";
+    const rawContactOffice = typeof req.body?.contactOffice === "string" ? req.body.contactOffice.trim() : "";
+    const rawContactHours = typeof req.body?.contactHours === "string" ? req.body.contactHours.trim() : "";
 
     const fieldErrors = {};
     const oldInput = {
@@ -2379,6 +2393,14 @@ exports.postAdminDepositSettings = async (req, res, next) => {
       bankWireDetails: rawWire,
       supportWhatsappNumber: rawWhatsapp,
       supportLabel: rawLabel,
+      facebookUrl: rawFacebookUrl,
+      twitterUrl: rawTwitterUrl,
+      instagramUrl: rawInstagramUrl,
+      telegramUrl: rawTelegramUrl,
+      youtubeUrl: rawYoutubeUrl,
+      contactEmail: rawContactEmail,
+      contactOffice: rawContactOffice,
+      contactHours: rawContactHours,
     };
 
     let usdtTrc20Address = "";
@@ -2411,7 +2433,7 @@ exports.postAdminDepositSettings = async (req, res, next) => {
       }
     }
 
-    const wireCheck = sanitizeStrictText(req.body?.bankWireDetails, {
+    const wireCheck = sanitizeStrictText(rawWire, {
       min: 0,
       max: 500,
       allowNewlines: true,
@@ -2444,6 +2466,68 @@ exports.postAdminDepositSettings = async (req, res, next) => {
       }
     }
 
+    const socialFields = [
+      ["facebookUrl", rawFacebookUrl, "Facebook URL"],
+      ["twitterUrl", rawTwitterUrl, "X / Twitter URL"],
+      ["instagramUrl", rawInstagramUrl, "Instagram URL"],
+      ["telegramUrl", rawTelegramUrl, "Telegram URL"],
+      ["youtubeUrl", rawYoutubeUrl, "YouTube URL"],
+    ];
+    const cleanSocial = {};
+    for (const [key, rawVal, label] of socialFields) {
+      if (!rawVal) {
+        cleanSocial[key] = "";
+      } else {
+        const urlCheck = validateHttpsUrlStrict(rawVal);
+        if (!urlCheck.valid || urlCheck.value.length > 500) {
+          fieldErrors[key] = urlCheck.reason || `Please enter a valid https:// ${label}.`;
+          cleanSocial[key] = "";
+        } else {
+          cleanSocial[key] = urlCheck.value;
+        }
+      }
+    }
+
+    let contactEmail = "";
+    if (rawContactEmail) {
+      const emailCheck = validateEmailStrict(rawContactEmail);
+      if (!emailCheck.valid) {
+        fieldErrors.contactEmail = emailCheck.reason || "Please enter a valid contact email address.";
+      } else {
+        contactEmail = emailCheck.value;
+      }
+    }
+
+    let contactOffice = "";
+    if (rawContactOffice) {
+      const officeCheck = sanitizeStrictText(rawContactOffice, {
+        min: 2,
+        max: 200,
+        allowNewlines: false,
+        rejectMarkup: true,
+      });
+      if (!officeCheck.valid) {
+        fieldErrors.contactOffice = officeCheck.reason || "Office location contains invalid characters.";
+      } else {
+        contactOffice = officeCheck.value;
+      }
+    }
+
+    let contactHours = "";
+    if (rawContactHours) {
+      const hoursCheck = sanitizeStrictText(rawContactHours, {
+        min: 2,
+        max: 120,
+        allowNewlines: false,
+        rejectMarkup: true,
+      });
+      if (!hoursCheck.valid) {
+        fieldErrors.contactHours = hoursCheck.reason || "Business hours contain invalid characters.";
+      } else {
+        contactHours = hoursCheck.value;
+      }
+    }
+
     if (Object.keys(fieldErrors).length > 0) {
       const currentSettings = await getAppSettings();
       return res.status(422).render("admin/deposit-settings", {
@@ -2468,6 +2552,14 @@ exports.postAdminDepositSettings = async (req, res, next) => {
           bankWireDetails,
           supportWhatsappNumber,
           supportLabel,
+          facebookUrl: cleanSocial.facebookUrl,
+          twitterUrl: cleanSocial.twitterUrl,
+          instagramUrl: cleanSocial.instagramUrl,
+          telegramUrl: cleanSocial.telegramUrl,
+          youtubeUrl: cleanSocial.youtubeUrl,
+          contactEmail,
+          contactOffice,
+          contactHours,
           updatedBy: req.user._id,
         },
       },
@@ -2481,10 +2573,81 @@ exports.postAdminDepositSettings = async (req, res, next) => {
       action: "DEPOSIT_SETTINGS_UPDATED",
       targetType: "AppSetting",
       targetId: "singleton",
-      details: "Updated deposit wallets, bank wire details, and WhatsApp support config.",
+      details: "Updated deposit wallets, bank wire details, WhatsApp support, social links, and contact info.",
     });
 
     return res.redirect("/admin/deposit-settings?saved=1");
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// ============================================================
+// ADMIN: CONTACT INQUIRIES INBOX
+// ============================================================
+
+exports.getAdminContactMessages = async (req, res, next) => {
+  try {
+    const [newMessages, resolvedMessages] = await Promise.all([
+      ContactMessage.find({ status: "new" })
+        .sort({ createdAt: -1 })
+        .limit(200)
+        .lean(),
+      ContactMessage.find({ status: "resolved" })
+        .populate("resolvedBy", "fullName email")
+        .sort({ resolvedAt: -1, updatedAt: -1 })
+        .limit(200)
+        .lean(),
+    ]);
+
+    return res.render("admin/contact-messages", {
+      currentPage: "admin-contact-messages",
+      title: "Contact Inquiries",
+      isLoggedIn: req.isLoggedIn,
+      newMessages,
+      resolvedMessages,
+      successMessage: safeQueryMsg(req.query.success),
+      errorMessage: safeQueryMsg(req.query.error),
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postResolveContactMessage = async (req, res, next) => {
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.redirect("/admin/contact-messages?error=Invalid+inquiry+ID");
+    }
+
+    const updated = await ContactMessage.findByIdAndUpdate(
+      idCheck.value,
+      {
+        $set: {
+          status: "resolved",
+          resolvedBy: req.user._id,
+          resolvedAt: new Date(),
+        },
+      },
+      { new: true }
+    );
+
+    if (!updated) {
+      return res.redirect("/admin/contact-messages?error=Contact+inquiry+not+found");
+    }
+
+    await createSafeAuditLog({
+      actor: req.user._id,
+      action: "ADMIN_CONTACT_RESOLVED",
+      targetType: "ContactMessage",
+      targetId: String(updated._id),
+      details: `Marked contact inquiry ${updated.referenceCode} (${updated.email}) resolved.`,
+    });
+
+    return res.redirect(
+      `/admin/contact-messages?success=${encodeURIComponent(`Inquiry ${updated.referenceCode} marked resolved.`)}`
+    );
   } catch (error) {
     return next(error);
   }

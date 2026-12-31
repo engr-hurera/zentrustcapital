@@ -24,9 +24,10 @@ const ADMIN_NOTIF_FALLBACKS = Object.freeze({
   profile: "/admin/clients",
   security: "/admin/security-alerts",
   support: "/admin/support",
+  contact: "/admin/contact-messages",
 });
 
-const TX_REF_IN_MESSAGE_REGEX = /\b((?:DEP|WDR|TRF)-[A-Za-z0-9-]+)\b/i;
+const TX_REF_IN_MESSAGE_REGEX = /\b((?:DEP|WDR|TRF|CNT)-[A-Za-z0-9-]+)\b/i;
 
 function appendRefAnchor(href, message) {
   if (!href || href.includes("#item-")) return href;
@@ -126,7 +127,19 @@ function getSiteShortName() {
   return name ? name.charAt(0).toUpperCase() : "";
 }
 
-let _siteConfigCache = { expiresAt: 0, supportWhatsappNumber: "", supportLabel: "Live Support" };
+let _siteConfigCache = {
+  expiresAt: 0,
+  supportWhatsappNumber: "",
+  supportLabel: "Live Support",
+  facebookUrl: "",
+  twitterUrl: "",
+  instagramUrl: "",
+  telegramUrl: "",
+  youtubeUrl: "",
+  contactEmail: "",
+  contactOffice: "",
+  contactHours: "",
+};
 
 function invalidatePublicSiteSettingsCache() {
   _siteConfigCache.expiresAt = 0;
@@ -142,12 +155,22 @@ async function getPublicSupportConfig() {
   }
   try {
     const doc = await AppSetting.findOne({ key: "singleton" })
-      .select("supportWhatsappNumber supportLabel")
+      .select(
+        "supportWhatsappNumber supportLabel facebookUrl twitterUrl instagramUrl telegramUrl youtubeUrl contactEmail contactOffice contactHours"
+      )
       .lean();
     _siteConfigCache = {
       expiresAt: now + 30 * 1000,
       supportWhatsappNumber: String(doc?.supportWhatsappNumber || "").trim(),
       supportLabel: String(doc?.supportLabel || "Live Support").trim() || "Live Support",
+      facebookUrl: String(doc?.facebookUrl || "").trim(),
+      twitterUrl: String(doc?.twitterUrl || "").trim(),
+      instagramUrl: String(doc?.instagramUrl || "").trim(),
+      telegramUrl: String(doc?.telegramUrl || "").trim(),
+      youtubeUrl: String(doc?.youtubeUrl || "").trim(),
+      contactEmail: String(doc?.contactEmail || "").trim(),
+      contactOffice: String(doc?.contactOffice || "").trim(),
+      contactHours: String(doc?.contactHours || "").trim(),
     };
   } catch (_err) {
     // Fall back safely to cached/default values
@@ -163,6 +186,16 @@ function applySiteLocals(res, cfg) {
   res.locals.supportWhatsappNumber = rawNumber;
   res.locals.supportWhatsappDigits = digits;
   res.locals.supportLabel = String(cfg?.supportLabel || "Live Support").trim() || "Live Support";
+  res.locals.siteSettings = {
+    facebookUrl: String(cfg?.facebookUrl || "").trim(),
+    twitterUrl: String(cfg?.twitterUrl || "").trim(),
+    instagramUrl: String(cfg?.instagramUrl || "").trim(),
+    telegramUrl: String(cfg?.telegramUrl || "").trim(),
+    youtubeUrl: String(cfg?.youtubeUrl || "").trim(),
+    contactEmail: String(cfg?.contactEmail || "").trim(),
+    contactOffice: String(cfg?.contactOffice || "").trim(),
+    contactHours: String(cfg?.contactHours || "").trim(),
+  };
 }
 
 const attachSiteBrandContext = async (req, res, next) => {
@@ -183,6 +216,7 @@ async function getAdminPendingBadges() {
       securityAlerts: 0,
       supportTickets: 0,
       openTickets: 0,
+      contactMessages: 0,
     };
   }
   const Deposit = require("../models/Deposit");
@@ -193,6 +227,7 @@ async function getAdminPendingBadges() {
   const ProfileChangeRequest = require("../models/ProfileChangeRequest");
   const SecurityAlert = require("../models/SecurityAlert");
   const SupportTicket = require("../models/SupportTicket");
+  const ContactMessage = require("../models/ContactMessage");
 
   const [
     deposits,
@@ -203,6 +238,7 @@ async function getAdminPendingBadges() {
     changeRequests,
     securityAlerts,
     supportTickets,
+    contactMessages,
   ] = await Promise.all([
     Deposit.countDocuments({ status: "pending" }),
     Withdrawal.countDocuments({ status: "pending" }),
@@ -221,6 +257,7 @@ async function getAdminPendingBadges() {
     SupportTicket.countDocuments({
       $or: [{ status: "open" }, { unreadByAdmin: true }],
     }),
+    ContactMessage.countDocuments({ status: "new" }),
   ]);
 
   const openTicketCount = Number(supportTickets || 0);
@@ -234,6 +271,7 @@ async function getAdminPendingBadges() {
     securityAlerts: Number(securityAlerts || 0),
     supportTickets: openTicketCount,
     openTickets: openTicketCount,
+    contactMessages: Number(contactMessages || 0),
   };
 }
 

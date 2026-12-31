@@ -22,7 +22,7 @@
   const _siteNameParts = String(_siteName).trim().split(/\s+/).filter(Boolean);
   const _siteNameFirst = _siteNameParts.length > 1 ? _siteNameParts.slice(0, -1).join(' ') : (_siteNameParts[0] || '');
   const _siteNameLast = _siteNameParts.length > 1 ? _siteNameParts[_siteNameParts.length - 1] : '';
-  const _adminBadges = (typeof portalAdminBadges !== 'undefined' && portalAdminBadges) ? portalAdminBadges : { deposits: 0, withdrawals: 0, transfers: 0, kyc: 0, mt5Syncs: 0, changeRequests: 0, securityAlerts: 0, supportTickets: 0, openTickets: 0 };
+  const _adminBadges = (typeof portalAdminBadges !== 'undefined' && portalAdminBadges) ? portalAdminBadges : { deposits: 0, withdrawals: 0, transfers: 0, kyc: 0, mt5Syncs: 0, changeRequests: 0, securityAlerts: 0, supportTickets: 0, openTickets: 0, contactMessages: 0 };
   const _clientBadges = (typeof portalClientBadges !== 'undefined' && portalClientBadges) ? portalClientBadges : { unreadNotificationsCount: 0, unreadTickets: 0, unreadSecurityEvents: 0, activeSignalsCount: 0 };
   const _openTicketsCount = Number(_adminBadges.openTickets != null ? _adminBadges.openTickets : (_adminBadges.supportTickets || 0));
 %>
@@ -64,6 +64,10 @@
           <a href="/admin/support" class="ps-nav-link <%= _activePage === 'admin-support' ? 'active' : '' %>">
             <i class="fa fa-life-ring" aria-hidden="true"></i><span>Support Tickets</span>
             <span class="ps-nav-badge" data-badge-key="openTickets" data-live-badge="openTickets"<%= _openTicketsCount > 0 ? '' : ' hidden' %>><%= _openTicketsCount > 99 ? '99+' : (_openTicketsCount || 0) %></span>
+          </a>
+          <a href="/admin/contact-messages" class="ps-nav-link <%= _activePage === 'admin-contact-messages' ? 'active' : '' %>">
+            <i class="fa fa-envelope-o" aria-hidden="true"></i><span>Contact Inquiries</span>
+            <span class="ps-nav-badge" data-badge-key="contactMessages" data-live-badge="contactMessages"<%= Number(_adminBadges.contactMessages || 0) > 0 ? '' : ' hidden' %>><%= Number(_adminBadges.contactMessages || 0) > 99 ? '99+' : Number(_adminBadges.contactMessages || 0) %></span>
           </a>
         </div>
 

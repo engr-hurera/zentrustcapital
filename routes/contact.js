@@ -35,11 +35,11 @@ const contactValidationRules = [
     .customSanitizer((val) => sanitizeStrictText(val, { min: 2, max: 120, allowNewlines: false }).value),
   body('message')
     .custom((val) => {
-      const check = sanitizeStrictText(val, { min: 5, max: 3000, allowNewlines: true });
+      const check = sanitizeStrictText(val, { min: 5, max: 2000, allowNewlines: true });
       if (!check.valid) throw new Error(check.reason || 'Please enter a valid message.');
       return true;
     })
-    .customSanitizer((val) => sanitizeStrictText(val, { min: 5, max: 3000, allowNewlines: true }).value),
+    .customSanitizer((val) => sanitizeStrictText(val, { min: 5, max: 2000, allowNewlines: true }).value),
 ];
 
 const contactPageRouter = express.Router();

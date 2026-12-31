@@ -31,16 +31,40 @@
     </a>
         <p class="ft-desc">Your trusted partner for Forex education, broker reviews, live market insights, and trading
           tools. Empowering traders across Pakistan and beyond since 2019.</p>
-        <div class="ft-socials">
-          <a class="ft-social" title="Facebook">f</a>
-          <a class="ft-social" title="X/Twitter">𝕏</a>
-          <a class="ft-social" title="Instagram">◎</a>
-          <a class="ft-social" title="Telegram">✈</a>
-          <a class="ft-social" title="YouTube">▶</a>
-          <% if (_ftWaDigits) { %>
-            <a class="ft-social" title="WhatsApp" href="<%= _ftWaHref %>" target="_blank" rel="noopener noreferrer">✆</a>
-          <% } %>
-        </div>
+        <%
+          const _ftSocial = (typeof siteSettings !== 'undefined' && siteSettings) ? siteSettings : {};
+          const _ftHttps = (u) => {
+            const s = String(u || '').trim();
+            return /^https:\/\//i.test(s) ? s : '';
+          };
+          const _ftFb = _ftHttps(_ftSocial.facebookUrl);
+          const _ftTw = _ftHttps(_ftSocial.twitterUrl);
+          const _ftIg = _ftHttps(_ftSocial.instagramUrl);
+          const _ftTg = _ftHttps(_ftSocial.telegramUrl);
+          const _ftYt = _ftHttps(_ftSocial.youtubeUrl);
+        %>
+        <% if (_ftFb || _ftTw || _ftIg || _ftTg || _ftYt || _ftWaDigits) { %>
+          <div class="ft-socials">
+            <% if (_ftFb) { %>
+              <a class="ft-social" title="Facebook" href="<%= _ftFb %>" target="_blank" rel="noopener noreferrer">f</a>
+            <% } %>
+            <% if (_ftTw) { %>
+              <a class="ft-social" title="X/Twitter" href="<%= _ftTw %>" target="_blank" rel="noopener noreferrer">𝕏</a>
+            <% } %>
+            <% if (_ftIg) { %>
+              <a class="ft-social" title="Instagram" href="<%= _ftIg %>" target="_blank" rel="noopener noreferrer">◎</a>
+            <% } %>
+            <% if (_ftTg) { %>
+              <a class="ft-social" title="Telegram" href="<%= _ftTg %>" target="_blank" rel="noopener noreferrer">✈</a>
+            <% } %>
+            <% if (_ftYt) { %>
+              <a class="ft-social" title="YouTube" href="<%= _ftYt %>" target="_blank" rel="noopener noreferrer">▶</a>
+            <% } %>
+            <% if (_ftWaDigits) { %>
+              <a class="ft-social" title="WhatsApp" href="<%= _ftWaHref %>" target="_blank" rel="noopener noreferrer">✆</a>
+            <% } %>
+          </div>
+        <% } %>
       </div>
       <div class="ft-col">
         <h5>Platform</h5>

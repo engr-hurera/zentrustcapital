@@ -80,6 +80,62 @@ const appSettingSchema = new mongoose.Schema(
       maxlength: 60,
     },
 
+    facebookUrl: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 500,
+    },
+
+    twitterUrl: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 500,
+    },
+
+    instagramUrl: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 500,
+    },
+
+    telegramUrl: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 500,
+    },
+
+    youtubeUrl: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 500,
+    },
+
+    contactEmail: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 254,
+    },
+
+    contactOffice: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 200,
+    },
+
+    contactHours: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 120,
+    },
+
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

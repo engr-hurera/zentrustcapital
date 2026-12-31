@@ -1809,6 +1809,7 @@
                 data.adminBadges.openTickets != null
                   ? data.adminBadges.openTickets
                   : data.adminBadges.supportTickets,
+                data.adminBadges.contactMessages || 0,
                 data.latestAssignedLogin || "",
               ].join("|")
             : [

@@ -550,12 +550,12 @@ exports.getClientTicketAttachment = async (req, res, next) => {
 exports.getAdminSupport = async (req, res, next) => {
   try {
     const rawStatus = String(req.query?.status || "all").trim().toLowerCase();
-    const statusFilter = ["open", "answered", "closed"].includes(rawStatus)
+    const statusFilter = ["open", "answered", "resolved", "closed"].includes(rawStatus)
       ? rawStatus
       : "all";
     const filter = statusFilter === "all" ? {} : { status: statusFilter };
 
-    const [tickets, openCount, unreadCount, answeredCount, closedCount] =
+    const [tickets, openCount, unreadCount, answeredCount, resolvedCount, closedCount] =
       await Promise.all([
         SupportTicket.find(filter)
           .populate("user", "fullName email clientUid")
@@ -565,6 +565,7 @@ exports.getAdminSupport = async (req, res, next) => {
         SupportTicket.countDocuments({ status: "open" }),
         SupportTicket.countDocuments({ unreadByAdmin: true }),
         SupportTicket.countDocuments({ status: "answered" }),
+        SupportTicket.countDocuments({ status: "resolved" }),
         SupportTicket.countDocuments({ status: "closed" }),
       ]);
 
@@ -581,8 +582,9 @@ exports.getAdminSupport = async (req, res, next) => {
         open: openCount,
         unread: unreadCount,
         answered: answeredCount,
+        resolved: resolvedCount,
         closed: closedCount,
-        total: openCount + answeredCount + closedCount,
+        total: openCount + answeredCount + resolvedCount + closedCount,
       },
       categoryLabels: CATEGORY_LABELS,
       successMessage,
@@ -791,6 +793,96 @@ exports.postAdminCloseTicket = async (req, res, next) => {
 
     return res.redirect(
       `/admin/support?success=${encodeURIComponent(`Ticket ${ticket.ticketCode} closed.`)}#item-${encodeURIComponent(ticket.ticketCode)}`
+    );
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postClientResolveTicket = async (req, res, next) => {
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.redirect("/portal/support?error=Invalid+ticket+ID");
+    }
+
+    const ticket = await SupportTicket.findOneAndUpdate(
+      { _id: idCheck.value, user: req.user._id },
+      {
+        $set: {
+          status: "resolved",
+          unreadByAdmin: false,
+          unreadByClient: false,
+        },
+      },
+      { new: true }
+    );
+    if (!ticket) {
+      return res.redirect("/portal/support?error=Support+ticket+not+found");
+    }
+
+    await Promise.all([
+      notifyAdminsSupport({
+        title: `Ticket Resolved — ${ticket.ticketCode}`,
+        message: `${req.user.fullName || "Client"} marked ticket "${ticket.subject}" as resolved.`,
+        link: `/admin/support#item-${ticket.ticketCode}`,
+      }),
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "CLIENT_SUPPORT_RESOLVE",
+        targetId: ticket._id,
+        details: `Client marked ${ticket.ticketCode} resolved`,
+      }),
+    ]);
+
+    return res.redirect(
+      `/portal/support?success=${encodeURIComponent(`Ticket ${ticket.ticketCode} marked as resolved.`)}#item-${encodeURIComponent(ticket.ticketCode)}`
+    );
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postAdminResolveTicket = async (req, res, next) => {
+  try {
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.redirect("/admin/support?error=Invalid+ticket+ID");
+    }
+
+    const ticket = await SupportTicket.findByIdAndUpdate(
+      idCheck.value,
+      {
+        $set: {
+          status: "resolved",
+          unreadByAdmin: false,
+          unreadByClient: false,
+        },
+      },
+      { new: true }
+    );
+    if (!ticket) {
+      return res.redirect("/admin/support?error=Support+ticket+not+found");
+    }
+
+    await Promise.all([
+      createSafeNotification({
+        user: ticket.user,
+        title: `Ticket Resolved — ${ticket.ticketCode}`,
+        message: `Your support ticket "${ticket.subject}" has been marked as resolved. Reply or open a new ticket if you need further help.`,
+        type: "support",
+        link: `/portal/support#item-${ticket.ticketCode}`,
+      }),
+      createSafeAuditLog({
+        actor: req.user._id,
+        action: "ADMIN_SUPPORT_RESOLVE",
+        targetId: ticket._id,
+        details: `Admin marked ${ticket.ticketCode} resolved`,
+      }),
+    ]);
+
+    return res.redirect(
+      `/admin/support?success=${encodeURIComponent(`Ticket ${ticket.ticketCode} marked as resolved.`)}#item-${encodeURIComponent(ticket.ticketCode)}`
     );
   } catch (error) {
     return next(error);

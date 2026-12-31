@@ -73,15 +73,21 @@
     if (!card || !nextStatus) return;
     const pill = card.querySelector(".js-ticket-status-pill");
     if (pill) {
-      pill.textContent = nextStatus;
-      pill.classList.remove("status-approved", "status-pending", "status-disabled");
+      pill.textContent = nextStatus === "resolved" ? "RESOLVED" : nextStatus;
+      pill.classList.remove("status-approved", "status-pending", "status-disabled", "status-resolved");
       pill.classList.add(
-        nextStatus === "answered"
-          ? "status-approved"
-          : nextStatus === "closed"
-            ? "status-disabled"
-            : "status-pending"
+        nextStatus === "resolved"
+          ? "status-resolved"
+          : nextStatus === "answered"
+            ? "status-approved"
+            : nextStatus === "closed"
+              ? "status-disabled"
+              : "status-pending"
       );
+    }
+    if (nextStatus === "resolved" || nextStatus === "closed") {
+      const resolveForm = card.querySelector(".js-ticket-resolve-form");
+      if (resolveForm) resolveForm.hidden = true;
     }
     if (nextStatus === "closed" && viewerRole === "user") {
       const form = card.querySelector(".js-chat-reply-form");

@@ -214,44 +214,69 @@ color: var(--darkBlue-to-teal12);
               </div>
             <% } %>
 
-            <div class="contact-method emailRedirect">
-              <div class="contact-icon">📧</div>
-              <div>
-                <div class="contact-label">Email</div>
-                <div id="email-id" class="contact-value"><%- include('partials/email') %></div>
-                <div class="contact-desc">Response within 2-4 hours</div>
-              </div>
-            </div>
+            <%
+              const _ctSettings = (typeof siteSettings !== 'undefined' && siteSettings) ? siteSettings : {};
+              const _ctHttps = (u) => {
+                const s = String(u || '').trim();
+                return /^https:\/\//i.test(s) ? s : '';
+              };
+              const _ctEmail = String(_ctSettings.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER || '').trim();
+              const _ctOffice = String(_ctSettings.contactOffice || '').trim();
+              const _ctHours = String(_ctSettings.contactHours || '').trim();
+              const _ctSocials = [
+                { label: 'Facebook', icon: '📘', url: _ctHttps(_ctSettings.facebookUrl) },
+                { label: 'X / Twitter', icon: '𝕏', url: _ctHttps(_ctSettings.twitterUrl) },
+                { label: 'Instagram', icon: '📸', url: _ctHttps(_ctSettings.instagramUrl) },
+                { label: 'YouTube', icon: '▶️', url: _ctHttps(_ctSettings.youtubeUrl) },
+                { label: 'Telegram', icon: '✈️', url: _ctHttps(_ctSettings.telegramUrl) },
+              ].filter((s) => Boolean(s.url));
+            %>
 
-            <div class="contact-method" id="locationRedirect">
-              <div class="contact-icon">📍</div>
-              <div>
-                <div class="contact-label">Office</div>
-                <div class="contact-value">Lahore, Pakistan</div>
-                <div class="contact-desc">DHA Phase 5 · By appointment only</div>
+            <% if (_ctEmail) { %>
+              <div class="contact-method emailRedirect">
+                <div class="contact-icon">📧</div>
+                <div>
+                  <div class="contact-label">Email</div>
+                  <div id="email-id" class="contact-value"><a href="mailto:<%= encodeURIComponent(_ctEmail) %>" style="color:inherit;text-decoration:none;"><%= _ctEmail %></a></div>
+                  <div class="contact-desc">Response within 2-4 hours</div>
+                </div>
               </div>
-            </div>
+            <% } %>
 
-            <div class="contact-method">
-              <div class="contact-icon">🕐</div>
-              <div>
-                <div class="contact-label">Business Hours</div>
-                <div class="contact-value">9 AM – 9 PM PKT</div>
-                <div class="contact-desc"><%= _ctWaDigits ? 'Mon – Sat · WhatsApp support 24/7' : 'Mon – Sat' %></div>
+            <% if (_ctOffice) { %>
+              <div class="contact-method" id="locationRedirect">
+                <div class="contact-icon">📍</div>
+                <div>
+                  <div class="contact-label">Office</div>
+                  <div class="contact-value"><%= _ctOffice %></div>
+                  <div class="contact-desc">By appointment only</div>
+                </div>
               </div>
-            </div>
+            <% } %>
 
-            <div class="follow-section">
-<span class="section-label">
-              <div class="ld">✦</div>Follow Us
-            </span>
-              <div class="social-links">
-                <a href="https://facebook.com/zencapitalpk" target="_blank" rel="noopener noreferrer" class="btn-secondary social-btn">📘 Facebook</a>
-                <a href="https://instagram.com/zencapitalpk" target="_blank" rel="noopener noreferrer" class="btn-secondary social-btn">📸 Instagram</a>
-                <a href="https://youtube.com/@zencapitalpk" target="_blank" rel="noopener noreferrer" class="btn-secondary social-btn">▶️ YouTube</a>
-                <a href="https://t.me/zencapitalpk" target="_blank" rel="noopener noreferrer" class="btn-secondary social-btn">✈️ Telegram</a>
+            <% if (_ctHours) { %>
+              <div class="contact-method">
+                <div class="contact-icon">🕐</div>
+                <div>
+                  <div class="contact-label">Business Hours</div>
+                  <div class="contact-value"><%= _ctHours %></div>
+                  <div class="contact-desc"><%= _ctWaDigits ? 'WhatsApp support available 24/7' : 'Direct support desk hours' %></div>
+                </div>
               </div>
-            </div>
+            <% } %>
+
+            <% if (_ctSocials.length > 0) { %>
+              <div class="follow-section">
+                <span class="section-label">
+                  <div class="ld">✦</div>Follow Us
+                </span>
+                <div class="social-links">
+                  <% _ctSocials.forEach((soc) => { %>
+                    <a href="<%= soc.url %>" target="_blank" rel="noopener noreferrer" class="btn-secondary social-btn"><%= soc.icon %> <%= soc.label %></a>
+                  <% }) %>
+                </div>
+              </div>
+            <% } %>
           </div>
 
           <!-- Contact Form -->

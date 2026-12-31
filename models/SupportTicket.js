@@ -62,7 +62,7 @@ const supportTicketSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["open", "answered", "closed"],
+      enum: ["open", "answered", "resolved", "closed"],
       default: "open",
       index: true,
     },

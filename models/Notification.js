@@ -26,7 +26,7 @@ const notificationSchema = new mongoose.Schema(
     type: {
       type: String,
       required: true,
-      enum: ["kyc", "mt5", "deposit", "withdrawal", "transfer", "signal", "copy", "profile", "security"],
+      enum: ["kyc", "mt5", "deposit", "withdrawal", "transfer", "signal", "copy", "profile", "security", "support", "contact"],
     },
 
     link: {

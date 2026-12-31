@@ -82,7 +82,10 @@
       <% tickets.forEach((ticket, idx) => { %>
         <%
           const _catLabel = (categoryLabels && categoryLabels[ticket.category]) || ticket.category || 'General';
-          const _stClass = ticket.status === 'answered' ? 'status-approved' : (ticket.status === 'closed' ? 'status-disabled' : 'status-pending');
+          const _stClass = ticket.status === 'resolved'
+            ? 'status-resolved'
+            : (ticket.status === 'answered' ? 'status-approved' : (ticket.status === 'closed' ? 'status-disabled' : 'status-pending'));
+          const _stLabel = ticket.status === 'resolved' ? 'RESOLVED' : ticket.status;
           const _lastDt = (typeof formatPortalDateTime === 'function' && ticket.lastMessageAt) ? formatPortalDateTime(ticket.lastMessageAt) : '—';
         %>
         <details
@@ -97,7 +100,7 @@
             <div class="ps-ticket-head-left">
               <div class="ps-ticket-title-row">
                 <span class="ps-mono ps-ticket-code"><%= ticket.ticketCode %></span>
-                <span class="status-pill <%= _stClass %> js-ticket-status-pill"><%= ticket.status %></span>
+                <span class="status-pill <%= _stClass %> js-ticket-status-pill"><%= _stLabel %></span>
                 <span class="ps-ticket-cat"><%= _catLabel %></span>
                 <span class="ps-live-dot-label">Live</span>
               </div>
@@ -109,6 +112,18 @@
           </summary>
 
           <div class="ps-ticket-body">
+            <div class="ps-ticket-client-bar">
+              <span>Conversation · <strong class="ps-mono"><%= ticket.ticketCode %></strong></span>
+              <div class="ps-ticket-head-actions">
+                <% if (ticket.status !== 'resolved' && ticket.status !== 'closed') { %>
+                  <form action="/portal/support/<%= encodeURIComponent(ticket._id) %>/resolve" method="POST" style="margin:0;" class="js-ticket-resolve-form">
+                    <button type="submit" class="mini-btn ok">Mark Resolved</button>
+                  </form>
+                <% } else if (ticket.status === 'resolved') { %>
+                  <span class="status-pill status-resolved">RESOLVED</span>
+                <% } %>
+              </div>
+            </div>
             <div class="ps-ticket-thread ps-chat-thread js-chat-thread">
               <% (ticket.messages || []).forEach((msg) => { %>
                 <%
