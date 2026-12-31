@@ -40,14 +40,36 @@
   </div>
 </div>
 
+<%
+  const _tList = Array.isArray(tickets) ? tickets : [];
+  const _defaultTicketTab = (statusFilter && ['open', 'answered', 'resolved', 'closed'].includes(statusFilter)) ? statusFilter : 'all';
+%>
 <div class="portal-card" data-support-role="admin">
   <div class="ps-section-toolbar">
-    <div class="ps-ticket-filters" role="navigation" aria-label="Filter tickets" style="margin-bottom:0;">
-      <a href="/admin/support" class="mini-btn <%= statusFilter === 'all' ? 'ps-btn-gold' : '' %>">All (<%= stats.total %>)</a>
-      <a href="/admin/support?status=open" class="mini-btn <%= statusFilter === 'open' ? 'ps-btn-gold' : '' %>">Open (<%= stats.open %>)</a>
-      <a href="/admin/support?status=answered" class="mini-btn <%= statusFilter === 'answered' ? 'ps-btn-gold' : '' %>">Answered (<%= stats.answered %>)</a>
-      <a href="/admin/support?status=resolved" class="mini-btn <%= statusFilter === 'resolved' ? 'ps-btn-gold' : '' %>">Resolved (<%= stats.resolved || 0 %>)</a>
-      <a href="/admin/support?status=closed" class="mini-btn <%= statusFilter === 'closed' ? 'ps-btn-gold' : '' %>">Closed (<%= stats.closed %>)</a>
+    <div
+      class="ps-filter-tabs js-filter-tabs"
+      role="tablist"
+      aria-label="Filter support tickets by status"
+      data-target-table="#adminTicketsList"
+      data-search-input="#adminTicketsSearch"
+      data-count-target="#adminTicketsMatchCount"
+      data-default-status="<%= _defaultTicketTab %>"
+    >
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultTicketTab === 'open' ? ' is-active' : '' %>" aria-selected="<%= _defaultTicketTab === 'open' ? 'true' : 'false' %>" data-filter-status="open">
+        Open <span class="ps-filter-pill-count"><%= _tList.filter((t) => t.status === 'open').length %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultTicketTab === 'answered' ? ' is-active' : '' %>" aria-selected="<%= _defaultTicketTab === 'answered' ? 'true' : 'false' %>" data-filter-status="answered">
+        Answered <span class="ps-filter-pill-count"><%= _tList.filter((t) => t.status === 'answered').length %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultTicketTab === 'resolved' ? ' is-active' : '' %>" aria-selected="<%= _defaultTicketTab === 'resolved' ? 'true' : 'false' %>" data-filter-status="resolved">
+        Resolved <span class="ps-filter-pill-count"><%= _tList.filter((t) => t.status === 'resolved').length %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultTicketTab === 'closed' ? ' is-active' : '' %>" aria-selected="<%= _defaultTicketTab === 'closed' ? 'true' : 'false' %>" data-filter-status="closed">
+        Closed <span class="ps-filter-pill-count"><%= _tList.filter((t) => t.status === 'closed').length %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultTicketTab === 'all' ? ' is-active' : '' %>" aria-selected="<%= _defaultTicketTab === 'all' ? 'true' : 'false' %>" data-filter-status="all">
+        All <span class="ps-filter-pill-count"><%= _tList.length %></span>
+      </button>
     </div>
     <div class="ps-section-search-wrap">
       <input
@@ -59,17 +81,17 @@
         placeholder="Search tickets by code, subject, client, UID..."
         aria-label="Search support tickets"
       >
-      <span class="ps-search-count" id="adminTicketsMatchCount"><%= (tickets || []).length %></span>
+      <span class="ps-search-count" id="adminTicketsMatchCount"><%= _tList.length %></span>
     </div>
   </div>
 
-  <% if (!tickets || tickets.length === 0) { %>
+  <% if (_tList.length === 0) { %>
     <div class="ps-empty-state">
       <p style="margin:0;">No support tickets match this filter.</p>
     </div>
   <% } else { %>
     <div class="ps-ticket-list" id="adminTicketsList">
-      <% tickets.forEach((ticket) => { %>
+      <% _tList.forEach((ticket) => { %>
         <%
           const _owner = ticket.user || {};
           const _ownerLabel = _owner.fullName
@@ -85,6 +107,7 @@
         <details
           class="ps-ticket-card<%= ticket.unreadByAdmin ? ' is-unread' : '' %>"
           id="item-<%= ticket.ticketCode %>"
+          data-status="<%= String(ticket.status || 'open').toLowerCase() %>"
           data-ticket-id="<%= ticket._id %>"
           data-ticket-code="<%= ticket.ticketCode %>"
           data-messages-url="/admin/support/<%= encodeURIComponent(ticket._id) %>/messages"

@@ -25,204 +25,178 @@
 
 <%
   const _allWithdrawals = Array.isArray(withdrawals) ? withdrawals : [];
-  const _pendingWithdrawals = _allWithdrawals.filter((w) => w.status === 'pending');
-  const _reviewedWithdrawals = _allWithdrawals.filter((w) => w.status !== 'pending');
+  const _pendingCount = _allWithdrawals.filter((w) => w.status === 'pending').length;
+  const _approvedCount = _allWithdrawals.filter((w) => w.status === 'approved').length;
+  const _rejectedCount = _allWithdrawals.filter((w) => w.status === 'rejected').length;
+  const _defaultWdTab = _pendingCount > 0 ? 'pending' : 'all';
   const _fmtDt = (v) => (typeof formatPortalDateTime === 'function' ? formatPortalDateTime(v) : (v ? new Date(v).toLocaleString('en-US') : '—'));
-  const _withdrawalSections = [
-    {
-      collapsible: false,
-      title: 'Pending Withdrawals',
-      tableId: 'pendingWithdrawalsTable',
-      searchId: 'pendingWithdrawalsSearch',
-      countId: 'pendingWithdrawalsCount',
-      placeholder: 'Search pending withdrawals by ref, client, MT5, IP...',
-      emptyText: 'No pending withdrawal requests right now.',
-      rows: _pendingWithdrawals,
-    },
-    {
-      collapsible: true,
-      title: 'Reviewed / History Withdrawals',
-      tableId: 'reviewedWithdrawalsTable',
-      searchId: 'reviewedWithdrawalsSearch',
-      countId: 'reviewedWithdrawalsCount',
-      placeholder: 'Search withdrawal history by ref, client, MT5, status...',
-      emptyText: 'No reviewed withdrawal requests yet.',
-      rows: _reviewedWithdrawals,
-    },
-  ];
 %>
 
-<% _withdrawalSections.forEach((sec) => { %>
-  <div class="admin-card"<% if (sec.collapsible) { %> style="margin-top:22px;"<% } %>>
-    <% if (sec.collapsible) { %>
-      <details class="ps-section-collapse">
-        <summary>
-          <span><%= sec.title %> (<span id="<%= sec.countId %>"><%= sec.rows.length %></span>)</span>
-          <span class="ps-collapse-meta">Click to expand / collapse</span>
-        </summary>
-        <% if (sec.rows.length > 0) { %>
-          <div class="ps-section-toolbar">
-            <span style="font-size:0.84rem; color:var(--pages-text3);">Approved and rejected withdrawal history.</span>
-            <div class="ps-section-search-wrap">
-              <input
-                type="search"
-                id="<%= sec.searchId %>"
-                class="form-input ps-section-search-input js-section-search"
-                data-target-table="#<%= sec.tableId %>"
-                data-count-target="#<%= sec.countId %>"
-                placeholder="<%= sec.placeholder %>"
-                aria-label="Search <%= sec.title %>"
-              >
-            </div>
-          </div>
-        <% } %>
-    <% } else { %>
-      <div class="ps-section-toolbar">
-        <h2><%= sec.title %> (<span id="<%= sec.countId %>"><%= sec.rows.length %></span>)</h2>
-        <div class="ps-section-search-wrap">
-          <input
-            type="search"
-            id="<%= sec.searchId %>"
-            class="form-input ps-section-search-input js-section-search"
-            data-target-table="#<%= sec.tableId %>"
-            data-count-target="#<%= sec.countId %>"
-            placeholder="<%= sec.placeholder %>"
-            aria-label="Search <%= sec.title %>"
-          >
-        </div>
-      </div>
-    <% } %>
+<div class="admin-card">
+  <div class="ps-section-toolbar">
+    <div
+      class="ps-filter-tabs js-filter-tabs"
+      role="tablist"
+      aria-label="Filter withdrawals by status"
+      data-target-table="#withdrawalsTable"
+      data-search-input="#withdrawalsSearch"
+      data-count-target="#withdrawalsVisibleCount"
+      data-default-status="<%= _defaultWdTab %>"
+    >
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultWdTab === 'pending' ? ' is-active' : '' %>" aria-selected="<%= _defaultWdTab === 'pending' ? 'true' : 'false' %>" data-filter-status="pending">
+        Pending <span class="ps-filter-pill-count"><%= _pendingCount %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill" aria-selected="false" data-filter-status="approved">
+        Approved <span class="ps-filter-pill-count"><%= _approvedCount %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill" aria-selected="false" data-filter-status="rejected">
+        Rejected <span class="ps-filter-pill-count"><%= _rejectedCount %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultWdTab === 'all' ? ' is-active' : '' %>" aria-selected="<%= _defaultWdTab === 'all' ? 'true' : 'false' %>" data-filter-status="all">
+        All <span class="ps-filter-pill-count"><%= _allWithdrawals.length %></span>
+      </button>
+    </div>
 
-    <% if (sec.rows.length === 0) { %>
-      <p style="color:var(--pages-text2); margin:0;"><%= sec.emptyText %></p>
-    <% } else { %>
-      <div class="table-wrap">
-        <table class="admin-table" id="<%= sec.tableId %>">
-          <thead><tr><th>Ref</th><th>Client</th><th>MT5 / Method</th><th>Amount</th><th>Destination</th><th>Risk / IP Check</th><th>Date &amp; Time</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>
-            <% sec.rows.forEach((w) => { %>
-              <%
-                const _fraudLevel = w.fraudLevel || 'clean';
-                const _fraudRowClass = _fraudLevel === 'high'
-                  ? 'fraud-row-high'
-                  : _fraudLevel === 'ip'
-                    ? 'fraud-row-ip'
-                    : _fraudLevel === 'address'
-                      ? 'fraud-row-address'
-                      : '';
-                const _linked = Array.isArray(w.linkedAccounts) ? w.linkedAccounts : [];
-              %>
-              <tr id="item-<%= w.referenceId %>" class="<%= _fraudRowClass %>">
-                <td data-label="Ref" class="ps-mono"><strong><%= w.referenceId %></strong></td>
-                <td data-label="Client"><div class="ps-cell-val"><%= w.user?.fullName || 'N/A' %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= w.user?.clientUid || w.user?.email || '' %></span></div></td>
-                <td data-label="MT5 / Method"><div class="ps-cell-val"><%= w.sourceMt5Login %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= w.method %></span></div></td>
-                <td data-label="Amount" class="ps-mono"><strong>$<%= Number(w.amount).toFixed(2) %></strong></td>
-                <td data-label="Destination"><div class="dest-text ps-cell-val"><%= w.walletOrBankDetails %></div></td>
-                <td data-label="Risk / IP Check">
-                  <div class="ps-cell-val fraud-cell">
-                    <div class="fraud-ip-line">
-                      <span class="ps-mono fraud-ip-text"><%= w.clientIp || '—' %></span>
-                      <% if (w.ipIsVpn === true) { %>
-                        <span class="fraud-vpn-pill" title="<%= w.ipIsp || 'VPN / Proxy / Hosting detected' %>">VPN / Hosting</span>
-                      <% } %>
-                    </div>
-                    <% if (w.ipIsp) { %>
-                      <div class="fraud-isp-text"><%= w.ipIsp %></div>
-                    <% } %>
-                    <% if (_fraudLevel !== 'clean' && w.fraudLabel) { %>
-                      <div class="fraud-badge-wrap">
-                        <span class="fraud-badge fraud-badge--<%= _fraudLevel %>"><%= w.fraudLabel %></span>
-                      </div>
-                    <% } else if (w.clientIp && w.ipIsVpn !== true) { %>
-                      <div class="fraud-clean-text">No linked accounts</div>
-                    <% } %>
-                    <% if (w.sharedVpnWarning) { %>
-                      <div class="fraud-vpn-warning"><%= w.sharedVpnWarning %></div>
-                    <% } %>
-                    <% if (w.matchSummary) { %>
-                      <div class="fraud-match-summary"><%= w.matchSummary %></div>
-                    <% } %>
-                    <% if (_linked.length > 0) { %>
-                      <details class="fraud-linked-box">
-                        <summary>Linked Accounts (<%= _linked.length %>)</summary>
-                        <ul class="fraud-linked-list">
-                          <% _linked.forEach((acc) => { %>
-                            <li>
-                              <div class="fraud-linked-head">
-                                <strong><%= acc.fullName %></strong>
-                                <span class="fraud-match-pill"><%= acc.matchReason %></span>
-                              </div>
-                              <div class="fraud-linked-meta ps-mono"><%= acc.clientUid || 'No UID' %><%= acc.email ? ' · ' + acc.email : '' %></div>
-                              <% if (acc.matchSource) { %>
-                                <div class="fraud-linked-detail">Source: <strong><%= acc.matchSource %></strong></div>
-                              <% } %>
-                              <% if (acc.matchedIp && acc.sharedIp) { %>
-                                <div class="fraud-linked-detail ps-mono">Shared IP: <%= acc.sharedIp %></div>
-                              <% } %>
-                              <% if (acc.matchedAddress && acc.sharedAddress) { %>
-                                <div class="fraud-linked-detail ps-mono">Shared Address: <%= acc.sharedAddress %></div>
-                              <% } %>
-                            </li>
-                          <% }) %>
-                        </ul>
-                      </details>
-                    <% } %>
-                  </div>
-                </td>
-                <td data-label="Date & Time" class="ps-mono ps-time-cell"><%= _fmtDt(w.createdAt) %></td>
-                <td data-label="Status">
-                  <div class="ps-cell-val">
-                    <span class="status-pill status-<%= w.status %>"><%= w.status %></span>
-                    <% if (w.adminNote) { %><div style="font-size:0.76rem; color:var(--pages-text2); margin-top:4px;"><%= w.adminNote %></div><% } %>
-                  </div>
-                </td>
-                <td data-label="Action" class="actions-cell">
-                  <% if (w.status === 'pending') { %>
-                    <div class="action-stack">
-                      <% if (_fraudLevel !== 'clean') { %>
-                        <form
-                          action="/admin/withdrawals/<%= w._id %>/approve"
-                          method="POST"
-                          class="inline-form"
-                          data-confirm="This withdrawal is flagged as <%= w.fraudLabel %><%= w.matchSummary ? ' (' + w.matchSummary + ')' : '' %>. Are you sure you want to approve and pay out $<%= Number(w.amount).toFixed(2) %>?"
-                          data-confirm-title="Confirm Flagged Withdrawal Approval"
-                          data-confirm-btn="Approve Anyway"
-                        >
-                          <input type="text" name="adminNote" class="form-input mini-input" placeholder="Tx/Note">
-                          <button type="submit" class="mini-btn ok">Approve</button>
-                        </form>
-                      <% } else { %>
-                        <form action="/admin/withdrawals/<%= w._id %>/approve" method="POST" class="inline-form">
-                          <input type="text" name="adminNote" class="form-input mini-input" placeholder="Tx/Note">
-                          <button type="submit" class="mini-btn ok">Approve</button>
-                        </form>
-                      <% } %>
-                      <form action="/admin/withdrawals/<%= w._id %>/reject" method="POST" class="ps-reject-with-opt">
-                        <div class="inline-form">
-                          <input type="text" name="adminNote" class="form-input mini-input" placeholder="Reason">
-                          <button type="submit" class="mini-btn bad">Reject</button>
-                        </div>
-                        <label class="ps-inline-check">
-                          <input type="checkbox" name="disableAccount" value="1">
-                          <span>Also disable client account</span>
-                        </label>
-                      </form>
-                    </div>
-                  <% } else { %>
-                    <span style="font-size:0.78rem; color:var(--pages-text3);"><%= w.processedBy?.fullName || 'Processed' %></span>
-                  <% } %>
-                </td>
-              </tr>
-            <% }) %>
-          </tbody>
-        </table>
-      </div>
-    <% } %>
-
-    <% if (sec.collapsible) { %>
-      </details>
-    <% } %>
+    <div class="ps-section-search-wrap">
+      <input
+        type="search"
+        id="withdrawalsSearch"
+        class="form-input ps-section-search-input js-section-search"
+        data-target-table="#withdrawalsTable"
+        data-count-target="#withdrawalsVisibleCount"
+        placeholder="Search withdrawals by ref, client, MT5, IP..."
+        aria-label="Search withdrawals"
+      >
+      <span class="ps-search-count" id="withdrawalsVisibleCount"><%= _defaultWdTab === 'pending' ? _pendingCount : _allWithdrawals.length %></span>
+    </div>
   </div>
-<% }) %>
+
+  <% if (_allWithdrawals.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No withdrawal requests recorded yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="admin-table" id="withdrawalsTable">
+        <thead><tr><th>Ref</th><th>Client</th><th>MT5 / Method</th><th>Amount</th><th>Destination</th><th>Risk / IP Check</th><th>Date &amp; Time</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>
+          <% _allWithdrawals.forEach((w) => { %>
+            <%
+              const _st = String(w.status || 'pending').toLowerCase();
+              const _fraudLevel = w.fraudLevel || 'clean';
+              const _fraudRowClass = _fraudLevel === 'high'
+                ? 'fraud-row-high'
+                : _fraudLevel === 'ip'
+                  ? 'fraud-row-ip'
+                  : _fraudLevel === 'address'
+                    ? 'fraud-row-address'
+                    : '';
+              const _linked = Array.isArray(w.linkedAccounts) ? w.linkedAccounts : [];
+            %>
+            <tr id="item-<%= w.referenceId %>" data-status="<%= _st %>" class="<%= _fraudRowClass %>">
+              <td data-label="Ref" class="ps-mono"><strong><%= w.referenceId %></strong></td>
+              <td data-label="Client"><div class="ps-cell-val"><%= w.user?.fullName || 'N/A' %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= w.user?.clientUid || w.user?.email || '' %></span></div></td>
+              <td data-label="MT5 / Method"><div class="ps-cell-val"><%= w.sourceMt5Login %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= w.method %></span></div></td>
+              <td data-label="Amount" class="ps-mono"><strong>$<%= Number(w.amount).toFixed(2) %></strong></td>
+              <td data-label="Destination"><div class="dest-text ps-cell-val"><%= w.walletOrBankDetails %></div></td>
+              <td data-label="Risk / IP Check">
+                <div class="ps-cell-val fraud-cell">
+                  <div class="fraud-ip-line">
+                    <span class="ps-mono fraud-ip-text"><%= w.clientIp || '—' %></span>
+                    <% if (w.ipIsVpn === true) { %>
+                      <span class="fraud-vpn-pill" title="<%= w.ipIsp || 'VPN / Proxy / Hosting detected' %>">VPN / Hosting</span>
+                    <% } %>
+                  </div>
+                  <% if (w.ipIsp) { %>
+                    <div class="fraud-isp-text"><%= w.ipIsp %></div>
+                  <% } %>
+                  <% if (_fraudLevel !== 'clean' && w.fraudLabel) { %>
+                    <div class="fraud-badge-wrap">
+                      <span class="fraud-badge fraud-badge--<%= _fraudLevel %>"><%= w.fraudLabel %></span>
+                    </div>
+                  <% } else if (w.clientIp && w.ipIsVpn !== true) { %>
+                    <div class="fraud-clean-text">No linked accounts</div>
+                  <% } %>
+                  <% if (w.sharedVpnWarning) { %>
+                    <div class="fraud-vpn-warning"><%= w.sharedVpnWarning %></div>
+                  <% } %>
+                  <% if (w.matchSummary) { %>
+                    <div class="fraud-match-summary"><%= w.matchSummary %></div>
+                  <% } %>
+                  <% if (_linked.length > 0) { %>
+                    <details class="fraud-linked-box">
+                      <summary>Linked Accounts (<%= _linked.length %>)</summary>
+                      <ul class="fraud-linked-list">
+                        <% _linked.forEach((acc) => { %>
+                          <li>
+                            <div class="fraud-linked-head">
+                              <strong><%= acc.fullName %></strong>
+                              <span class="fraud-match-pill"><%= acc.matchReason %></span>
+                            </div>
+                            <div class="fraud-linked-meta ps-mono"><%= acc.clientUid || 'No UID' %><%= acc.email ? ' · ' + acc.email : '' %></div>
+                            <% if (acc.matchSource) { %>
+                              <div class="fraud-linked-detail">Source: <strong><%= acc.matchSource %></strong></div>
+                            <% } %>
+                            <% if (acc.matchedIp && acc.sharedIp) { %>
+                              <div class="fraud-linked-detail ps-mono">Shared IP: <%= acc.sharedIp %></div>
+                            <% } %>
+                            <% if (acc.matchedAddress && acc.sharedAddress) { %>
+                              <div class="fraud-linked-detail ps-mono">Shared Address: <%= acc.sharedAddress %></div>
+                            <% } %>
+                          </li>
+                        <% }) %>
+                      </ul>
+                    </details>
+                  <% } %>
+                </div>
+              </td>
+              <td data-label="Date & Time" class="ps-mono ps-time-cell"><%= _fmtDt(w.createdAt) %></td>
+              <td data-label="Status">
+                <div class="ps-cell-val">
+                  <span class="status-pill status-<%= _st %>"><%= _st %></span>
+                  <% if (w.adminNote) { %><div style="font-size:0.76rem; color:var(--pages-text2); margin-top:4px;"><%= w.adminNote %></div><% } %>
+                </div>
+              </td>
+              <td data-label="Action" class="actions-cell">
+                <% if (_st === 'pending') { %>
+                  <div class="action-stack">
+                    <% if (_fraudLevel !== 'clean') { %>
+                      <form
+                        action="/admin/withdrawals/<%= w._id %>/approve"
+                        method="POST"
+                        class="inline-form"
+                        data-confirm="This withdrawal is flagged as <%= w.fraudLabel %><%= w.matchSummary ? ' (' + w.matchSummary + ')' : '' %>. Are you sure you want to approve and pay out $<%= Number(w.amount).toFixed(2) %>?"
+                        data-confirm-title="Confirm Flagged Withdrawal Approval"
+                        data-confirm-btn="Approve Anyway"
+                      >
+                        <input type="text" name="adminNote" class="form-input mini-input" placeholder="Tx/Note">
+                        <button type="submit" class="mini-btn ok">Approve</button>
+                      </form>
+                    <% } else { %>
+                      <form action="/admin/withdrawals/<%= w._id %>/approve" method="POST" class="inline-form">
+                        <input type="text" name="adminNote" class="form-input mini-input" placeholder="Tx/Note">
+                        <button type="submit" class="mini-btn ok">Approve</button>
+                      </form>
+                    <% } %>
+                    <form action="/admin/withdrawals/<%= w._id %>/reject" method="POST" class="ps-reject-with-opt">
+                      <div class="inline-form">
+                        <input type="text" name="adminNote" class="form-input mini-input" placeholder="Reason">
+                        <button type="submit" class="mini-btn bad">Reject</button>
+                      </div>
+                      <label class="ps-inline-check">
+                        <input type="checkbox" name="disableAccount" value="1">
+                        <span>Also disable client account</span>
+                      </label>
+                    </form>
+                  </div>
+                <% } else { %>
+                  <span style="font-size:0.78rem; color:var(--pages-text3);"><%= w.processedBy?.fullName || 'Processed' %></span>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
 
 <%- include('../partials/portal-shell-end') %>

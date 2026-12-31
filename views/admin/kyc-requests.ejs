@@ -35,29 +35,61 @@
   </div>
 <% } %>
 
-<% const _fmtDt = (v) => (typeof formatPortalDateTime === 'function' ? formatPortalDateTime(v) : (v ? new Date(v).toLocaleString('en-US') : '—')); %>
+<%
+  const _fmtDt = (v) => (typeof formatPortalDateTime === 'function' ? formatPortalDateTime(v) : (v ? new Date(v).toLocaleString('en-US') : '—'));
+  const _allKyc = Array.isArray(allSubmissions)
+    ? allSubmissions
+    : [...(Array.isArray(pendingSubmissions) ? pendingSubmissions : []), ...(Array.isArray(reviewedSubmissions) ? reviewedSubmissions : [])];
+  const _pendingCount = _allKyc.filter((s) => s.status === 'pending').length;
+  const _approvedCount = _allKyc.filter((s) => s.status === 'approved').length;
+  const _rejectedCount = _allKyc.filter((s) => s.status === 'rejected').length;
+  const _defaultKycTab = _pendingCount > 0 ? 'pending' : 'all';
+%>
 
-<div class="kyc-card">
+<div class="admin-card">
   <div class="ps-section-toolbar">
-    <h2>Pending KYC Queue (<span id="pendingKycCount"><%= pendingSubmissions.length %></span>)</h2>
+    <div
+      class="ps-filter-tabs js-filter-tabs"
+      role="tablist"
+      aria-label="Filter KYC submissions by status"
+      data-target-table="#kycFilterList"
+      data-search-input="#kycSearchInput"
+      data-count-target="#kycVisibleCount"
+      data-default-status="<%= _defaultKycTab %>"
+    >
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultKycTab === 'pending' ? ' is-active' : '' %>" aria-selected="<%= _defaultKycTab === 'pending' ? 'true' : 'false' %>" data-filter-status="pending">
+        Pending <span class="ps-filter-pill-count"><%= _pendingCount %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill" aria-selected="false" data-filter-status="approved">
+        Approved <span class="ps-filter-pill-count"><%= _approvedCount %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill" aria-selected="false" data-filter-status="rejected">
+        Rejected <span class="ps-filter-pill-count"><%= _rejectedCount %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultKycTab === 'all' ? ' is-active' : '' %>" aria-selected="<%= _defaultKycTab === 'all' ? 'true' : 'false' %>" data-filter-status="all">
+        All <span class="ps-filter-pill-count"><%= _allKyc.length %></span>
+      </button>
+    </div>
+
     <div class="ps-section-search-wrap">
       <input
         type="search"
-        id="pendingKycSearch"
+        id="kycSearchInput"
         class="form-input ps-section-search-input js-section-search"
-        data-target-table="#pendingKycList"
-        data-count-target="#pendingKycCount"
-        placeholder="Search pending KYC by name, email, UID, country..."
-        aria-label="Search pending KYC queue"
+        data-target-table="#kycFilterList"
+        data-count-target="#kycVisibleCount"
+        placeholder="Search clients by name, email, UID, country..."
+        aria-label="Search KYC submissions"
       >
+      <span class="ps-search-count" id="kycVisibleCount"><%= _defaultKycTab === 'pending' ? _pendingCount : _allKyc.length %></span>
     </div>
   </div>
 
-  <% if (pendingSubmissions.length === 0) { %>
-    <p style="color:var(--pages-text2); margin:0;">No pending KYC submissions.</p>
+  <% if (_allKyc.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No KYC submissions recorded yet.</p>
   <% } else { %>
-    <div id="pendingKycList">
-      <% pendingSubmissions.forEach((sub) => { %>
+    <div id="kycFilterList">
+      <% _allKyc.forEach((sub) => { %>
         <% const u = sub.user || {}; %>
         <% const prefs = u.tradingPreferences || {}; %>
         <% const docs = [
@@ -67,8 +99,9 @@
           { label: 'Address Proof', file: sub.addressProofFile },
         ]; %>
         <% const _missingOptional = !sub.selfieImageFile || !sub.addressProofFile; %>
+        <% const _st = String(sub.status || 'pending').toLowerCase(); %>
 
-        <div class="kyc-card" id="item-<%= sub._id %>" style="margin-bottom:16px;">
+        <div class="kyc-card" id="item-<%= sub._id %>" data-status="<%= _st %>" style="margin-bottom:16px;">
           <div class="kyc-head">
             <div>
               <h3 style="margin:0 0 4px; font-size:1.05rem;">
@@ -86,14 +119,20 @@
                 Prefs: <%= prefs.accountType || 'Standard' %> · <%= prefs.leverage || '1:100' %> · <%= prefs.currency || 'USD' %>
               </div>
               <div class="ps-mono" style="font-size:0.78rem; color:var(--pages-text3); margin-top:4px;">
-                Submitted: <%= _fmtDt(sub.createdAt) %>
+                <%= _st === 'pending' ? 'Submitted' : 'Updated' %>: <%= _fmtDt(_st === 'pending' ? sub.createdAt : (sub.reviewedAt || sub.updatedAt || sub.createdAt)) %>
+                <% if (_st !== 'pending' && sub.reviewedBy?.fullName) { %> · Reviewed by <%= sub.reviewedBy.fullName %><% } %>
               </div>
+              <% if (sub.rejectionReason) { %>
+                <div style="font-size:0.82rem; color:var(--pages-text2); margin-top:6px;">
+                  <strong>Note / Reason:</strong> <%= sub.rejectionReason %>
+                </div>
+              <% } %>
             </div>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
               <% if (sub.additionalDocsRequested) { %>
                 <span class="ps-docs-req-badge">Docs Requested</span>
               <% } %>
-              <span class="status-pill status-pending">Pending</span>
+              <span class="status-pill status-<%= _st %>"><%= _st %></span>
             </div>
           </div>
 
@@ -122,9 +161,22 @@
 
           <div class="review-actions">
             <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-              <form action="/admin/kyc-requests/<%= sub._id %>/approve" method="POST">
-                <button type="submit" class="btn-primary">Approve &amp; Assign 1 MT5 Account</button>
-              </form>
+              <% if (_st === 'pending') { %>
+                <form action="/admin/kyc-requests/<%= sub._id %>/approve" method="POST">
+                  <button type="submit" class="btn-primary">Approve &amp; Assign 1 MT5 Account</button>
+                </form>
+              <% } else if (_st === 'rejected') { %>
+                <form
+                  action="/admin/kyc-requests/<%= sub._id %>/reapprove"
+                  method="POST"
+                  data-confirm="Re-approve this rejected KYC submission and grant full trading portal access?"
+                  data-confirm-title="Re-Approve KYC Verification"
+                  data-confirm-btn="Yes, Re-Approve"
+                >
+                  <button type="submit" class="btn-primary btn-sm">Re-Approve</button>
+                </form>
+              <% } %>
+
               <% if (_missingOptional) { %>
                 <% if (sub.additionalDocsRequested) { %>
                   <span class="ps-docs-req-badge">Docs Requested</span>
@@ -136,151 +188,29 @@
               <% } %>
             </div>
 
-            <form action="/admin/kyc-requests/<%= sub._id %>/reject" method="POST" class="reject-form">
-              <input type="text" name="rejectionReason" class="form-input reject-input" placeholder="Rejection reason (required)..." maxlength="500" required>
-              <button type="submit" class="btn-secondary">Reject</button>
-            </form>
+            <% if (_st === 'pending') { %>
+              <form action="/admin/kyc-requests/<%= sub._id %>/reject" method="POST" class="reject-form">
+                <input type="text" name="rejectionReason" class="form-input reject-input" placeholder="Rejection reason (required)..." maxlength="500" required>
+                <button type="submit" class="btn-secondary">Reject</button>
+              </form>
+            <% } else if (_st === 'approved') { %>
+              <form
+                action="/admin/kyc-requests/<%= sub._id %>/revoke"
+                method="POST"
+                class="reject-form"
+                data-confirm="Revoke this client's approved KYC verification and require them to re-submit documents?"
+                data-confirm-title="Revoke KYC Verification"
+                data-confirm-btn="Yes, Revoke"
+              >
+                <input type="text" name="rejectionReason" class="form-input reject-input" placeholder="Revocation reason (required)..." maxlength="500" required>
+                <button type="submit" class="btn-secondary btn-sm">Revoke / Reject</button>
+              </form>
+            <% } %>
           </div>
         </div>
       <% }) %>
     </div>
   <% } %>
-</div>
-
-<div class="kyc-card" style="margin-top:24px;">
-  <details class="ps-section-collapse">
-    <summary>
-      <span>Reviewed / Approved / Rejected KYCs (<span id="reviewedKycCount"><%= reviewedSubmissions.length %></span>)</span>
-      <span class="ps-collapse-meta">Click to expand / collapse</span>
-    </summary>
-
-    <% if (reviewedSubmissions.length === 0) { %>
-      <p style="color:var(--pages-text2); margin:0;">No reviewed submissions yet.</p>
-    <% } else { %>
-      <div class="ps-section-toolbar">
-        <span style="font-size:0.84rem; color:var(--pages-text3);">Filter reviewed KYC history independently from pending queue.</span>
-        <div class="ps-section-search-wrap">
-          <input
-            type="search"
-            id="reviewedKycSearch"
-            class="form-input ps-section-search-input js-section-search"
-            data-target-table="#reviewedKycTable"
-            data-count-target="#reviewedKycCount"
-            placeholder="Search reviewed KYCs by name, UID, status..."
-            aria-label="Search reviewed KYC submissions"
-          >
-        </div>
-      </div>
-      <div class="table-wrap">
-        <table class="admin-table" id="reviewedKycTable">
-          <thead>
-            <tr>
-              <th>Client</th>
-              <th>Country</th>
-              <th>Status</th>
-              <th>Documents</th>
-              <th>Date &amp; Time</th>
-              <th>Reason / Note</th>
-              <th>Reviewed By</th>
-              <th>Compliance Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% reviewedSubmissions.forEach((sub) => { %>
-              <% const ru = sub.user || {}; %>
-              <% const rDocs = [
-                { label: 'ID Front', file: sub.frontImageFile },
-                { label: 'ID Back', file: sub.backImageFile },
-                { label: 'Selfie', file: sub.selfieImageFile },
-                { label: 'Address Proof', file: sub.addressProofFile },
-              ]; %>
-              <% const _rMissingOptional = !sub.selfieImageFile || !sub.addressProofFile; %>
-              <tr id="item-<%= sub._id %>">
-                <td data-label="Client">
-                  <div class="ps-cell-val">
-                    <% if (ru._id) { %>
-                      <a href="/admin/clients/<%= ru._id %>" class="doc-link"><%= ru.fullName || 'N/A' %></a>
-                    <% } else { %>
-                      <%= ru.fullName || 'N/A' %>
-                    <% } %>
-                    <br>
-                    <span class="ps-mono" style="font-size:0.76rem; color:var(--pages-text3);"><%= ru.clientUid || ru.email || 'N/A' %></span>
-                  </div>
-                </td>
-                <td data-label="Country"><%= ru.country || 'N/A' %></td>
-                <td data-label="Status"><span class="status-pill status-<%= sub.status %>"><%= sub.status %></span></td>
-                <td data-label="Documents">
-                  <div class="ps-doc-links">
-                    <% rDocs.forEach((d) => { %>
-                      <% if (d.file) { %>
-                        <% const dUrl = `/admin/private-file/${encodeURIComponent(d.file)}`; %>
-                        <a
-                          href="<%= dUrl %>"
-                          class="ps-doc-chip js-proof-preview"
-                          data-proof-url="<%= dUrl %>"
-                          data-proof-title="<%= `${ru.fullName || 'Client'} — ${d.label}` %>"
-                        ><%= d.label %></a>
-                      <% } else if (d.label === 'Selfie' || d.label === 'Address Proof') { %>
-                        <span class="ps-doc-optional-badge" title="<%= d.label %>">Not provided (Optional)</span>
-                      <% } %>
-                    <% }) %>
-                  </div>
-                </td>
-                <td class="ps-mono ps-time-cell" data-label="Date &amp; Time"><%= _fmtDt(sub.reviewedAt || sub.createdAt) %></td>
-                <td data-label="Reason / Note"><%= sub.rejectionReason || '—' %></td>
-                <td data-label="Reviewed By"><%= sub.reviewedBy?.fullName || '—' %></td>
-                <td class="actions-cell" data-label="Compliance Action">
-                  <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
-                    <% if (_rMissingOptional) { %>
-                      <% if (sub.additionalDocsRequested) { %>
-                        <span class="ps-docs-req-badge">Docs Requested</span>
-                      <% } else { %>
-                        <form action="/admin/kyc-requests/<%= sub._id %>/request-docs" method="POST">
-                          <button type="submit" class="btn-secondary btn-sm">Request Selfie / Address</button>
-                        </form>
-                      <% } %>
-                    <% } %>
-                    <% if (sub.status === 'approved') { %>
-                      <form
-                        action="/admin/kyc-requests/<%= sub._id %>/revoke"
-                        method="POST"
-                        class="ps-revoke-form"
-                        data-confirm="Revoke this client's approved KYC verification and require them to re-submit documents?"
-                        data-confirm-title="Revoke KYC Verification"
-                        data-confirm-btn="Yes, Revoke"
-                      >
-                        <input
-                          type="text"
-                          name="rejectionReason"
-                          class="form-input ps-revoke-input"
-                          placeholder="Revocation reason (required)..."
-                          maxlength="500"
-                          required
-                        >
-                        <button type="submit" class="btn-secondary btn-sm">Revoke / Reject</button>
-                      </form>
-                    <% } else if (sub.status === 'rejected') { %>
-                      <form
-                        action="/admin/kyc-requests/<%= sub._id %>/reapprove"
-                        method="POST"
-                        data-confirm="Re-approve this rejected KYC submission and grant full trading portal access?"
-                        data-confirm-title="Re-Approve KYC Verification"
-                        data-confirm-btn="Yes, Re-Approve"
-                      >
-                        <button type="submit" class="btn-primary btn-sm">Re-Approve</button>
-                      </form>
-                    <% } else if (!_rMissingOptional) { %>
-                      <span style="color:var(--pages-text3); font-size:0.78rem;">Closed</span>
-                    <% } %>
-                  </div>
-                </td>
-              </tr>
-            <% }) %>
-          </tbody>
-        </table>
-      </div>
-    <% } %>
-  </details>
 </div>
 
 <%- include('../partials/portal-shell-end') %>

@@ -1879,22 +1879,63 @@
   }
 
   // ============================================================
-  // REUSABLE INSTANT SECTION SEARCH (input.js-section-search)
+  // INTERNAL TRANSFER: AUTO-EXCLUDE SOURCE ACCOUNT FROM DEST
+  // ============================================================
+  function initTransferAccountExclusion() {
+    const fromSelect = document.getElementById("fromMt5Login");
+    const toSelect = document.getElementById("toMt5Login");
+    if (!fromSelect || !toSelect) return;
+
+    const syncDestinationOptions = (autoPickNext) => {
+      const fromVal = String(fromSelect.value || "").trim();
+      const opts = Array.from(toSelect.options);
+      let firstValidOpt = null;
+
+      opts.forEach((opt) => {
+        const val = String(opt.value || "").trim();
+        if (!val) {
+          opt.disabled = false;
+          opt.hidden = false;
+          return;
+        }
+        const isSameAsFrom = Boolean(fromVal) && val === fromVal;
+        opt.disabled = isSameAsFrom;
+        opt.hidden = isSameAsFrom;
+        if (!isSameAsFrom && !firstValidOpt) {
+          firstValidOpt = opt;
+        }
+      });
+
+      const currentTo = String(toSelect.value || "").trim();
+      const invalidCurrent =
+        Boolean(fromVal) && currentTo === fromVal;
+
+      if (invalidCurrent || (autoPickNext && fromVal && !currentTo && firstValidOpt)) {
+        toSelect.value = firstValidOpt ? firstValidOpt.value : "";
+      }
+    };
+
+    fromSelect.addEventListener("change", () => syncDestinationOptions(true));
+    toSelect.addEventListener("change", () => syncDestinationOptions(false));
+    syncDestinationOptions(false);
+  }
+
+  // ============================================================
+  // REUSABLE INSTANT SECTION SEARCH + FILTER TAB PILLS
   // ============================================================
   function initSectionSearch() {
-    const inputs = document.querySelectorAll("input.js-section-search[data-target-table]");
-    if (!inputs.length) return;
+    const boundInputs = new Set();
 
-    inputs.forEach((input) => {
-      const selector = input.getAttribute("data-target-table");
-      if (!selector) return;
-      const target = document.querySelector(selector);
-      if (!target) return;
-
-      const countSel = input.getAttribute("data-count-target");
-      const countEl = countSel ? document.querySelector(countSel) : null;
+    function createFilterController({ target, input, countEl, tabsEl }) {
       const isTable = target.tagName && target.tagName.toUpperCase() === "TABLE";
       const listHost = isTable ? target.querySelector("tbody") || target : target;
+      const pills = tabsEl
+        ? Array.from(tabsEl.querySelectorAll("[data-filter-status]"))
+        : [];
+      const defaultStatus = tabsEl
+        ? String(tabsEl.getAttribute("data-default-status") || "all").trim().toLowerCase()
+        : "all";
+      let activeStatus = defaultStatus || "all";
 
       const getItems = () => {
         if (isTable) {
@@ -1905,6 +1946,18 @@
         return Array.from(listHost.children).filter(
           (el) => !el.classList.contains("js-search-empty-msg")
         );
+      };
+
+      const itemMatchesStatus = (item, status) => {
+        if (!status || status === "all") return true;
+        const allowed = status
+          .split(",")
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean);
+        const itemStatus = String(item.getAttribute("data-status") || "")
+          .trim()
+          .toLowerCase();
+        return allowed.includes(itemStatus);
       };
 
       const ensureEmptyEl = () => {
@@ -1935,26 +1988,46 @@
         return emptyDiv;
       };
 
+      const updatePillCounts = (items) => {
+        if (!pills.length) return;
+        pills.forEach((pill) => {
+          const st = String(pill.getAttribute("data-filter-status") || "all")
+            .trim()
+            .toLowerCase();
+          const isActive = st === activeStatus;
+          pill.classList.toggle("is-active", isActive);
+          pill.setAttribute("aria-selected", isActive ? "true" : "false");
+          const badge = pill.querySelector(".ps-filter-pill-count");
+          if (badge) {
+            const totalForStatus = items.filter((it) => itemMatchesStatus(it, st)).length;
+            badge.textContent = String(totalForStatus);
+          }
+        });
+      };
+
       const applyFilter = () => {
-        const query = String(input.value || "").trim().toLowerCase();
+        const query = input ? String(input.value || "").trim().toLowerCase() : "";
         const items = getItems();
+        let tabTotal = 0;
         let visibleCount = 0;
 
         items.forEach((item) => {
-          if (!query) {
-            item.hidden = false;
-            item.removeAttribute("hidden");
-            visibleCount += 1;
-            return;
+          const statusOk = itemMatchesStatus(item, activeStatus);
+          if (statusOk) tabTotal += 1;
+
+          let queryOk = true;
+          if (query && statusOk) {
+            const haystack = (
+              item.getAttribute("data-search-text") || item.textContent || ""
+            )
+              .replace(/\s+/g, " ")
+              .toLowerCase();
+            queryOk = haystack.includes(query);
           }
-          const haystack = (
-            item.getAttribute("data-search-text") || item.textContent || ""
-          )
-            .replace(/\s+/g, " ")
-            .toLowerCase();
-          const matched = haystack.includes(query);
-          item.hidden = !matched;
-          if (matched) {
+
+          const show = statusOk && queryOk;
+          item.hidden = !show;
+          if (show) {
             item.removeAttribute("hidden");
             visibleCount += 1;
           } else {
@@ -1962,38 +2035,86 @@
           }
         });
 
+        updatePillCounts(items);
+
         const emptyEl = ensureEmptyEl();
-        const showEmpty = Boolean(query) && items.length > 0 && visibleCount === 0;
-        emptyEl.hidden = !showEmpty;
+        const showEmpty = visibleCount === 0 && (items.length > 0 || activeStatus !== "all" || Boolean(query));
         if (showEmpty) {
+          const msg = query
+            ? "No matching records in this tab"
+            : activeStatus === "all"
+              ? "No records found."
+              : `No ${activeStatus} records.`;
+          const cell = emptyEl.querySelector("td") || emptyEl;
+          cell.textContent = msg;
+          emptyEl.hidden = false;
           emptyEl.removeAttribute("hidden");
         } else {
+          emptyEl.hidden = true;
           emptyEl.setAttribute("hidden", "");
         }
 
         if (countEl) {
           countEl.textContent = query
-            ? `${visibleCount} / ${items.length}`
-            : String(items.length);
+            ? `${visibleCount} / ${tabTotal}`
+            : String(tabTotal);
         }
       };
 
-      input.addEventListener("input", applyFilter);
-      input.addEventListener("search", applyFilter);
-      input.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && input.value) {
-          e.stopPropagation();
-          input.value = "";
-          applyFilter();
-        }
-      });
+      if (pills.length) {
+        pills.forEach((pill) => {
+          pill.addEventListener("click", () => {
+            activeStatus = String(pill.getAttribute("data-filter-status") || "all")
+              .trim()
+              .toLowerCase();
+            applyFilter();
+          });
+        });
+      }
 
-      if (input.value) {
+      if (input) {
+        boundInputs.add(input);
+        input.addEventListener("input", applyFilter);
+        input.addEventListener("search", applyFilter);
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && input.value) {
+            e.stopPropagation();
+            input.value = "";
+            applyFilter();
+          }
+        });
+      }
+
+      if (tabsEl || (input && input.value)) {
         applyFilter();
       }
+    }
+
+    // 1. Initialize unified filter-tab + scoped-search groups
+    document.querySelectorAll(".js-filter-tabs[data-target-table]").forEach((tabsEl) => {
+      const targetSel = tabsEl.getAttribute("data-target-table");
+      const target = targetSel ? document.querySelector(targetSel) : null;
+      if (!target) return;
+      const searchSel = tabsEl.getAttribute("data-search-input");
+      const input = searchSel ? document.querySelector(searchSel) : null;
+      const countSel = tabsEl.getAttribute("data-count-target");
+      const countEl = countSel ? document.querySelector(countSel) : null;
+      createFilterController({ target, input, countEl, tabsEl });
+    });
+
+    // 2. Initialize standalone .js-section-search inputs not already bound to tabs
+    document.querySelectorAll("input.js-section-search[data-target-table]").forEach((input) => {
+      if (boundInputs.has(input)) return;
+      const targetSel = input.getAttribute("data-target-table");
+      const target = targetSel ? document.querySelector(targetSel) : null;
+      if (!target) return;
+      const countSel = input.getAttribute("data-count-target");
+      const countEl = countSel ? document.querySelector(countSel) : null;
+      createFilterController({ target, input, countEl, tabsEl: null });
     });
   }
 
+  initTransferAccountExclusion();
   initSectionSearch();
 
   if (isPortalArea) {

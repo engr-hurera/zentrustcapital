@@ -24,35 +24,63 @@
 
 <%
   const _allTransfers = Array.isArray(transfers) ? transfers : [];
-  const _pendingTransfers = _allTransfers.filter((t) => t.status === 'pending');
-  const _reviewedTransfers = _allTransfers.filter((t) => t.status !== 'pending');
+  const _pendingCount = _allTransfers.filter((t) => t.status === 'pending').length;
+  const _approvedCount = _allTransfers.filter((t) => t.status === 'approved').length;
+  const _rejectedCount = _allTransfers.filter((t) => t.status === 'rejected' || t.status === 'blocked').length;
+  const _defaultTrfTab = _pendingCount > 0 ? 'pending' : 'all';
   const _fmtDt = (v) => (typeof formatPortalDateTime === 'function' ? formatPortalDateTime(v) : (v ? new Date(v).toLocaleString('en-US') : '—'));
 %>
 
 <div class="admin-card">
   <div class="ps-section-toolbar">
-    <h2>Pending Transfers (<span id="pendingTransfersCount"><%= _pendingTransfers.length %></span>)</h2>
+    <div
+      class="ps-filter-tabs js-filter-tabs"
+      role="tablist"
+      aria-label="Filter internal transfers by status"
+      data-target-table="#transfersTable"
+      data-search-input="#transfersSearch"
+      data-count-target="#transfersVisibleCount"
+      data-default-status="<%= _defaultTrfTab %>"
+    >
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultTrfTab === 'pending' ? ' is-active' : '' %>" aria-selected="<%= _defaultTrfTab === 'pending' ? 'true' : 'false' %>" data-filter-status="pending">
+        Pending <span class="ps-filter-pill-count"><%= _pendingCount %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill" aria-selected="false" data-filter-status="approved">
+        Approved <span class="ps-filter-pill-count"><%= _approvedCount %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill" aria-selected="false" data-filter-status="rejected">
+        Rejected <span class="ps-filter-pill-count"><%= _rejectedCount %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultTrfTab === 'all' ? ' is-active' : '' %>" aria-selected="<%= _defaultTrfTab === 'all' ? 'true' : 'false' %>" data-filter-status="all">
+        All <span class="ps-filter-pill-count"><%= _allTransfers.length %></span>
+      </button>
+    </div>
+
     <div class="ps-section-search-wrap">
       <input
         type="search"
-        id="pendingTransfersSearch"
+        id="transfersSearch"
         class="form-input ps-section-search-input js-section-search"
-        data-target-table="#pendingTransfersTable"
-        data-count-target="#pendingTransfersCount"
-        placeholder="Search pending transfers by ref, client, MT5..."
-        aria-label="Search pending transfers"
+        data-target-table="#transfersTable"
+        data-count-target="#transfersVisibleCount"
+        placeholder="Search transfers by ref, client, MT5..."
+        aria-label="Search internal transfers"
       >
+      <span class="ps-search-count" id="transfersVisibleCount"><%= _defaultTrfTab === 'pending' ? _pendingCount : _allTransfers.length %></span>
     </div>
   </div>
-  <% if (_pendingTransfers.length === 0) { %>
-    <p style="color:var(--pages-text2); margin:0;">No pending internal transfers right now.</p>
+
+  <% if (_allTransfers.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No internal transfer requests recorded yet.</p>
   <% } else { %>
     <div class="table-wrap">
-      <table class="admin-table" id="pendingTransfersTable">
+      <table class="admin-table" id="transfersTable">
         <thead><tr><th>Ref</th><th>Client</th><th>From → To</th><th>Amount</th><th>Date &amp; Time</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>
-          <% _pendingTransfers.forEach((t) => { %>
-            <tr id="item-<%= t.referenceId %>">
+          <% _allTransfers.forEach((t) => { %>
+            <% const _rawSt = String(t.status || 'pending').toLowerCase(); %>
+            <% const _filterSt = (_rawSt === 'blocked' || _rawSt === 'rejected') ? 'rejected' : _rawSt; %>
+            <tr id="item-<%= t.referenceId %>" data-status="<%= _filterSt %>">
               <td class="ps-mono" data-label="Ref"><strong><%= t.referenceId %></strong></td>
               <td data-label="Client">
                 <div class="ps-cell-val"><%= t.user?.fullName || 'N/A' %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= t.user?.clientUid || t.user?.email || '' %></span></div>
@@ -64,21 +92,25 @@
               <td class="ps-mono ps-time-cell" data-label="Date &amp; Time"><%= _fmtDt(t.createdAt) %></td>
               <td data-label="Status">
                 <div class="ps-cell-val">
-                  <span class="status-pill status-<%= t.status %>"><%= t.status %></span>
+                  <span class="status-pill status-<%= _rawSt %>"><%= _rawSt %></span>
                   <% if (t.adminNote) { %><div style="font-size:0.76rem; color:var(--pages-text2); margin-top:4px;"><%= t.adminNote %></div><% } %>
                 </div>
               </td>
               <td class="actions-cell" data-label="Action">
-                <div class="action-stack">
-                  <form action="/admin/transfers/<%= t._id %>/approve" method="POST" class="inline-form">
-                    <input type="text" name="adminNote" class="form-input mini-input" placeholder="Note (opt)">
-                    <button type="submit" class="mini-btn ok">Approve</button>
-                  </form>
-                  <form action="/admin/transfers/<%= t._id %>/block" method="POST" class="inline-form">
-                    <input type="text" name="adminNote" class="form-input mini-input" placeholder="Block reason">
-                    <button type="submit" class="mini-btn bad">Block</button>
-                  </form>
-                </div>
+                <% if (_rawSt === 'pending') { %>
+                  <div class="action-stack">
+                    <form action="/admin/transfers/<%= t._id %>/approve" method="POST" class="inline-form">
+                      <input type="text" name="adminNote" class="form-input mini-input" placeholder="Note (opt)">
+                      <button type="submit" class="mini-btn ok">Approve</button>
+                    </form>
+                    <form action="/admin/transfers/<%= t._id %>/block" method="POST" class="inline-form">
+                      <input type="text" name="adminNote" class="form-input mini-input" placeholder="Block reason">
+                      <button type="submit" class="mini-btn bad">Block</button>
+                    </form>
+                  </div>
+                <% } else { %>
+                  <span style="font-size:0.78rem; color:var(--pages-text3);"><%= t.processedBy?.fullName || 'Processed' %></span>
+                <% } %>
               </td>
             </tr>
           <% }) %>
@@ -86,62 +118,6 @@
       </table>
     </div>
   <% } %>
-</div>
-
-<div class="admin-card" style="margin-top:22px;">
-  <details class="ps-section-collapse">
-    <summary>
-      <span>Reviewed / History Transfers (<span id="reviewedTransfersCount"><%= _reviewedTransfers.length %></span>)</span>
-      <span class="ps-collapse-meta">Click to expand / collapse</span>
-    </summary>
-    <% if (_reviewedTransfers.length === 0) { %>
-      <p style="color:var(--pages-text2); margin:0;">No reviewed internal transfers yet.</p>
-    <% } else { %>
-      <div class="ps-section-toolbar">
-        <span style="font-size:0.84rem; color:var(--pages-text3);">Approved and blocked transfer history.</span>
-        <div class="ps-section-search-wrap">
-          <input
-            type="search"
-            id="reviewedTransfersSearch"
-            class="form-input ps-section-search-input js-section-search"
-            data-target-table="#reviewedTransfersTable"
-            data-count-target="#reviewedTransfersCount"
-            placeholder="Search transfer history by ref, client, MT5, status..."
-            aria-label="Search reviewed transfers"
-          >
-        </div>
-      </div>
-      <div class="table-wrap">
-        <table class="admin-table" id="reviewedTransfersTable">
-          <thead><tr><th>Ref</th><th>Client</th><th>From → To</th><th>Amount</th><th>Date &amp; Time</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>
-            <% _reviewedTransfers.forEach((t) => { %>
-              <tr id="item-<%= t.referenceId %>">
-                <td class="ps-mono" data-label="Ref"><strong><%= t.referenceId %></strong></td>
-                <td data-label="Client">
-                  <div class="ps-cell-val"><%= t.user?.fullName || 'N/A' %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= t.user?.clientUid || t.user?.email || '' %></span></div>
-                </td>
-                <td class="ps-mono" data-label="From → To">
-                  <div class="ps-cell-val"><strong><%= t.fromMt5Login %></strong> → <strong><%= t.toMt5Login %></strong></div>
-                </td>
-                <td class="ps-mono" data-label="Amount"><strong>$<%= Number(t.amount).toFixed(2) %></strong></td>
-                <td class="ps-mono ps-time-cell" data-label="Date &amp; Time"><%= _fmtDt(t.createdAt) %></td>
-                <td data-label="Status">
-                  <div class="ps-cell-val">
-                    <span class="status-pill status-<%= t.status %>"><%= t.status %></span>
-                    <% if (t.adminNote) { %><div style="font-size:0.76rem; color:var(--pages-text2); margin-top:4px;"><%= t.adminNote %></div><% } %>
-                  </div>
-                </td>
-                <td class="actions-cell" data-label="Action">
-                  <span style="font-size:0.78rem; color:var(--pages-text3);"><%= t.processedBy?.fullName || 'Processed' %></span>
-                </td>
-              </tr>
-            <% }) %>
-          </tbody>
-        </table>
-      </div>
-    <% } %>
-  </details>
 </div>
 
 <%- include('../partials/portal-shell-end') %>

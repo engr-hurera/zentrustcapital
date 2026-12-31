@@ -1489,6 +1489,7 @@ async function renderTransferView(req, res, options = {}) {
   const [accounts, transfers] = await Promise.all([
     getOwnedMt5Accounts(req.user._id),
     InternalTransfer.find({ user: req.user._id })
+      .select("-clientIp")
       .sort({ createdAt: -1 })
       .limit(20)
       .lean(),
@@ -1539,14 +1540,19 @@ exports.postTransferRequest = async (req, res, next) => {
     const accounts = await getOwnedMt5Accounts(req.user._id);
     if (accounts.length < 2) {
       return renderTransferView(req, res, {
-        statusCode: 400,
-        errorMessage:
-          "You need at least 2 assigned MT5 accounts to request an internal transfer.",
+        statusCode: 422,
+        errorMessage: null,
+        fieldErrors: {
+          fromMt5Login:
+            "You need at least 2 assigned MT5 accounts to transfer funds between accounts.",
+        },
+        oldInput: formData,
         formData,
       });
     }
 
     const fieldErrors = {};
+    let sourceAccount = null;
 
     if (!formData.fromMt5Login) {
       fieldErrors.fromMt5Login = "Please select a valid source MT5 account.";
@@ -1563,13 +1569,13 @@ exports.postTransferRequest = async (req, res, next) => {
     }
 
     if (!fieldErrors.fromMt5Login && !fieldErrors.toMt5Login) {
-      const [sourceAccount, destAccount] = await Promise.all([
+      const [foundSource, foundDest] = await Promise.all([
         Mt5Account.findOne({
           loginNumber: formData.fromMt5Login,
           assignedTo: req.user._id,
           status: "assigned",
         })
-          .select("_id loginNumber")
+          .select("_id loginNumber balance reservedBalance")
           .lean(),
         Mt5Account.findOne({
           loginNumber: formData.toMt5Login,
@@ -1580,10 +1586,11 @@ exports.postTransferRequest = async (req, res, next) => {
           .lean(),
       ]);
 
-      if (!sourceAccount) {
+      sourceAccount = foundSource;
+      if (!foundSource) {
         fieldErrors.fromMt5Login = "Please select one of your assigned MT5 accounts.";
       }
-      if (!destAccount) {
+      if (!foundDest) {
         fieldErrors.toMt5Login = "Please select one of your assigned MT5 accounts.";
       }
     }
@@ -1592,6 +1599,16 @@ exports.postTransferRequest = async (req, res, next) => {
     if (amountCents === null) {
       fieldErrors.amount =
         "Transfer amount must be between $1.00 and $1,000,000.00 (max 2 decimals).";
+    } else if (sourceAccount) {
+      const avail = Math.max(
+        0,
+        Math.round(
+          (Number(sourceAccount.balance || 0) - Number(sourceAccount.reservedBalance || 0)) * 100
+        ) / 100
+      );
+      if (amountCents / 100 > avail) {
+        fieldErrors.amount = `Amount exceeds your Available Balance ($${avail.toFixed(2)}).`;
+      }
     }
 
     if (Object.keys(fieldErrors).length > 0) {
@@ -1613,21 +1630,35 @@ exports.postTransferRequest = async (req, res, next) => {
     });
 
     if (!reservedAccount) {
+      const latestSrc = accounts.find((a) => String(a.loginNumber) === String(formData.fromMt5Login));
+      const availNow = latestSrc
+        ? Math.max(
+            0,
+            Math.round(
+              (Number(latestSrc.balance || 0) - Number(latestSrc.reservedBalance || 0)) * 100
+            ) / 100
+          )
+        : 0;
       return renderTransferView(req, res, {
-        statusCode: 400,
-        errorMessage:
-          "Insufficient available balance in the source MT5 account (funds may be held by pending requests).",
+        statusCode: 422,
+        errorMessage: null,
+        fieldErrors: {
+          amount: `Amount exceeds your Available Balance ($${availNow.toFixed(2)}).`,
+        },
+        oldInput: formData,
         formData,
       });
     }
     reservedAmount = amount;
 
+    const clientIp = extractClientIp(req) || "";
     const transfer = await InternalTransfer.create({
       user: req.user._id,
       fromMt5Login: formData.fromMt5Login,
       toMt5Login: formData.toMt5Login,
       amount,
       status: "pending",
+      clientIp,
     });
 
     const clientLabel = req.user.clientUid || req.user.fullName || req.user.email || "Client";

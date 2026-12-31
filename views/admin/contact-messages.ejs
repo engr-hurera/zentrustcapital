@@ -20,6 +20,11 @@
 <%
   const _newList = Array.isArray(newMessages) ? newMessages : [];
   const _resolvedList = Array.isArray(resolvedMessages) ? resolvedMessages : [];
+  const _allList = [
+    ..._newList.map((m) => ({ ...m, _tabStatus: 'new' })),
+    ..._resolvedList.map((m) => ({ ...m, _tabStatus: 'resolved' })),
+  ];
+  const _defaultContactTab = _newList.length > 0 ? 'new' : 'all';
   const _fmtDt = (d) => (typeof formatPortalDateTime === 'function' && d) ? formatPortalDateTime(d) : (d ? new Date(d).toLocaleString('en-US') : '—');
 %>
 
@@ -34,34 +39,49 @@
   </div>
 </div>
 
-<!-- New Contact Inquiries (Top Card) -->
 <div class="admin-card">
   <div class="ps-section-toolbar">
-    <div>
-      <h2 style="margin:0;">New Contact Inquiries (<%= _newList.length %>)</h2>
-      <p class="portal-sub" style="margin:4px 0 0;">Fresh messages submitted from the public Contact page.</p>
+    <div
+      class="ps-filter-tabs js-filter-tabs"
+      role="tablist"
+      aria-label="Filter contact inquiries by status"
+      data-target-table="#contactMessagesTable"
+      data-search-input="#contactMessagesSearch"
+      data-count-target="#contactMessagesVisibleCount"
+      data-default-status="<%= _defaultContactTab %>"
+    >
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultContactTab === 'new' ? ' is-active' : '' %>" aria-selected="<%= _defaultContactTab === 'new' ? 'true' : 'false' %>" data-filter-status="new">
+        New <span class="ps-filter-pill-count"><%= _newList.length %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill" aria-selected="false" data-filter-status="resolved">
+        Resolved <span class="ps-filter-pill-count"><%= _resolvedList.length %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultContactTab === 'all' ? ' is-active' : '' %>" aria-selected="<%= _defaultContactTab === 'all' ? 'true' : 'false' %>" data-filter-status="all">
+        All <span class="ps-filter-pill-count"><%= _allList.length %></span>
+      </button>
     </div>
+
     <div class="ps-section-search-wrap">
       <input
         type="search"
-        id="newContactSearch"
+        id="contactMessagesSearch"
         class="form-input ps-section-search-input js-section-search"
-        data-target-table="#newContactTable"
-        data-count-target="#newContactCount"
+        data-target-table="#contactMessagesTable"
+        data-count-target="#contactMessagesVisibleCount"
         placeholder="Search ref, name, email, subject, IP..."
-        aria-label="Search new contact inquiries"
+        aria-label="Search contact inquiries"
       >
-      <span class="ps-search-count" id="newContactCount"><%= _newList.length %></span>
+      <span class="ps-search-count" id="contactMessagesVisibleCount"><%= _defaultContactTab === 'new' ? _newList.length : _allList.length %></span>
     </div>
   </div>
 
-  <% if (_newList.length === 0) { %>
+  <% if (_allList.length === 0) { %>
     <div class="ps-empty-state">
-      <p style="margin:0;">No new contact inquiries right now.</p>
+      <p style="margin:0;">No contact inquiries submitted yet.</p>
     </div>
   <% } else { %>
     <div class="portal-table-wrap">
-      <table class="portal-table" id="newContactTable">
+      <table class="portal-table" id="contactMessagesTable">
         <thead>
           <tr>
             <th>Reference</th>
@@ -69,13 +89,24 @@
             <th>Subject &amp; Message</th>
             <th>IP</th>
             <th>Received (PKT)</th>
-            <th>Action</th>
+            <th>Action / Status</th>
           </tr>
         </thead>
         <tbody>
-          <% _newList.forEach((m) => { %>
-            <tr id="item-<%= m.referenceCode %>">
-              <td class="ps-mono"><strong><%= m.referenceCode %></strong></td>
+          <% _allList.forEach((m) => { %>
+            <%
+              const _isNew = m._tabStatus === 'new';
+              const _resolver = m.resolvedBy && m.resolvedBy.fullName
+                ? m.resolvedBy.fullName
+                : (m.resolvedBy && m.resolvedBy.email ? m.resolvedBy.email : 'Admin');
+            %>
+            <tr id="item-<%= m.referenceCode %>" data-status="<%= m._tabStatus %>">
+              <td class="ps-mono">
+                <strong><%= m.referenceCode %></strong>
+                <% if (!_isNew) { %>
+                  <div style="margin-top:4px;"><span class="status-pill status-resolved">RESOLVED</span></div>
+                <% } %>
+              </td>
               <td>
                 <div><strong><%= m.fullName %></strong></div>
                 <div class="ps-mono" style="font-size:0.8rem;">
@@ -89,9 +120,14 @@
               <td class="ps-mono" style="font-size:0.8rem;"><%= m.clientIp || '—' %></td>
               <td class="ps-mono ps-time-cell"><%= _fmtDt(m.createdAt) %></td>
               <td>
-                <form action="/admin/contact-messages/<%= encodeURIComponent(m._id) %>/resolve" method="POST" style="margin:0;">
-                  <button type="submit" class="mini-btn ok">Mark Resolved</button>
-                </form>
+                <% if (_isNew) { %>
+                  <form action="/admin/contact-messages/<%= encodeURIComponent(m._id) %>/resolve" method="POST" style="margin:0;">
+                    <button type="submit" class="mini-btn ok">Mark Resolved</button>
+                  </form>
+                <% } else { %>
+                  <div style="font-weight:600; font-size:0.84rem;"><%= _resolver %></div>
+                  <div class="ps-mono ps-time-cell"><%= _fmtDt(m.resolvedAt) %></div>
+                <% } %>
               </td>
             </tr>
           <% }) %>
@@ -99,87 +135,6 @@
       </table>
     </div>
   <% } %>
-</div>
-
-<!-- Resolved Inquiries (Collapsible Card) -->
-<div class="admin-card">
-  <details class="ps-section-collapse"<%= _newList.length === 0 && _resolvedList.length > 0 ? ' open' : '' %>>
-    <summary>
-      <span>Resolved Inquiries (<%= _resolvedList.length %>)</span>
-      <span class="ps-collapse-meta">
-        <span>Click to toggle archive</span>
-        <i class="fa fa-chevron-down" aria-hidden="true"></i>
-      </span>
-    </summary>
-
-    <div class="ps-section-toolbar">
-      <p class="portal-sub" style="margin:0;">Previously handled public contact submissions.</p>
-      <div class="ps-section-search-wrap">
-        <input
-          type="search"
-          id="resolvedContactSearch"
-          class="form-input ps-section-search-input js-section-search"
-          data-target-table="#resolvedContactTable"
-          data-count-target="#resolvedContactCount"
-          placeholder="Search resolved ref, name, email, subject..."
-          aria-label="Search resolved contact inquiries"
-        >
-        <span class="ps-search-count" id="resolvedContactCount"><%= _resolvedList.length %></span>
-      </div>
-    </div>
-
-    <% if (_resolvedList.length === 0) { %>
-      <div class="ps-empty-state">
-        <p style="margin:0;">No resolved contact inquiries yet.</p>
-      </div>
-    <% } else { %>
-      <div class="portal-table-wrap">
-        <table class="portal-table" id="resolvedContactTable">
-          <thead>
-            <tr>
-              <th>Reference</th>
-              <th>Sender</th>
-              <th>Subject &amp; Message</th>
-              <th>IP</th>
-              <th>Received (PKT)</th>
-              <th>Resolved</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% _resolvedList.forEach((m) => { %>
-              <%
-                const _resolver = m.resolvedBy && m.resolvedBy.fullName
-                  ? m.resolvedBy.fullName
-                  : (m.resolvedBy && m.resolvedBy.email ? m.resolvedBy.email : 'Admin');
-              %>
-              <tr id="item-<%= m.referenceCode %>">
-                <td class="ps-mono">
-                  <strong><%= m.referenceCode %></strong>
-                  <div style="margin-top:4px;"><span class="status-pill status-resolved">RESOLVED</span></div>
-                </td>
-                <td>
-                  <div><strong><%= m.fullName %></strong></div>
-                  <div class="ps-mono" style="font-size:0.8rem;">
-                    <a href="mailto:<%= encodeURIComponent(m.email) %>?subject=<%= encodeURIComponent('Re: ' + (m.subject || 'Your Inquiry') + ' [' + m.referenceCode + ']') %>" class="doc-link"><%= m.email %></a>
-                  </div>
-                </td>
-                <td>
-                  <div style="font-weight:600; margin-bottom:4px;"><%= m.subject %></div>
-                  <div class="ps-contact-msg-text"><%= m.message %></div>
-                </td>
-                <td class="ps-mono" style="font-size:0.8rem;"><%= m.clientIp || '—' %></td>
-                <td class="ps-mono ps-time-cell"><%= _fmtDt(m.createdAt) %></td>
-                <td>
-                  <div style="font-weight:600; font-size:0.84rem;"><%= _resolver %></div>
-                  <div class="ps-mono ps-time-cell"><%= _fmtDt(m.resolvedAt) %></div>
-                </td>
-              </tr>
-            <% }) %>
-          </tbody>
-        </table>
-      </div>
-    <% } %>
-  </details>
 </div>
 
 <%- include('../partials/portal-shell-end') %>

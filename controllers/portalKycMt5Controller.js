@@ -1372,30 +1372,81 @@ exports.postAdminRevealAccountPasswords = async (req, res, next) => {
 // ============================================================
 
 async function renderKycRequests(req, res, options = {}) {
-  const [pendingSubmissions, reviewedSubmissions, availableMt5Count] =
-    await Promise.all([
-      KycSubmission.find({ status: "pending" })
-        .populate(
-          "user",
-          "fullName email clientUid country tradingPreferences kycStatus"
-        )
-        .sort({ createdAt: 1 })
-        .lean(),
-      KycSubmission.find({ status: { $in: ["approved", "rejected"] } })
-        .populate("user", "fullName email clientUid country")
-        .populate("reviewedBy", "fullName email")
-        .sort({ reviewedAt: -1, updatedAt: -1 })
-        .limit(50)
-        .lean(),
-      Mt5Account.countDocuments({ status: "available" }),
-    ]);
+  const [allRawSubmissions, availableMt5Count] = await Promise.all([
+    KycSubmission.find({})
+      .populate(
+        "user",
+        "fullName email clientUid country tradingPreferences kycStatus"
+      )
+      .populate("reviewedBy", "fullName email")
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .lean(),
+    Mt5Account.countDocuments({ status: "available" }),
+  ]);
+
+  // Deduplicate by client user ID, keeping ONLY each client's latest submission
+  const latestByUser = new Map();
+  const orderedLatest = [];
+  for (const sub of allRawSubmissions) {
+    if (!sub) continue;
+    const rawUserKey =
+      sub.user && sub.user._id
+        ? String(sub.user._id)
+        : sub.user
+          ? String(sub.user)
+          : `orphan:${String(sub._id)}`;
+    const subTs = new Date(
+      sub.updatedAt || sub.reviewedAt || sub.createdAt || 0
+    ).getTime();
+
+    if (!latestByUser.has(rawUserKey)) {
+      latestByUser.set(rawUserKey, { sub, ts: subTs });
+      orderedLatest.push(rawUserKey);
+    } else {
+      const existing = latestByUser.get(rawUserKey);
+      if (subTs > existing.ts) {
+        latestByUser.set(rawUserKey, { sub, ts: subTs });
+      }
+    }
+  }
+
+  const allSubmissions = orderedLatest
+    .map((k) => latestByUser.get(k).sub)
+    .sort(
+      (a, b) =>
+        new Date(b.updatedAt || b.reviewedAt || b.createdAt || 0).getTime() -
+        new Date(a.updatedAt || a.reviewedAt || a.createdAt || 0).getTime()
+    );
+
+  const pendingSubmissions = allSubmissions
+    .filter((s) => s.status === "pending")
+    .sort(
+      (a, b) =>
+        new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+    );
+  const approvedSubmissions = allSubmissions.filter((s) => s.status === "approved");
+  const rejectedSubmissions = allSubmissions.filter((s) => s.status === "rejected");
+  const reviewedSubmissions = allSubmissions.filter(
+    (s) => s.status === "approved" || s.status === "rejected"
+  );
+
+  const kycCounts = {
+    all: allSubmissions.length,
+    pending: pendingSubmissions.length,
+    approved: approvedSubmissions.length,
+    rejected: rejectedSubmissions.length,
+  };
 
   return res.status(options.statusCode || 200).render("admin/kyc-requests", {
     currentPage: "admin-kyc-requests",
     title: "KYC Verification Requests",
     isLoggedIn: req.isLoggedIn,
+    allSubmissions,
     pendingSubmissions,
+    approvedSubmissions,
+    rejectedSubmissions,
     reviewedSubmissions,
+    kycCounts,
     availableMt5Count,
     successMessage: options.successMessage || null,
     errorMessage: options.errorMessage || null,

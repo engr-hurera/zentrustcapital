@@ -64,6 +64,14 @@ const internalTransferSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    clientIp: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 64,
+      select: false,
+    },
   },
   {
     timestamps: true,

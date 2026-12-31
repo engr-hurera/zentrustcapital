@@ -206,43 +206,7 @@
       depositHistory: Array.isArray(acc.depositHistory) ? acc.depositHistory : [],
     };
   });
-  const _mt5Sections = [
-    {
-      key: 'assigned',
-      title: 'Assigned MT5 Accounts',
-      collapsible: false,
-      tableId: 'assignedMt5Table',
-      searchId: 'assignedMt5Search',
-      countId: 'assignedMt5Count',
-      placeholder: 'Search assigned by login, server, client, UID...',
-      emptyText: 'No assigned MT5 accounts yet.',
-      rows: _assignedPoolAccounts,
-    },
-    {
-      key: 'available',
-      title: 'Available Pool Accounts',
-      collapsible: false,
-      tableId: 'availableMt5Table',
-      searchId: 'availableMt5Search',
-      countId: 'availableMt5Count',
-      placeholder: 'Search available by login, server, type, leverage...',
-      emptyText: 'No available MT5 accounts in the pool.',
-      rows: _availablePoolAccounts,
-    },
-  ];
-  if (_disabledPoolAccounts.length > 0) {
-    _mt5Sections.push({
-      key: 'disabled',
-      title: 'Disabled Accounts',
-      collapsible: true,
-      tableId: 'disabledMt5Table',
-      searchId: 'disabledMt5Search',
-      countId: 'disabledMt5Count',
-      placeholder: 'Search disabled by login, server, type...',
-      emptyText: 'No disabled MT5 accounts.',
-      rows: _disabledPoolAccounts,
-    });
-  }
+  const _defaultMt5Tab = _assignedPoolAccounts.length > 0 ? 'assigned' : (_availablePoolAccounts.length > 0 ? 'available' : 'all');
 %>
 
 <% if (_allPoolAccounts.length === 0) { %>
@@ -251,226 +215,216 @@
     <p style="color:var(--pages-text2); margin:0;">No MT5 accounts uploaded yet.</p>
   </div>
 <% } else { %>
-  <% _mt5Sections.forEach((sec) => { %>
-    <div class="admin-card">
-      <% if (sec.collapsible) { %>
-        <details class="ps-section-collapse">
-          <summary>
-            <span><%= sec.title %> (<span id="<%= sec.countId %>"><%= sec.rows.length %></span>)</span>
-            <span class="ps-collapse-meta">Click to expand / collapse</span>
-          </summary>
-          <div class="ps-section-toolbar">
-            <span style="font-size:0.84rem; color:var(--pages-text3);">Disabled accounts are excluded from auto-assignment.</span>
-            <div class="ps-section-search-wrap">
-              <input
-                type="search"
-                id="<%= sec.searchId %>"
-                class="form-input ps-section-search-input js-section-search"
-                data-target-table="#<%= sec.tableId %>"
-                data-count-target="#<%= sec.countId %>"
-                placeholder="<%= sec.placeholder %>"
-                aria-label="Search <%= sec.title %>"
-              >
-            </div>
-          </div>
-      <% } else { %>
-        <div class="ps-section-toolbar">
-          <h2><%= sec.title %> (<span id="<%= sec.countId %>"><%= sec.rows.length %></span>)</h2>
-          <div class="ps-section-search-wrap">
-            <input
-              type="search"
-              id="<%= sec.searchId %>"
-              class="form-input ps-section-search-input js-section-search"
-              data-target-table="#<%= sec.tableId %>"
-              data-count-target="#<%= sec.countId %>"
-              placeholder="<%= sec.placeholder %>"
-              aria-label="Search <%= sec.title %>"
-            >
-          </div>
-        </div>
-      <% } %>
+  <div class="admin-card">
+    <div class="ps-section-toolbar">
+      <div
+        class="ps-filter-tabs js-filter-tabs"
+        role="tablist"
+        aria-label="Filter MT5 accounts by status"
+        data-target-table="#mt5PoolTable"
+        data-search-input="#mt5PoolSearch"
+        data-count-target="#mt5PoolVisibleCount"
+        data-default-status="<%= _defaultMt5Tab %>"
+      >
+        <button type="button" role="tab" class="ps-filter-pill<%= _defaultMt5Tab === 'assigned' ? ' is-active' : '' %>" aria-selected="<%= _defaultMt5Tab === 'assigned' ? 'true' : 'false' %>" data-filter-status="assigned">
+          Assigned <span class="ps-filter-pill-count"><%= _assignedPoolAccounts.length %></span>
+        </button>
+        <button type="button" role="tab" class="ps-filter-pill<%= _defaultMt5Tab === 'available' ? ' is-active' : '' %>" aria-selected="<%= _defaultMt5Tab === 'available' ? 'true' : 'false' %>" data-filter-status="available">
+          Available <span class="ps-filter-pill-count"><%= _availablePoolAccounts.length %></span>
+        </button>
+        <button type="button" role="tab" class="ps-filter-pill" aria-selected="false" data-filter-status="disabled">
+          Disabled <span class="ps-filter-pill-count"><%= _disabledPoolAccounts.length %></span>
+        </button>
+        <button type="button" role="tab" class="ps-filter-pill<%= _defaultMt5Tab === 'all' ? ' is-active' : '' %>" aria-selected="<%= _defaultMt5Tab === 'all' ? 'true' : 'false' %>" data-filter-status="all">
+          All <span class="ps-filter-pill-count"><%= _allPoolAccounts.length %></span>
+        </button>
+      </div>
+      <div class="ps-section-search-wrap">
+        <input
+          type="search"
+          id="mt5PoolSearch"
+          class="form-input ps-section-search-input js-section-search"
+          data-target-table="#mt5PoolTable"
+          data-count-target="#mt5PoolVisibleCount"
+          placeholder="Search MT5 by login, server, client, UID, leverage..."
+          aria-label="Search MT5 account pool"
+        >
+        <span class="ps-search-count" id="mt5PoolVisibleCount"><%= _defaultMt5Tab === 'assigned' ? _assignedPoolAccounts.length : (_defaultMt5Tab === 'available' ? _availablePoolAccounts.length : _allPoolAccounts.length) %></span>
+      </div>
+    </div>
 
-      <% if (sec.rows.length === 0) { %>
-        <p style="color:var(--pages-text2); margin:0;"><%= sec.emptyText %></p>
-      <% } else { %>
-        <div class="table-wrap">
-          <table class="admin-table" id="<%= sec.tableId %>">
-            <thead>
-              <tr><th>Login</th><th>Server</th><th>Type / Lev / Cur</th><th>Balance / Equity</th><th>Status</th><th>Assigned To</th><th>Assigned At</th><th>Reset Req</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
-              <% sec.rows.forEach((acc) => { %>
-                <tr id="item-<%= acc.loginNumber %>">
-                  <td data-label="Login"><strong><%= acc.loginNumber %></strong></td>
-                  <td data-label="Server"><%= acc.serverName %></td>
-                  <td data-label="Type / Lev / Cur">
-                    <div><%= acc.accountType %> · <%= acc.leverage %> · <%= acc.currency %></div>
-                    <form action="/admin/mt5-pool/<%= acc._id %>/leverage" method="POST" class="ps-lev-form">
-                      <select name="leverage" class="form-input ps-lev-select" aria-label="Leverage for MT5 <%= acc.loginNumber %>">
-                        <% _poolLevs.forEach((lv) => { %>
-                          <option value="<%= lv %>" <%= acc.leverage === lv ? 'selected' : '' %>><%= lv %></option>
-                        <% }) %>
-                      </select>
-                      <button type="submit" class="mini-btn">Save</button>
-                    </form>
-                  </td>
-                  <td data-label="Balance / Equity" class="ps-mono">
-                    <div>$<%= _fmtMoneyPool(acc.balance) %></div>
-                    <div style="font-size:0.74rem; color:var(--pages-text3);">Eq: $<%= _fmtMoneyPool(acc.equity) %></div>
-                    <% if (acc.balanceSyncedAt && typeof formatPortalDateTime === 'function') { %>
-                      <div class="ps-sync-meta ps-mono">Synced: <%= formatPortalDateTime(acc.balanceSyncedAt) %></div>
+    <div class="table-wrap">
+      <table class="admin-table" id="mt5PoolTable">
+        <thead>
+          <tr><th>Login</th><th>Server</th><th>Type / Lev / Cur</th><th>Balance / Equity</th><th>Status</th><th>Assigned To</th><th>Assigned At</th><th>Reset Req</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          <% _allPoolAccounts.forEach((acc) => { %>
+            <tr id="item-<%= acc.loginNumber %>" data-status="<%= String(acc.status || '').toLowerCase() %>">
+              <td data-label="Login"><strong><%= acc.loginNumber %></strong></td>
+              <td data-label="Server"><%= acc.serverName %></td>
+              <td data-label="Type / Lev / Cur">
+                <div><%= acc.accountType %> · <%= acc.leverage %> · <%= acc.currency %></div>
+                <form action="/admin/mt5-pool/<%= acc._id %>/leverage" method="POST" class="ps-lev-form">
+                  <select name="leverage" class="form-input ps-lev-select" aria-label="Leverage for MT5 <%= acc.loginNumber %>">
+                    <% _poolLevs.forEach((lv) => { %>
+                      <option value="<%= lv %>" <%= acc.leverage === lv ? 'selected' : '' %>><%= lv %></option>
+                    <% }) %>
+                  </select>
+                  <button type="submit" class="mini-btn">Save</button>
+                </form>
+              </td>
+              <td data-label="Balance / Equity" class="ps-mono">
+                <div>$<%= _fmtMoneyPool(acc.balance) %></div>
+                <div style="font-size:0.74rem; color:var(--pages-text3);">Eq: $<%= _fmtMoneyPool(acc.equity) %></div>
+                <% if (acc.balanceSyncedAt && typeof formatPortalDateTime === 'function') { %>
+                  <div class="ps-sync-meta ps-mono">Synced: <%= formatPortalDateTime(acc.balanceSyncedAt) %></div>
+                <% } %>
+              </td>
+              <td data-label="Status"><span class="status-pill status-<%= acc.status %>"><%= acc.status %></span></td>
+              <td data-label="Assigned To">
+                <% if (acc.assignedTo) { %>
+                  <div><%= acc.assignedTo.fullName %> (<%= acc.assignedTo.clientUid || acc.assignedTo.email %>)</div>
+                  <%
+                    const _srcLabel = acc.assignedSource === 'admin_manual'
+                      ? `Assigned by Admin: ${acc.assignedByAdminName || 'Admin'}`
+                      : (acc.assignedSource === 'kyc_auto'
+                        ? `Auto-assigned (KYC approved by ${acc.assignedByAdminName || 'Admin'})`
+                        : (acc.assignedSource === 'client_self' ? 'Self-opened by Client' : ''));
+                  %>
+                  <% if (_srcLabel) { %>
+                    <div class="ps-assign-attribution"><%= _srcLabel %></div>
+                  <% } %>
+                <% } else { %>—<% } %>
+              </td>
+              <td class="ps-mono ps-time-cell" data-label="Assigned At">
+                <%= (acc.status === 'assigned' && acc.assignedAt && typeof formatPortalDateTime === 'function') ? formatPortalDateTime(acc.assignedAt) : '—' %>
+              </td>
+              <% const _syncMeta = _getSyncMeta(acc); %>
+              <td data-label="Reset Req">
+                <div class="ps-cell-val">
+                  <% if (_syncMeta.isPending) { %>
+                    <% const _resetDt = (typeof formatPortalDateTime === 'function' && acc.passwordResetRequestedAt) ? formatPortalDateTime(acc.passwordResetRequestedAt) : ''; %>
+                    <span class="status-pill <%= _syncMeta.isBoth ? 'ps-sync-badge--both' : 'ps-sync-badge--single' %>"><%= _syncMeta.label %></span>
+                    <% if (_resetDt) { %>
+                      <div class="ps-mono ps-time-cell" style="margin-top:4px;"><%= _resetDt %></div>
                     <% } %>
-                  </td>
-                  <td data-label="Status"><span class="status-pill status-<%= acc.status %>"><%= acc.status %></span></td>
-                  <td data-label="Assigned To">
-                    <% if (acc.assignedTo) { %>
-                      <div><%= acc.assignedTo.fullName %> (<%= acc.assignedTo.clientUid || acc.assignedTo.email %>)</div>
-                      <%
-                        const _srcLabel = acc.assignedSource === 'admin_manual'
-                          ? `Assigned by Admin: ${acc.assignedByAdminName || 'Admin'}`
-                          : (acc.assignedSource === 'kyc_auto'
-                            ? `Auto-assigned (KYC approved by ${acc.assignedByAdminName || 'Admin'})`
-                            : (acc.assignedSource === 'client_self' ? 'Self-opened by Client' : ''));
-                      %>
-                      <% if (_srcLabel) { %>
-                        <div class="ps-assign-attribution"><%= _srcLabel %></div>
-                      <% } %>
-                    <% } else { %>—<% } %>
-                  </td>
-                  <td class="ps-mono ps-time-cell" data-label="Assigned At">
-                    <%= (acc.status === 'assigned' && acc.assignedAt && typeof formatPortalDateTime === 'function') ? formatPortalDateTime(acc.assignedAt) : '—' %>
-                  </td>
-                  <% const _syncMeta = _getSyncMeta(acc); %>
-                  <td data-label="Reset Req">
-                    <div class="ps-cell-val">
-                      <% if (_syncMeta.isPending) { %>
-                        <% const _resetDt = (typeof formatPortalDateTime === 'function' && acc.passwordResetRequestedAt) ? formatPortalDateTime(acc.passwordResetRequestedAt) : ''; %>
-                        <span class="status-pill <%= _syncMeta.isBoth ? 'ps-sync-badge--both' : 'ps-sync-badge--single' %>"><%= _syncMeta.label %></span>
-                        <% if (_resetDt) { %>
-                          <div class="ps-mono ps-time-cell" style="margin-top:4px;"><%= _resetDt %></div>
-                        <% } %>
-                      <% } else { %>—<% } %>
-                    </div>
-                  </td>
-                  <td class="actions-cell" data-label="Actions">
-                    <div class="action-group" style="flex-wrap:wrap;">
+                  <% } else { %>—<% } %>
+                </div>
+              </td>
+              <td class="actions-cell" data-label="Actions">
+                <div class="action-group" style="flex-wrap:wrap;">
+                  <button
+                    type="button"
+                    class="mini-btn js-admin-reveal-btn"
+                    data-account-id="<%= acc._id %>"
+                    aria-expanded="false"
+                    aria-controls="admin-secrets-<%= acc._id %>"
+                  >Reveal Passwords</button>
+                  <% if (acc.status === 'assigned') { %>
+                    <button
+                      type="button"
+                      class="mini-btn ok js-open-sync-modal"
+                      data-account-id="<%= acc._id %>"
+                    >Sync Balance</button>
+                    <form
+                      action="/admin/mt5-pool/<%= acc._id %>/unassign"
+                      method="POST"
+                      data-confirm="Remove MT5 account <%= acc.loginNumber %> from this client and return it to the available pool? (Only allowed when Balance is $0.00)"
+                      data-confirm-title="Unassign MT5 Account"
+                      data-confirm-btn="Yes, Unassign"
+                    >
+                      <button type="submit" class="mini-btn bad">Unassign</button>
+                    </form>
+                  <% } %>
+                  <% if (acc.status === 'available') { %>
+                    <% const _approvedClients = Array.isArray(assignClientsPayload) ? assignClientsPayload : []; %>
+                    <% if (_approvedClients.length > 0) { %>
                       <button
                         type="button"
-                        class="mini-btn js-admin-reveal-btn"
+                        class="mini-btn ok js-open-assign-modal"
                         data-account-id="<%= acc._id %>"
-                        aria-expanded="false"
-                        aria-controls="admin-secrets-<%= acc._id %>"
-                      >Reveal Passwords</button>
-                      <% if (acc.status === 'assigned') { %>
-                        <button
-                          type="button"
-                          class="mini-btn ok js-open-sync-modal"
-                          data-account-id="<%= acc._id %>"
-                        >Sync Balance</button>
-                        <form
-                          action="/admin/mt5-pool/<%= acc._id %>/unassign"
-                          method="POST"
-                          data-confirm="Remove MT5 account <%= acc.loginNumber %> from this client and return it to the available pool? (Only allowed when Balance is $0.00)"
-                          data-confirm-title="Unassign MT5 Account"
-                          data-confirm-btn="Yes, Unassign"
-                        >
-                          <button type="submit" class="mini-btn bad">Unassign</button>
-                        </form>
-                      <% } %>
-                      <% if (acc.status === 'available') { %>
-                        <% const _approvedClients = Array.isArray(assignClientsPayload) ? assignClientsPayload : []; %>
-                        <% if (_approvedClients.length > 0) { %>
-                          <button
-                            type="button"
-                            class="mini-btn ok js-open-assign-modal"
-                            data-account-id="<%= acc._id %>"
-                            data-login="<%= acc.loginNumber %>"
-                            data-server="<%= acc.serverName %>"
-                            data-spec="<%= acc.accountType %> · <%= acc.leverage %> · <%= acc.currency %>"
-                          >Assign to Client</button>
-                        <% } %>
-                        <form
-                          action="/admin/mt5-pool/<%= acc._id %>/status"
-                          method="POST"
-                          data-confirm="Disable MT5 account <%= acc.loginNumber %>? It will not be auto-assigned while disabled."
-                          data-confirm-title="Disable MT5 Account"
-                          data-confirm-btn="Yes, Disable"
-                        >
-                          <input type="hidden" name="status" value="disabled">
-                          <button type="submit" class="mini-btn">Disable</button>
-                        </form>
-                      <% } else if (acc.status === 'disabled') { %>
-                        <form action="/admin/mt5-pool/<%= acc._id %>/status" method="POST">
-                          <input type="hidden" name="status" value="available">
-                          <button type="submit" class="mini-btn">Enable</button>
-                        </form>
-                      <% } %>
-                      <% if (_syncMeta.isPending) { %>
-                        <form
-                          action="/admin/mt5-pool/<%= acc._id %>/clear-reset"
-                          method="POST"
-                          data-confirm="Clear the password reset request flag for MT5 <%= acc.loginNumber %>?"
-                          data-confirm-title="Clear Reset Request"
-                          data-confirm-btn="Yes, Clear"
-                        >
-                          <button type="submit" class="mini-btn">Clear Reset</button>
-                        </form>
-                      <% } %>
+                        data-login="<%= acc.loginNumber %>"
+                        data-server="<%= acc.serverName %>"
+                        data-spec="<%= acc.accountType %> · <%= acc.leverage %> · <%= acc.currency %>"
+                      >Assign to Client</button>
+                    <% } %>
+                    <form
+                      action="/admin/mt5-pool/<%= acc._id %>/status"
+                      method="POST"
+                      data-confirm="Disable MT5 account <%= acc.loginNumber %>? It will not be auto-assigned while disabled."
+                      data-confirm-title="Disable MT5 Account"
+                      data-confirm-btn="Yes, Disable"
+                    >
+                      <input type="hidden" name="status" value="disabled">
+                      <button type="submit" class="mini-btn">Disable</button>
+                    </form>
+                  <% } else if (acc.status === 'disabled') { %>
+                    <form action="/admin/mt5-pool/<%= acc._id %>/status" method="POST">
+                      <input type="hidden" name="status" value="available">
+                      <button type="submit" class="mini-btn">Enable</button>
+                    </form>
+                  <% } %>
+                  <% if (_syncMeta.isPending) { %>
+                    <form
+                      action="/admin/mt5-pool/<%= acc._id %>/clear-reset"
+                      method="POST"
+                      data-confirm="Clear the password reset request flag for MT5 <%= acc.loginNumber %>?"
+                      data-confirm-title="Clear Reset Request"
+                      data-confirm-btn="Yes, Clear"
+                    >
+                      <button type="submit" class="mini-btn">Clear Reset</button>
+                    </form>
+                  <% } %>
+                </div>
+                <%
+                  const _mReset = Boolean(acc.masterPasswordResetAt);
+                  const _mSource = (_mReset && typeof formatPortalDateTime === 'function')
+                    ? 'Reset · ' + formatPortalDateTime(acc.masterPasswordResetAt)
+                    : 'Original · Imported';
+                  const _iReset = Boolean(acc.investorPasswordResetAt);
+                  const _iSource = (_iReset && typeof formatPortalDateTime === 'function')
+                    ? 'Reset · ' + formatPortalDateTime(acc.investorPasswordResetAt)
+                    : 'Original · Imported';
+                %>
+                <div class="admin-secret-drawer" id="admin-secrets-<%= acc._id %>" hidden>
+                  <div class="admin-secret-line">
+                    <div class="admin-secret-meta">
+                      <span class="admin-secret-label" id="admin-master-label-<%= acc._id %>"><%= _mReset ? 'Master · Current (New)' : 'Master' %></span>
+                      <span class="ps-source-badge <%= _mReset ? 'ps-source-badge--reset' : '' %>" id="admin-master-source-<%= acc._id %>"><%= _mSource %></span>
                     </div>
-                    <%
-                      const _mReset = Boolean(acc.masterPasswordResetAt);
-                      const _mSource = (_mReset && typeof formatPortalDateTime === 'function')
-                        ? 'Reset · ' + formatPortalDateTime(acc.masterPasswordResetAt)
-                        : 'Original · Imported';
-                      const _iReset = Boolean(acc.investorPasswordResetAt);
-                      const _iSource = (_iReset && typeof formatPortalDateTime === 'function')
-                        ? 'Reset · ' + formatPortalDateTime(acc.investorPasswordResetAt)
-                        : 'Original · Imported';
-                    %>
-                    <div class="admin-secret-drawer" id="admin-secrets-<%= acc._id %>" hidden>
-                      <div class="admin-secret-line">
-                        <div class="admin-secret-meta">
-                          <span class="admin-secret-label" id="admin-master-label-<%= acc._id %>"><%= _mReset ? 'Master · Current (New)' : 'Master' %></span>
-                          <span class="ps-source-badge <%= _mReset ? 'ps-source-badge--reset' : '' %>" id="admin-master-source-<%= acc._id %>"><%= _mSource %></span>
-                        </div>
-                        <span class="admin-secret-val" id="admin-master-pw-<%= acc._id %>">••••••••••••</span>
-                        <button type="button" class="mini-btn js-admin-copy-secret" data-account-id="<%= acc._id %>" data-field="masterPassword">Copy</button>
-                      </div>
-                      <div class="admin-secret-line admin-secret-line--prev" id="admin-master-prev-row-<%= acc._id %>" hidden>
-                        <div class="admin-secret-meta">
-                          <span class="admin-secret-label admin-secret-label--prev">Master · Previous (Old)</span>
-                        </div>
-                        <span class="admin-secret-val admin-secret-val--prev" id="admin-master-prev-pw-<%= acc._id %>">••••••••••••</span>
-                      </div>
-                      <div class="admin-secret-line">
-                        <div class="admin-secret-meta">
-                          <span class="admin-secret-label" id="admin-investor-label-<%= acc._id %>"><%= _iReset ? 'Investor · Current (New)' : 'Investor' %></span>
-                          <span class="ps-source-badge <%= _iReset ? 'ps-source-badge--reset' : '' %>" id="admin-investor-source-<%= acc._id %>"><%= _iSource %></span>
-                        </div>
-                        <span class="admin-secret-val" id="admin-investor-pw-<%= acc._id %>">••••••••••••</span>
-                        <button type="button" class="mini-btn js-admin-copy-secret" data-account-id="<%= acc._id %>" data-field="investorPassword">Copy</button>
-                      </div>
-                      <div class="admin-secret-line admin-secret-line--prev" id="admin-investor-prev-row-<%= acc._id %>" hidden>
-                        <div class="admin-secret-meta">
-                          <span class="admin-secret-label admin-secret-label--prev">Investor · Previous (Old)</span>
-                        </div>
-                        <span class="admin-secret-val admin-secret-val--prev" id="admin-investor-prev-pw-<%= acc._id %>">••••••••••••</span>
-                      </div>
-                      <div class="admin-secret-note">Auto-masks in 20 seconds · Access is audited.</div>
+                    <span class="admin-secret-val" id="admin-master-pw-<%= acc._id %>">••••••••••••</span>
+                    <button type="button" class="mini-btn js-admin-copy-secret" data-account-id="<%= acc._id %>" data-field="masterPassword">Copy</button>
+                  </div>
+                  <div class="admin-secret-line admin-secret-line--prev" id="admin-master-prev-row-<%= acc._id %>" hidden>
+                    <div class="admin-secret-meta">
+                      <span class="admin-secret-label admin-secret-label--prev">Master · Previous (Old)</span>
                     </div>
-                  </td>
-                </tr>
-              <% }) %>
-            </tbody>
-          </table>
-        </div>
-      <% } %>
-
-      <% if (sec.collapsible) { %>
-        </details>
-      <% } %>
+                    <span class="admin-secret-val admin-secret-val--prev" id="admin-master-prev-pw-<%= acc._id %>">••••••••••••</span>
+                  </div>
+                  <div class="admin-secret-line">
+                    <div class="admin-secret-meta">
+                      <span class="admin-secret-label" id="admin-investor-label-<%= acc._id %>"><%= _iReset ? 'Investor · Current (New)' : 'Investor' %></span>
+                      <span class="ps-source-badge <%= _iReset ? 'ps-source-badge--reset' : '' %>" id="admin-investor-source-<%= acc._id %>"><%= _iSource %></span>
+                    </div>
+                    <span class="admin-secret-val" id="admin-investor-pw-<%= acc._id %>">••••••••••••</span>
+                    <button type="button" class="mini-btn js-admin-copy-secret" data-account-id="<%= acc._id %>" data-field="investorPassword">Copy</button>
+                  </div>
+                  <div class="admin-secret-line admin-secret-line--prev" id="admin-investor-prev-row-<%= acc._id %>" hidden>
+                    <div class="admin-secret-meta">
+                      <span class="admin-secret-label admin-secret-label--prev">Investor · Previous (Old)</span>
+                    </div>
+                    <span class="admin-secret-val admin-secret-val--prev" id="admin-investor-prev-pw-<%= acc._id %>">••••••••••••</span>
+                  </div>
+                  <div class="admin-secret-note">Auto-masks in 20 seconds · Access is audited.</div>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
     </div>
-  <% }) %>
+  </div>
   <script type="application/json" id="mt5SyncAccountsData"><%- JSON.stringify(_syncPayload).replace(/</g, '\\u003c') %></script>
   <script type="application/json" id="assignMt5ClientsData"><%- JSON.stringify(Array.isArray(assignClientsPayload) ? assignClientsPayload : []).replace(/</g, '\\u003c') %></script>
 <% } %>

@@ -5083,3 +5083,82 @@ body.portal-body .ps-contact-msg-text {
   max-width: 44ch;
   line-height: 1.5;
 }
+/* ── UNIFIED FILTER TAB PILLS (SCOPED TO .js-section-search) ── */
+body.portal-body .ps-filter-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+body.portal-body .ps-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--ps-border);
+  background: var(--ps-tile);
+  color: var(--ps-text-2);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+  white-space: nowrap;
+}
+body.portal-body .ps-filter-pill:hover {
+  border-color: rgba(212, 175, 55, 0.55);
+  color: var(--ps-text);
+}
+body.portal-body .ps-filter-pill.is-active {
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.22), rgba(212, 175, 55, 0.12));
+  border-color: var(--ps-gold, #d4af37);
+  color: var(--ps-gold, #d4af37);
+  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.22);
+}
+body.portal-body .ps-filter-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+body.portal-body .ps-filter-pill.is-active .ps-filter-pill-count {
+  background: rgba(212, 175, 55, 0.26);
+}
+/* ── SINGLE-ACCOUNT TRANSFER NOTICE ── */
+body.portal-body .ps-transfer-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid rgba(212, 175, 55, 0.4);
+  border-left: 4px solid var(--ps-gold, #d4af37);
+  background: rgba(212, 175, 55, 0.08);
+  color: var(--ps-text);
+}
+body.portal-body .ps-transfer-notice-icon {
+  font-size: 1.35rem;
+  color: var(--ps-gold, #d4af37);
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+body.portal-body .ps-transfer-notice strong {
+  display: block;
+  font-size: 0.96rem;
+  margin-bottom: 4px;
+}
+body.portal-body .ps-transfer-notice p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ps-text-2);
+  line-height: 1.5;
+}
+

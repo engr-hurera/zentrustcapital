@@ -71,12 +71,27 @@
 
 <div class="portal-card">
   <h2>Request Internal Transfer</h2>
-  <p class="portal-sub">Transfer amounts are atomically held from the source account's Available Balance until approved or blocked.</p>
+  <p class="portal-sub">Transfer amounts are securely held from the source account's Available Balance while our team verifies the transfer.</p>
   <% if (!accounts || accounts.length < 2) { %>
-    <p class="portal-sub" style="margin:0;">You need at least 2 assigned MT5 accounts to transfer funds internally. <a href="/portal/kyc" class="ps-helper-link" style="margin-top:0;">Check KYC Status →</a></p>
+    <div class="ps-transfer-notice" role="status">
+      <div class="ps-transfer-notice-icon" aria-hidden="true"><i class="fa fa-info-circle"></i></div>
+      <div>
+        <% if (accounts && accounts.length === 1) { %>
+          <strong>You currently have 1 active MT5 account.</strong>
+          <p>Open an additional MT5 account on <a href="/portal/accounts" class="ps-helper-link" style="margin-top:0;">My MT5 Accounts</a> to transfer funds between accounts.</p>
+        <% } else { %>
+          <strong>No active MT5 accounts assigned yet.</strong>
+          <p>Complete verification or visit <a href="/portal/accounts" class="ps-helper-link" style="margin-top:0;">My MT5 Accounts</a> to open your trading accounts before transferring funds.</p>
+        <% } %>
+        <a href="/portal/accounts" class="btn-primary" style="display:inline-flex; margin-top:10px;">Go to My MT5 Accounts →</a>
+      </div>
+    </div>
   <% } else { %>
-    <% const fd = formData || {}; %>
-    <form action="/portal/transfer" method="POST" novalidate>
+    <% const _old = (typeof oldInput === 'object' && oldInput) ? oldInput : (formData || {}); %>
+    <% const _fromVal = _old.fromMt5Login || ''; %>
+    <% const _toVal = _old.toMt5Login || ''; %>
+    <% const _amtVal = _old.amount != null ? _old.amount : ''; %>
+    <form action="/portal/transfer" method="POST" novalidate class="js-transfer-form">
       <div class="form-grid-3">
         <div class="form-group">
           <label class="form-label" for="fromMt5Login">From Account *</label>
@@ -89,10 +104,9 @@
                 const accAvail = typeof acc.availableBalance === 'number'
                   ? acc.availableBalance
                   : Math.max(0, Math.round((accBal - accRes) * 100) / 100);
-                const accEq = Number(acc.equity || 0);
               %>
-              <option value="<%= acc.loginNumber %>" <%= fd.fromMt5Login === acc.loginNumber ? 'selected' : '' %>>
-                <%= acc.loginNumber %> — Avail: <%= fmtUsd(accAvail) %> (Bal: <%= fmtUsd(accBal) %> | Eq: <%= fmtUsd(accEq) %>)
+              <option value="<%= acc.loginNumber %>" data-avail="<%= accAvail.toFixed(2) %>" <%= String(_fromVal) === String(acc.loginNumber) ? 'selected' : '' %>>
+                <%= acc.loginNumber %> (<%= acc.accountType %>) — Available: $<%= accAvail.toFixed(2) %>
               </option>
             <% }) %>
           </select>
@@ -109,10 +123,9 @@
                 const accAvail = typeof acc.availableBalance === 'number'
                   ? acc.availableBalance
                   : Math.max(0, Math.round((accBal - accRes) * 100) / 100);
-                const accEq = Number(acc.equity || 0);
               %>
-              <option value="<%= acc.loginNumber %>" <%= fd.toMt5Login === acc.loginNumber ? 'selected' : '' %>>
-                <%= acc.loginNumber %> — Bal: <%= fmtUsd(accBal) %> (Held: <%= fmtUsd(accRes) %> | Avail: <%= fmtUsd(accAvail) %> | Eq: <%= fmtUsd(accEq) %>)
+              <option value="<%= acc.loginNumber %>" data-avail="<%= accAvail.toFixed(2) %>" <%= String(_toVal) === String(acc.loginNumber) ? 'selected' : '' %>>
+                <%= acc.loginNumber %> (<%= acc.accountType %>) — Available: $<%= accAvail.toFixed(2) %>
               </option>
             <% }) %>
           </select>
@@ -120,7 +133,7 @@
         </div>
         <div class="form-group">
           <label class="form-label" for="amount">Amount (USD) *</label>
-          <input type="text" id="amount" name="amount" inputmode="decimal" autocomplete="off" data-max-decimals="2" class="form-input ps-mono js-decimal-input<%= _fe.amount ? ' is-invalid' : '' %>" value="<%= fd.amount || '' %>" placeholder="0.00" required aria-invalid="<%= _fe.amount ? 'true' : 'false' %>">
+          <input type="text" id="amount" name="amount" inputmode="decimal" autocomplete="off" data-max-decimals="2" class="form-input ps-mono js-decimal-input<%= _fe.amount ? ' is-invalid' : '' %>" value="<%= _amtVal %>" placeholder="0.00" required aria-invalid="<%= _fe.amount ? 'true' : 'false' %>">
           <% if (_fe.amount) { %><small class="field-error" data-field="amount"><%= _fe.amount %></small><% } %>
         </div>
       </div>

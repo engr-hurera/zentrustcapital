@@ -24,35 +24,62 @@
 
 <%
   const _allDeposits = Array.isArray(deposits) ? deposits : [];
-  const _pendingDeposits = _allDeposits.filter((d) => d.status === 'pending');
-  const _reviewedDeposits = _allDeposits.filter((d) => d.status !== 'pending');
+  const _pendingCount = _allDeposits.filter((d) => d.status === 'pending').length;
+  const _approvedCount = _allDeposits.filter((d) => d.status === 'approved').length;
+  const _rejectedCount = _allDeposits.filter((d) => d.status === 'rejected').length;
+  const _defaultDepTab = _pendingCount > 0 ? 'pending' : 'all';
   const _fmtDt = (v) => (typeof formatPortalDateTime === 'function' ? formatPortalDateTime(v) : (v ? new Date(v).toLocaleString('en-US') : '—'));
 %>
 
 <div class="admin-card">
   <div class="ps-section-toolbar">
-    <h2>Pending Deposits (<span id="pendingDepositsCount"><%= _pendingDeposits.length %></span>)</h2>
+    <div
+      class="ps-filter-tabs js-filter-tabs"
+      role="tablist"
+      aria-label="Filter deposits by status"
+      data-target-table="#depositsTable"
+      data-search-input="#depositsSearch"
+      data-count-target="#depositsVisibleCount"
+      data-default-status="<%= _defaultDepTab %>"
+    >
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultDepTab === 'pending' ? ' is-active' : '' %>" aria-selected="<%= _defaultDepTab === 'pending' ? 'true' : 'false' %>" data-filter-status="pending">
+        Pending <span class="ps-filter-pill-count"><%= _pendingCount %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill" aria-selected="false" data-filter-status="approved">
+        Approved <span class="ps-filter-pill-count"><%= _approvedCount %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill" aria-selected="false" data-filter-status="rejected">
+        Rejected <span class="ps-filter-pill-count"><%= _rejectedCount %></span>
+      </button>
+      <button type="button" role="tab" class="ps-filter-pill<%= _defaultDepTab === 'all' ? ' is-active' : '' %>" aria-selected="<%= _defaultDepTab === 'all' ? 'true' : 'false' %>" data-filter-status="all">
+        All <span class="ps-filter-pill-count"><%= _allDeposits.length %></span>
+      </button>
+    </div>
+
     <div class="ps-section-search-wrap">
       <input
         type="search"
-        id="pendingDepositsSearch"
+        id="depositsSearch"
         class="form-input ps-section-search-input js-section-search"
-        data-target-table="#pendingDepositsTable"
-        data-count-target="#pendingDepositsCount"
-        placeholder="Search pending deposits by ref, client, MT5, txID..."
-        aria-label="Search pending deposits"
+        data-target-table="#depositsTable"
+        data-count-target="#depositsVisibleCount"
+        placeholder="Search deposits by ref, client, MT5, txID..."
+        aria-label="Search deposits"
       >
+      <span class="ps-search-count" id="depositsVisibleCount"><%= _defaultDepTab === 'pending' ? _pendingCount : _allDeposits.length %></span>
     </div>
   </div>
-  <% if (_pendingDeposits.length === 0) { %>
-    <p style="color:var(--pages-text2); margin:0;">No pending deposit requests right now.</p>
+
+  <% if (_allDeposits.length === 0) { %>
+    <p style="color:var(--pages-text2); margin:0;">No deposit requests recorded yet.</p>
   <% } else { %>
     <div class="table-wrap">
-      <table class="admin-table" id="pendingDepositsTable">
+      <table class="admin-table" id="depositsTable">
         <thead><tr><th>Ref</th><th>Client</th><th>MT5 / Method</th><th>Amount</th><th>TxID &amp; Proof</th><th>Date &amp; Time</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>
-          <% _pendingDeposits.forEach((d) => { %>
-            <tr id="item-<%= d.referenceId %>">
+          <% _allDeposits.forEach((d) => { %>
+            <% const _st = String(d.status || 'pending').toLowerCase(); %>
+            <tr id="item-<%= d.referenceId %>" data-status="<%= _st %>">
               <td data-label="Ref" class="ps-mono"><strong><%= d.referenceId %></strong></td>
               <td data-label="Client"><div class="ps-cell-val"><%= d.user?.fullName || 'N/A' %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= d.user?.clientUid || d.user?.email || '' %></span></div></td>
               <td data-label="MT5 / Method"><div class="ps-cell-val"><%= d.targetMt5Login %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= d.method %></span></div></td>
@@ -69,21 +96,25 @@
               <td data-label="Date & Time" class="ps-mono ps-time-cell"><%= _fmtDt(d.createdAt) %></td>
               <td data-label="Status">
                 <div class="ps-cell-val">
-                  <span class="status-pill status-<%= d.status %>"><%= d.status %></span>
+                  <span class="status-pill status-<%= _st %>"><%= _st %></span>
                   <% if (d.adminNote) { %><div style="font-size:0.76rem; color:var(--pages-text2); margin-top:4px;"><%= d.adminNote %></div><% } %>
                 </div>
               </td>
               <td data-label="Action" class="actions-cell">
-                <div class="action-stack">
-                  <form action="/admin/deposits/<%= d._id %>/approve" method="POST" class="inline-form">
-                    <input type="text" name="adminNote" class="form-input mini-input" placeholder="Note (opt)">
-                    <button type="submit" class="mini-btn ok">Approve</button>
-                  </form>
-                  <form action="/admin/deposits/<%= d._id %>/reject" method="POST" class="inline-form">
-                    <input type="text" name="adminNote" class="form-input mini-input" placeholder="Reason">
-                    <button type="submit" class="mini-btn bad">Reject</button>
-                  </form>
-                </div>
+                <% if (_st === 'pending') { %>
+                  <div class="action-stack">
+                    <form action="/admin/deposits/<%= d._id %>/approve" method="POST" class="inline-form">
+                      <input type="text" name="adminNote" class="form-input mini-input" placeholder="Note (opt)">
+                      <button type="submit" class="mini-btn ok">Approve</button>
+                    </form>
+                    <form action="/admin/deposits/<%= d._id %>/reject" method="POST" class="inline-form">
+                      <input type="text" name="adminNote" class="form-input mini-input" placeholder="Reason">
+                      <button type="submit" class="mini-btn bad">Reject</button>
+                    </form>
+                  </div>
+                <% } else { %>
+                  <span style="font-size:0.78rem; color:var(--pages-text3);"><%= d.processedBy?.fullName || 'Processed' %></span>
+                <% } %>
               </td>
             </tr>
           <% }) %>
@@ -91,67 +122,6 @@
       </table>
     </div>
   <% } %>
-</div>
-
-<div class="admin-card" style="margin-top:22px;">
-  <details class="ps-section-collapse">
-    <summary>
-      <span>Reviewed / History Deposits (<span id="reviewedDepositsCount"><%= _reviewedDeposits.length %></span>)</span>
-      <span class="ps-collapse-meta">Click to expand / collapse</span>
-    </summary>
-    <% if (_reviewedDeposits.length === 0) { %>
-      <p style="color:var(--pages-text2); margin:0;">No reviewed deposits yet.</p>
-    <% } else { %>
-      <div class="ps-section-toolbar">
-        <span style="font-size:0.84rem; color:var(--pages-text3);">Approved and rejected deposit history.</span>
-        <div class="ps-section-search-wrap">
-          <input
-            type="search"
-            id="reviewedDepositsSearch"
-            class="form-input ps-section-search-input js-section-search"
-            data-target-table="#reviewedDepositsTable"
-            data-count-target="#reviewedDepositsCount"
-            placeholder="Search deposit history by ref, client, MT5, status..."
-            aria-label="Search reviewed deposits"
-          >
-        </div>
-      </div>
-      <div class="table-wrap">
-        <table class="admin-table" id="reviewedDepositsTable">
-          <thead><tr><th>Ref</th><th>Client</th><th>MT5 / Method</th><th>Amount</th><th>TxID &amp; Proof</th><th>Date &amp; Time</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>
-            <% _reviewedDeposits.forEach((d) => { %>
-              <tr id="item-<%= d.referenceId %>">
-                <td data-label="Ref" class="ps-mono"><strong><%= d.referenceId %></strong></td>
-                <td data-label="Client"><div class="ps-cell-val"><%= d.user?.fullName || 'N/A' %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= d.user?.clientUid || d.user?.email || '' %></span></div></td>
-                <td data-label="MT5 / Method"><div class="ps-cell-val"><%= d.targetMt5Login %><br><span style="color:var(--pages-text3); font-size:0.78rem;"><%= d.method %></span></div></td>
-                <td data-label="Amount" class="ps-mono"><strong>$<%= Number(d.amount).toFixed(2) %></strong></td>
-                <td data-label="TxID & Proof">
-                  <div class="ps-cell-val">
-                    <%= d.txId || '—' %>
-                    <% if (d.screenshotFile) { %>
-                      <% const _proofUrl = '/admin/private-file/' + encodeURIComponent(d.screenshotFile); %>
-                      <br><a href="<%= _proofUrl %>" class="ps-helper-link js-proof-preview" data-proof-url="<%= _proofUrl %>" data-proof-title="Deposit Proof — <%= d.referenceId %>" style="margin-top:2px; font-size:0.78rem;">View Proof</a>
-                    <% } %>
-                  </div>
-                </td>
-                <td data-label="Date & Time" class="ps-mono ps-time-cell"><%= _fmtDt(d.createdAt) %></td>
-                <td data-label="Status">
-                  <div class="ps-cell-val">
-                    <span class="status-pill status-<%= d.status %>"><%= d.status %></span>
-                    <% if (d.adminNote) { %><div style="font-size:0.76rem; color:var(--pages-text2); margin-top:4px;"><%= d.adminNote %></div><% } %>
-                  </div>
-                </td>
-                <td data-label="Action" class="actions-cell">
-                  <span style="font-size:0.78rem; color:var(--pages-text3);"><%= d.processedBy?.fullName || 'Processed' %></span>
-                </td>
-              </tr>
-            <% }) %>
-          </tbody>
-        </table>
-      </div>
-    <% } %>
-  </details>
 </div>
 
 <%- include('../partials/portal-shell-end') %>
