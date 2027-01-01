@@ -8,6 +8,9 @@
   const _cwDisplaySite = _cwSiteName || 'Cash Market';
   const _cwIsClient = Boolean(!_cwIsAdmin && _cwUser && (_cwUser._id || _cwUser.id) && _cwRole !== 'admin');
   const _cwClientName = _cwIsClient && _cwUser.fullName ? String(_cwUser.fullName).trim() : '';
+  const _cwAdminBadges = (typeof portalAdminBadges !== 'undefined' && portalAdminBadges) ? portalAdminBadges : {};
+  const _cwAdminUnread = Number(_cwAdminBadges.supportTickets || _cwAdminBadges.openTickets || 0);
+  const _cwHideAdminWidget = _cwIsAdmin && _cwPage === 'admin-support';
 %>
 <% if (!_cwIsAdmin) { %>
 <div
@@ -17,7 +20,6 @@
   data-chat-site="<%= _cwDisplaySite %>"
   data-chat-user-name="<%= _cwClientName %>"
 >
-  <!-- Floating Greeting Pill + Circular Launcher (stacked above WhatsApp) -->
   <div class="cm-chat-launcher-row">
     <button
       type="button"
@@ -27,7 +29,7 @@
       aria-expanded="false"
     >
       <span class="cm-chat-online-dot" aria-hidden="true"></span>
-      <span><%= _cwDisplaySite %> · How can I help you?</span>
+      <span>Live Chat · How can I help?</span>
     </button>
     <button
       type="button"
@@ -42,8 +44,8 @@
     </button>
   </div>
 
-  <!-- Floating Live Chat Drawer -->
-  <section
+  <!-- Uses div instead of section/header so public style.css global element rules never hijack positioning -->
+  <div
     class="cm-chat-drawer"
     id="cmLiveChatDrawer"
     role="dialog"
@@ -51,18 +53,26 @@
     aria-label="<%= _cwDisplaySite %> Live Chat"
     hidden
   >
-    <header class="cm-chat-drawer-head">
+    <div class="cm-chat-drawer-head">
       <div class="cm-chat-head-info">
         <div class="cm-chat-head-title">
-          <span class="cm-chat-online-dot" aria-hidden="true"></span>
-          <span><%= _cwDisplaySite %> Support</span>
+          <span class="cm-chat-online-dot" id="cmLiveChatPresenceDot" aria-hidden="true"></span>
+          <span class="cm-chat-head-name"><%= _cwDisplaySite %> Support</span>
         </div>
         <div class="cm-chat-head-sub" id="cmLiveChatSub">
-          <%= _cwIsClient ? 'Encrypted live chat · Replies in real time' : 'How can I help you today?' %>
+          <%= _cwIsClient ? 'Connecting…' : 'How can I help you today?' %>
         </div>
       </div>
       <div class="cm-chat-head-actions">
         <% if (_cwIsClient) { %>
+          <button
+            type="button"
+            class="cm-chat-icon-btn js-chat-mute-toggle"
+            aria-label="Toggle notification sound"
+            title="Mute / Unmute chime"
+          >
+            <i class="fa fa-volume-up" aria-hidden="true"></i>
+          </button>
           <a href="/portal/support" class="cm-chat-desk-link" title="Open Full Support Desk">Full Desk ↗</a>
         <% } %>
         <button
@@ -74,36 +84,60 @@
           <i class="fa fa-times" aria-hidden="true"></i>
         </button>
       </div>
-    </header>
+    </div>
 
     <% if (_cwIsClient) { %>
       <div class="cm-chat-thread" id="cmLiveChatThread" role="log" aria-live="polite">
         <div class="cm-chat-welcome-note" id="cmLiveChatWelcome">
-          Hi<%= _cwClientName ? `, ${_cwClientName}` : '' %>! Send a message below and our compliance &amp; support team will reply right here.
+          Hi<%= _cwClientName ? `, ${_cwClientName}` : '' %>! Send a message or screenshot below and our team will reply right here.
         </div>
       </div>
+      <div class="cm-chat-typing-bar" id="cmLiveChatTyping" hidden>
+        <span class="cm-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>Support is typing…</span>
+      </div>
+      <div class="cm-chat-file-chip" id="cmLiveChatFileChip" hidden>
+        <i class="fa fa-image" aria-hidden="true"></i>
+        <span id="cmLiveChatFileName">screenshot.png</span>
+        <button type="button" class="cm-chat-file-remove" id="cmLiveChatFileRemove" aria-label="Remove screenshot">×</button>
+      </div>
       <div class="cm-chat-error" id="cmLiveChatError" role="alert" hidden></div>
-      <form class="cm-chat-composer" id="cmLiveChatForm" autocomplete="off">
+      <form class="cm-chat-composer" id="cmLiveChatForm" autocomplete="off" enctype="multipart/form-data">
+        <input
+          type="file"
+          id="cmLiveChatFile"
+          name="attachment"
+          accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+          hidden
+        >
+        <button
+          type="button"
+          class="cm-chat-attach-btn"
+          id="cmLiveChatAttachBtn"
+          aria-label="Attach PNG, JPG, or WEBP screenshot"
+          title="Attach screenshot (PNG, JPG, WEBP · max 5MB)"
+        >
+          <i class="fa fa-camera" aria-hidden="true"></i>
+        </button>
         <textarea
           id="cmLiveChatInput"
           class="cm-chat-input"
           rows="1"
           maxlength="2000"
-          placeholder="Type a message… (Enter to send)"
+          placeholder="Message… (Enter to send)"
           aria-label="Type your live chat message"
-          required
         ></textarea>
         <button type="submit" class="cm-chat-send-btn" id="cmLiveChatSend" aria-label="Send message">
           <i class="fa fa-paper-plane" aria-hidden="true"></i>
         </button>
       </form>
       <div class="cm-chat-enc-foot">
-        <i class="fa fa-lock" aria-hidden="true"></i> End-to-storage encrypted · Shift+Enter for new line
+        <i class="fa fa-lock" aria-hidden="true"></i> Encrypted · PNG/JPG/WEBP only (5MB max)
       </div>
     <% } else { %>
       <div class="cm-chat-guest-body">
         <div class="cm-chat-guest-card">
-          <div class="cm-chat-guest-title">Hi! Welcome to <%= _cwDisplaySite %>. How can I help you today?</div>
+          <div class="cm-chat-guest-title">Welcome to <%= _cwDisplaySite %>. How can I help you today?</div>
           <p class="cm-chat-guest-copy">
             Sign in to start an encrypted live conversation with our support team, or reach us directly below.
           </p>
@@ -115,6 +149,125 @@
         </div>
       </div>
     <% } %>
-  </section>
+  </div>
+</div>
+<% } else if (!_cwHideAdminWidget) { %>
+<!-- Floating Admin Quick-Chat Drawer (visible on all /admin/* pages except /admin/support) -->
+<div class="cm-admin-chat-widget" id="cmAdminChatWidget">
+  <button
+    type="button"
+    class="cm-admin-chat-fab"
+    id="cmAdminChatFab"
+    aria-label="Open Admin Quick-Chat"
+    aria-controls="cmAdminChatDrawer"
+    aria-expanded="false"
+  >
+    <i class="fa fa-comments cm-admin-fab-open" aria-hidden="true"></i>
+    <i class="fa fa-times cm-admin-fab-close" aria-hidden="true"></i>
+    <span class="cm-admin-fab-label">Quick Chat</span>
+    <span class="cm-admin-fab-badge" id="cmAdminChatBadge" <%= _cwAdminUnread > 0 ? '' : 'hidden' %>><%= _cwAdminUnread > 99 ? '99+' : _cwAdminUnread %></span>
+  </button>
+
+  <div
+    class="cm-admin-chat-drawer"
+    id="cmAdminChatDrawer"
+    role="dialog"
+    aria-modal="false"
+    aria-label="Admin Quick-Chat"
+    hidden
+  >
+    <div class="cm-chat-drawer-head">
+      <div class="cm-chat-head-info">
+        <div class="cm-chat-head-title">
+          <button type="button" class="cm-admin-back-btn" id="cmAdminChatBack" hidden aria-label="Back to threads">
+            <i class="fa fa-arrow-left" aria-hidden="true"></i>
+          </button>
+          <span class="cm-chat-online-dot" id="cmAdminChatPresenceDot" hidden aria-hidden="true"></span>
+          <span class="cm-chat-head-name" id="cmAdminChatTitle">Admin Quick-Chat</span>
+        </div>
+        <div class="cm-chat-head-sub" id="cmAdminChatSub">Active client conversations</div>
+      </div>
+      <div class="cm-chat-head-actions">
+        <button
+          type="button"
+          class="cm-chat-icon-btn js-chat-mute-toggle"
+          aria-label="Toggle notification sound"
+          title="Mute / Unmute chime"
+        >
+          <i class="fa fa-volume-up" aria-hidden="true"></i>
+        </button>
+        <a href="/admin/support" class="cm-chat-desk-link" title="Open Full Support Inbox">Inbox ↗</a>
+        <button type="button" class="cm-chat-close-btn" id="cmAdminChatClose" aria-label="Close Admin Quick-Chat">
+          <i class="fa fa-times" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Thread List View -->
+    <div class="cm-admin-view-list" id="cmAdminChatListView">
+      <div class="cm-admin-list-search-wrap">
+        <input
+          type="search"
+          id="cmAdminChatSearch"
+          class="cm-admin-list-search"
+          placeholder="Search client, UID, or ticket…"
+          aria-label="Search conversations"
+        >
+      </div>
+      <div class="cm-admin-thread-list" id="cmAdminChatThreadList">
+        <div class="cm-admin-empty">Loading conversations…</div>
+      </div>
+    </div>
+
+    <!-- Active Conversation View -->
+    <div class="cm-admin-view-conv" id="cmAdminChatConvView" hidden>
+      <div class="cm-admin-conv-meta" id="cmAdminChatConvMeta">
+        <a href="#" id="cmAdminChatInspectLink" class="cm-chat-desk-link" hidden>Inspect Client →</a>
+      </div>
+      <div class="cm-chat-thread" id="cmAdminChatThread" role="log" aria-live="polite"></div>
+      <div class="cm-chat-typing-bar" id="cmAdminChatTyping" hidden>
+        <span class="cm-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>Client is typing…</span>
+      </div>
+      <div class="cm-chat-file-chip" id="cmAdminChatFileChip" hidden>
+        <i class="fa fa-image" aria-hidden="true"></i>
+        <span id="cmAdminChatFileName">screenshot.png</span>
+        <button type="button" class="cm-chat-file-remove" id="cmAdminChatFileRemove" aria-label="Remove screenshot">×</button>
+      </div>
+      <div class="cm-chat-error" id="cmAdminChatError" role="alert" hidden></div>
+      <form class="cm-chat-composer" id="cmAdminChatForm" autocomplete="off" enctype="multipart/form-data">
+        <input
+          type="file"
+          id="cmAdminChatFile"
+          name="attachment"
+          accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+          hidden
+        >
+        <button
+          type="button"
+          class="cm-chat-attach-btn"
+          id="cmAdminChatAttachBtn"
+          aria-label="Attach PNG, JPG, or WEBP screenshot"
+          title="Attach screenshot (PNG, JPG, WEBP · max 5MB)"
+        >
+          <i class="fa fa-camera" aria-hidden="true"></i>
+        </button>
+        <textarea
+          id="cmAdminChatInput"
+          class="cm-chat-input"
+          rows="1"
+          maxlength="2000"
+          placeholder="Reply to client… (Enter to send)"
+          aria-label="Type your reply"
+        ></textarea>
+        <button type="submit" class="cm-chat-send-btn" id="cmAdminChatSend" aria-label="Send reply">
+          <i class="fa fa-paper-plane" aria-hidden="true"></i>
+        </button>
+      </form>
+      <div class="cm-chat-enc-foot">
+        <i class="fa fa-lock" aria-hidden="true"></i> Encrypted · PNG/JPG/WEBP only (5MB max)
+      </div>
+    </div>
+  </div>
 </div>
 <% } %>

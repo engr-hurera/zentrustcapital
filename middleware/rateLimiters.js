@@ -187,3 +187,14 @@ exports.supportChatPollLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+
+exports.supportTypingLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: {
+    success: false,
+    message: "Too many typing updates.",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});

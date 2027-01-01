@@ -147,6 +147,14 @@ const supportTicketSchema = new mongoose.Schema(
       default: Date.now,
       index: true,
     },
+    clientTypingUntil: {
+      type: Date,
+      default: null,
+    },
+    adminTypingUntil: {
+      type: Date,
+      default: null,
+    },
     messages: {
       type: [ticketMessageSchema],
       default: [],

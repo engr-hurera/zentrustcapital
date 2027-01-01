@@ -95,6 +95,11 @@ const userSchema = new mongoose.Schema(
       default: null,
     },
 
+    lastActiveAt: {
+      type: Date,
+      default: null,
+    },
+
     tradingPreferences: {
       leverage: {
         type: String,

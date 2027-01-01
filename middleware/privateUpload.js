@@ -15,6 +15,16 @@ const ALLOWED_DOC_TYPES = {
   ".pdf": ["application/pdf"],
 };
 
+const ALLOWED_SCREENSHOT_TYPES = {
+  ".jpg": ["image/jpeg"],
+  ".jpeg": ["image/jpeg"],
+  ".png": ["image/png"],
+  ".webp": ["image/webp"],
+};
+
+const SCREENSHOT_ERROR_MSG =
+  "Only PNG, JPG, or WEBP screenshots up to 5MB are allowed.";
+
 const MIME_BY_EXT = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
@@ -228,11 +238,121 @@ async function deleteFromBunnyStorage(safeFilename) {
   }
 }
 
+function detectScreenshotMagicType(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return { ext: ".png", mime: "image/png" };
+  }
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { ext: ".jpg", mime: "image/jpeg" };
+  }
+  // WEBP: RIFF....WEBP
+  if (
+    buffer[0] === 0x52 &&
+    buffer[1] === 0x49 &&
+    buffer[2] === 0x46 &&
+    buffer[3] === 0x46 &&
+    buffer[8] === 0x57 &&
+    buffer[9] === 0x45 &&
+    buffer[10] === 0x42 &&
+    buffer[11] === 0x50
+  ) {
+    return { ext: ".webp", mime: "image/webp" };
+  }
+  return null;
+}
+
+async function uploadScreenshotToBunnyStorage(file) {
+  if (!file || !Buffer.isBuffer(file.buffer) || file.buffer.length === 0) {
+    const err = new Error(SCREENSHOT_ERROR_MSG);
+    err.status = 400;
+    throw err;
+  }
+  if (file.buffer.length > MAX_DOC_FILE_SIZE) {
+    const err = new Error(SCREENSHOT_ERROR_MSG);
+    err.status = 400;
+    throw err;
+  }
+  const declaredExt = getValidatedExtension(file, ALLOWED_SCREENSHOT_TYPES);
+  const magic = detectScreenshotMagicType(file.buffer);
+  if (!declaredExt || !magic) {
+    const err = new Error(SCREENSHOT_ERROR_MSG);
+    err.status = 400;
+    throw err;
+  }
+  const expectedMime = MIME_BY_EXT[declaredExt];
+  if (expectedMime !== magic.mime) {
+    const err = new Error(SCREENSHOT_ERROR_MSG);
+    err.status = 400;
+    throw err;
+  }
+
+  const safeFilename = `${crypto.randomUUID()}${magic.ext}`;
+  const { host, zone, urlPath, password } = buildBunnyFileUrl(safeFilename);
+  const bodyBuffer = Buffer.from(file.buffer);
+
+  let result;
+  try {
+    result = await putBufferToBunny({
+      host,
+      urlPath,
+      password,
+      contentType: magic.mime,
+      buffer: bodyBuffer,
+    });
+  } catch (netErr) {
+    console.error("[BunnyStorage] Screenshot upload network error:", {
+      host,
+      zone,
+      filename: safeFilename,
+      message: netErr?.message || String(netErr),
+    });
+    const err = new Error("Failed to store screenshot securely.");
+    err.status = 502;
+    throw err;
+  }
+
+  if (result.statusCode !== 200 && result.statusCode !== 201) {
+    console.error("[BunnyStorage] Screenshot upload failed:", {
+      status: result.statusCode,
+      host,
+      zone,
+      filename: safeFilename,
+      response: result.bodyText,
+    });
+    const err = new Error("Failed to store screenshot securely.");
+    err.status = 502;
+    throw err;
+  }
+
+  return safeFilename;
+}
+
 function docFileFilter(_req, file, cb) {
   if (!getValidatedExtension(file, ALLOWED_DOC_TYPES)) {
     const err = new Error(
       "Invalid file type. Only JPG, JPEG, PNG, WEBP, and PDF files are allowed."
     );
+    err.status = 400;
+    return cb(err, false);
+  }
+  return cb(null, true);
+}
+
+function screenshotFileFilter(_req, file, cb) {
+  if (!getValidatedExtension(file, ALLOWED_SCREENSHOT_TYPES)) {
+    const err = new Error(SCREENSHOT_ERROR_MSG);
     err.status = 400;
     return cb(err, false);
   }
@@ -259,6 +379,15 @@ const privateUpload = multer({
   },
 });
 
+const screenshotUpload = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: screenshotFileFilter,
+  limits: {
+    fileSize: MAX_DOC_FILE_SIZE,
+    files: 1,
+  },
+});
+
 const excelUpload = multer({
   storage: multer.memoryStorage(),
   fileFilter: excelFileFilter,
@@ -270,13 +399,18 @@ const excelUpload = multer({
 
 module.exports = {
   privateUpload,
+  screenshotUpload,
   excelUpload,
   uploadToBunnyStorage,
+  uploadScreenshotToBunnyStorage,
+  detectScreenshotMagicType,
   deleteFromBunnyStorage,
   buildBunnyFileUrl,
   getBunnyStorageConfig,
   SAFE_FILENAME_REGEX,
   MIME_BY_EXT,
   ALLOWED_DOC_TYPES,
+  ALLOWED_SCREENSHOT_TYPES,
   ALLOWED_EXCEL_TYPES,
+  SCREENSHOT_ERROR_MSG,
 };

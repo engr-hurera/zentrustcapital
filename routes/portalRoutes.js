@@ -1,12 +1,18 @@
 const express = require("express");
 const { isAuthenticated, isRole } = require("../middleware/authMiddleware");
-const { privateUpload, excelUpload } = require("../middleware/privateUpload");
+const {
+  privateUpload,
+  screenshotUpload,
+  excelUpload,
+  SCREENSHOT_ERROR_MSG,
+} = require("../middleware/privateUpload");
 const {
   authLimiter,
   resendOtpLimiter,
   revealSecretLimiter,
   supportChatSendLimiter,
   supportChatPollLimiter,
+  supportTypingLimiter,
 } = require("../middleware/rateLimiters");
 const { attachPortalContext } = require("../middleware/portalContext");
 const portalController = require("../controllers/portalKycMt5Controller");
@@ -15,14 +21,28 @@ const settingsController = require("../controllers/portalSettingsController");
 const educationPortalController = require("../controllers/portalEducationController");
 const supportController = require("../controllers/portalSupportController");
 
-const handleSupportUpload = (req, res, next) => {
-  const middleware = privateUpload.single("attachment");
+const handleScreenshotUpload = (req, res, next) => {
+  const ct = String(req.headers?.["content-type"] || "").toLowerCase();
+  if (!ct.includes("multipart/form-data")) {
+    return next();
+  }
+  const middleware = screenshotUpload.single("attachment");
   middleware(req, res, (err) => {
     if (!err) return next();
     const message =
       err.code === "LIMIT_FILE_SIZE"
-        ? "Attachment must be 5MB or smaller."
-        : err.message || "Invalid attachment file.";
+        ? SCREENSHOT_ERROR_MSG
+        : err.message || SCREENSHOT_ERROR_MSG;
+    const accept = String(req.headers?.accept || "").toLowerCase();
+    const xrw = String(req.headers?.["x-requested-with"] || "").toLowerCase();
+    const isJson =
+      accept.includes("application/json") ||
+      xrw === "fetch" ||
+      xrw === "xmlhttprequest" ||
+      String(req.originalUrl || "").includes("/api/");
+    if (isJson) {
+      return res.status(400).json({ success: false, message });
+    }
     const base = req.originalUrl && req.originalUrl.startsWith("/admin/")
       ? "/admin/support"
       : "/portal/support";
@@ -326,7 +346,7 @@ portalRouter.get(
 portalRouter.post(
   "/portal/support",
   isAuthenticated,
-  handleSupportUpload,
+  handleScreenshotUpload,
   attachPortalContext,
   supportController.postCreateTicket
 );
@@ -342,6 +362,7 @@ portalRouter.post(
   isAuthenticated,
   isRole("user"),
   supportChatSendLimiter,
+  handleScreenshotUpload,
   supportController.postWidgetChatSend
 );
 portalRouter.get(
@@ -352,11 +373,18 @@ portalRouter.get(
   supportController.getClientTicketMessages
 );
 portalRouter.post(
+  "/portal/support/:id/typing",
+  isAuthenticated,
+  isRole("user"),
+  supportTypingLimiter,
+  supportController.postClientTyping
+);
+portalRouter.post(
   "/portal/support/:id/reply",
   isAuthenticated,
   isRole("user"),
   supportChatSendLimiter,
-  handleSupportUpload,
+  handleScreenshotUpload,
   attachPortalContext,
   supportController.postClientReplyTicket
 );
@@ -802,16 +830,32 @@ portalRouter.get(
   supportController.getAdminSupport
 );
 portalRouter.get(
+  "/admin/api/support/threads",
+  isAuthenticated,
+  isRole("admin"),
+  supportChatPollLimiter,
+  supportController.getAdminSupportThreads
+);
+portalRouter.get(
   "/admin/support/:id/messages",
   isAuthenticated,
   isRole("admin"),
+  supportChatPollLimiter,
   supportController.getAdminTicketMessages
+);
+portalRouter.post(
+  "/admin/support/:id/typing",
+  isAuthenticated,
+  isRole("admin"),
+  supportTypingLimiter,
+  supportController.postAdminTyping
 );
 portalRouter.post(
   "/admin/support/:id/reply",
   isAuthenticated,
   isRole("admin"),
-  handleSupportUpload,
+  supportChatSendLimiter,
+  handleScreenshotUpload,
   attachPortalContext,
   supportController.postAdminReplyTicket
 );

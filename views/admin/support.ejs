@@ -6,8 +6,8 @@
 <%- include('../partials/portal-shell-start', {
   portalRole: 'admin',
   portalEyebrow: 'Operations & Helpdesk',
-  portalHeading: 'Support Tickets',
-  portalSubtitle: 'Respond to client inquiries, inspect uploaded screenshots, and close resolved threads.'
+  portalHeading: 'Support Inbox',
+  portalSubtitle: 'Live encrypted client messaging, online presence, typing indicators, and screenshot review.'
 }) %>
 
 <% if (successMessage) { %>
@@ -17,206 +17,245 @@
   <div class="portal-alert portal-alert--error" role="alert"><%= errorMessage %></div>
 <% } %>
 
-<div class="stats-grid ps-support-stats">
-  <div class="stat-card">
-    <div class="stat-lbl">Unread</div>
-    <div class="stat-val ps-mono"><%= stats.unread %></div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-lbl">Open</div>
-    <div class="stat-val ps-mono"><%= stats.open %></div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-lbl">Answered</div>
-    <div class="stat-val ps-mono"><%= stats.answered %></div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-lbl">Resolved</div>
-    <div class="stat-val ps-mono"><%= stats.resolved || 0 %></div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-lbl">Closed</div>
-    <div class="stat-val ps-mono"><%= stats.closed %></div>
-  </div>
-</div>
-
 <%
   const _tList = Array.isArray(tickets) ? tickets : [];
-  const _defaultTicketTab = (statusFilter && ['open', 'answered', 'resolved', 'closed'].includes(statusFilter)) ? statusFilter : 'all';
+  const _defaultTab = (statusFilter && ['open', 'answered', 'resolved', 'closed'].includes(statusFilter)) ? statusFilter : 'all';
+  const _openCount = _tList.filter((t) => t.status === 'open').length;
+  const _answeredCount = _tList.filter((t) => t.status === 'answered').length;
+  const _resolvedCount = _tList.filter((t) => t.status === 'resolved').length;
+  const _firstTicket = _tList.length > 0 ? _tList[0] : null;
+  const _firstOwner = _firstTicket && _firstTicket.user ? _firstTicket.user : {};
 %>
-<div class="portal-card" data-support-role="admin">
-  <div class="ps-section-toolbar">
-    <div
-      class="ps-filter-tabs js-filter-tabs"
-      role="tablist"
-      aria-label="Filter support tickets by status"
-      data-target-table="#adminTicketsList"
-      data-search-input="#adminTicketsSearch"
-      data-count-target="#adminTicketsMatchCount"
-      data-default-status="<%= _defaultTicketTab %>"
-    >
-      <button type="button" role="tab" class="ps-filter-pill<%= _defaultTicketTab === 'open' ? ' is-active' : '' %>" aria-selected="<%= _defaultTicketTab === 'open' ? 'true' : 'false' %>" data-filter-status="open">
-        Open <span class="ps-filter-pill-count"><%= _tList.filter((t) => t.status === 'open').length %></span>
-      </button>
-      <button type="button" role="tab" class="ps-filter-pill<%= _defaultTicketTab === 'answered' ? ' is-active' : '' %>" aria-selected="<%= _defaultTicketTab === 'answered' ? 'true' : 'false' %>" data-filter-status="answered">
-        Answered <span class="ps-filter-pill-count"><%= _tList.filter((t) => t.status === 'answered').length %></span>
-      </button>
-      <button type="button" role="tab" class="ps-filter-pill<%= _defaultTicketTab === 'resolved' ? ' is-active' : '' %>" aria-selected="<%= _defaultTicketTab === 'resolved' ? 'true' : 'false' %>" data-filter-status="resolved">
-        Resolved <span class="ps-filter-pill-count"><%= _tList.filter((t) => t.status === 'resolved').length %></span>
-      </button>
-      <button type="button" role="tab" class="ps-filter-pill<%= _defaultTicketTab === 'closed' ? ' is-active' : '' %>" aria-selected="<%= _defaultTicketTab === 'closed' ? 'true' : 'false' %>" data-filter-status="closed">
-        Closed <span class="ps-filter-pill-count"><%= _tList.filter((t) => t.status === 'closed').length %></span>
-      </button>
-      <button type="button" role="tab" class="ps-filter-pill<%= _defaultTicketTab === 'all' ? ' is-active' : '' %>" aria-selected="<%= _defaultTicketTab === 'all' ? 'true' : 'false' %>" data-filter-status="all">
-        All <span class="ps-filter-pill-count"><%= _tList.length %></span>
-      </button>
-    </div>
-    <div class="ps-section-search-wrap">
-      <input
-        type="search"
-        id="adminTicketsSearch"
-        class="form-input ps-section-search-input js-section-search"
-        data-target-table="#adminTicketsList"
-        data-count-target="#adminTicketsMatchCount"
-        placeholder="Search tickets by code, subject, client, UID..."
-        aria-label="Search support tickets"
-      >
-      <span class="ps-search-count" id="adminTicketsMatchCount"><%= _tList.length %></span>
-    </div>
-  </div>
 
-  <% if (_tList.length === 0) { %>
-    <div class="ps-empty-state">
-      <p style="margin:0;">No support tickets match this filter.</p>
-    </div>
-  <% } else { %>
-    <div class="ps-ticket-list" id="adminTicketsList">
-      <% _tList.forEach((ticket) => { %>
-        <%
-          const _owner = ticket.user || {};
-          const _ownerLabel = _owner.fullName
-            ? `${_owner.fullName}${_owner.clientUid ? ' (UID ' + _owner.clientUid + ')' : (_owner.email ? ' (' + _owner.email + ')' : '')}`
-            : 'Unknown Client';
-          const _catLabel = (categoryLabels && categoryLabels[ticket.category]) || ticket.category || 'General';
-          const _stClass = ticket.status === 'resolved'
-            ? 'status-resolved'
-            : (ticket.status === 'answered' ? 'status-approved' : (ticket.status === 'closed' ? 'status-disabled' : 'status-pending'));
-          const _stLabel = ticket.status === 'resolved' ? 'RESOLVED' : ticket.status;
-          const _lastDt = (typeof formatPortalDateTime === 'function' && ticket.lastMessageAt) ? formatPortalDateTime(ticket.lastMessageAt) : '—';
-        %>
-        <details
-          class="ps-ticket-card<%= ticket.unreadByAdmin ? ' is-unread' : '' %>"
-          id="item-<%= ticket.ticketCode %>"
-          data-status="<%= String(ticket.status || 'open').toLowerCase() %>"
-          data-ticket-id="<%= ticket._id %>"
-          data-ticket-code="<%= ticket.ticketCode %>"
-          data-messages-url="/admin/support/<%= encodeURIComponent(ticket._id) %>/messages"
-          <%= ticket.unreadByAdmin ? 'open' : '' %>
+<div
+  class="ps-inbox-shell"
+  id="adminSplitInbox"
+  data-support-role="admin"
+  data-inbox-mode="split"
+  data-default-filter="<%= _defaultTab %>"
+  data-initial-ticket-id="<%= _firstTicket ? _firstTicket._id : '' %>"
+>
+  <!-- LEFT PANE: Compact Scrollable Conversation List -->
+  <aside class="ps-inbox-sidebar" aria-label="Client conversations">
+    <div class="ps-inbox-sidebar-top">
+      <div class="ps-inbox-tabs" role="tablist" aria-label="Filter conversations">
+        <button type="button" role="tab" class="ps-inbox-tab<%= _defaultTab === 'open' ? ' is-active' : '' %>" data-inbox-filter="open">
+          Open <span class="ps-inbox-tab-count" data-count-key="open"><%= _openCount %></span>
+        </button>
+        <button type="button" role="tab" class="ps-inbox-tab<%= _defaultTab === 'answered' ? ' is-active' : '' %>" data-inbox-filter="answered">
+          Answered <span class="ps-inbox-tab-count" data-count-key="answered"><%= _answeredCount %></span>
+        </button>
+        <button type="button" role="tab" class="ps-inbox-tab<%= _defaultTab === 'resolved' ? ' is-active' : '' %>" data-inbox-filter="resolved">
+          Resolved <span class="ps-inbox-tab-count" data-count-key="resolved"><%= _resolvedCount %></span>
+        </button>
+        <button type="button" role="tab" class="ps-inbox-tab<%= _defaultTab === 'all' ? ' is-active' : '' %>" data-inbox-filter="all">
+          All <span class="ps-inbox-tab-count" data-count-key="all"><%= _tList.length %></span>
+        </button>
+      </div>
+      <div class="ps-inbox-search-wrap">
+        <i class="fa fa-search" aria-hidden="true"></i>
+        <input
+          type="search"
+          id="inboxSearchInput"
+          class="ps-inbox-search"
+          placeholder="Search client, UID, or ticket…"
+          aria-label="Search conversations by client name, UID, or ticket code"
         >
-          <summary class="ps-ticket-summary">
-            <div class="ps-ticket-head-left">
-              <div class="ps-ticket-title-row">
-                <span class="ps-mono ps-ticket-code"><%= ticket.ticketCode %></span>
-                <span class="status-pill <%= _stClass %> js-ticket-status-pill"><%= _stLabel %></span>
-                <span class="ps-ticket-cat"><%= _catLabel %></span>
-                <span class="ps-live-dot-label">Live</span>
-                <% if (ticket.unreadByAdmin) { %>
-                  <span class="ps-sec-new-dot js-ticket-unread-dot">Unread</span>
+      </div>
+    </div>
+
+    <div class="ps-inbox-thread-list" id="inboxThreadList">
+      <% if (_tList.length === 0) { %>
+        <div class="ps-inbox-empty-list">No conversations match this filter.</div>
+      <% } else { %>
+        <% _tList.forEach((ticket, idx) => { %>
+          <%
+            const _owner = ticket.user || {};
+            const _ownerName = _owner.fullName || _owner.email || 'Unknown Client';
+            const _ownerUid = _owner.clientUid || '';
+            const _preview = ticket.lastPreview || 'No messages yet';
+            const _lastDt = (typeof formatPortalDateTime === 'function' && ticket.lastMessageAt) ? formatPortalDateTime(ticket.lastMessageAt) : '—';
+            const _isActive = idx === 0;
+          %>
+          <button
+            type="button"
+            class="ps-inbox-thread-item<%= _isActive ? ' is-active' : '' %><%= ticket.unreadByAdmin ? ' is-unread' : '' %>"
+            data-ticket-id="<%= ticket._id %>"
+            data-ticket-code="<%= ticket.ticketCode %>"
+            data-status="<%= String(ticket.status || 'open').toLowerCase() %>"
+            data-client-name="<%= _ownerName %>"
+            data-client-uid="<%= _ownerUid %>"
+            data-client-id="<%= _owner._id || '' %>"
+            data-client-online="<%= ticket.clientOnline ? '1' : '0' %>"
+            data-client-last-seen="<%= ticket.clientLastSeenFormatted || 'Offline' %>"
+            data-subject="<%= ticket.subject %>"
+          >
+            <div class="ps-inbox-item-top">
+              <span class="ps-inbox-item-name">
+                <span class="cm-presence-dot<%= ticket.clientOnline ? ' is-online' : '' %>" aria-hidden="true"></span>
+                <span><%= _ownerName %></span>
+              </span>
+              <% if (ticket.unreadByAdmin) { %>
+                <span class="ps-inbox-unread-pill"><%= ticket.unreadCount || 1 %></span>
+              <% } %>
+            </div>
+            <div class="ps-inbox-item-meta">
+              <span class="ps-mono"><%= _ownerUid ? `UID ${_ownerUid}` : ticket.ticketCode %></span>
+              <span class="ps-inbox-status-dot ps-inbox-status-dot--<%= String(ticket.status || 'open').toLowerCase() %>"><%= ticket.status %></span>
+            </div>
+            <div class="ps-inbox-item-preview"><%= ticket.clientTyping ? 'Typing…' : _preview %></div>
+            <div class="ps-inbox-item-time ps-mono"><%= _lastDt %></div>
+          </button>
+        <% }) %>
+      <% } %>
+    </div>
+  </aside>
+
+  <!-- RIGHT PANE: Active Conversation Thread -->
+  <div class="ps-inbox-main" id="inboxMainPane">
+    <% if (!_firstTicket) { %>
+      <div class="ps-inbox-placeholder" id="inboxPlaceholder">
+        <i class="fa fa-comments" aria-hidden="true"></i>
+        <strong>No Active Conversations</strong>
+        <span>When clients send a support ticket or live chat message, it will appear here in real time.</span>
+      </div>
+    <% } else { %>
+      <div class="ps-inbox-main-head" id="inboxActiveHeader">
+        <div class="ps-inbox-peer">
+          <div class="ps-inbox-peer-name-row">
+            <span class="cm-presence-dot<%= _firstTicket.clientOnline ? ' is-online' : '' %>" id="inboxPeerDot" aria-hidden="true"></span>
+            <strong id="inboxPeerName"><%= _firstOwner.fullName || _firstOwner.email || 'Unknown Client' %></strong>
+            <span class="ps-mono ps-inbox-peer-uid" id="inboxPeerUid"><%= _firstOwner.clientUid ? `UID ${_firstOwner.clientUid}` : '' %></span>
+            <span class="ps-mono ps-ticket-code" id="inboxTicketCode"><%= _firstTicket.ticketCode %></span>
+            <span class="status-pill <%= _firstTicket.status === 'resolved' ? 'status-resolved' : (_firstTicket.status === 'answered' ? 'status-approved' : (_firstTicket.status === 'closed' ? 'status-disabled' : 'status-pending')) %>" id="inboxStatusPill"><%= _firstTicket.status === 'resolved' ? 'RESOLVED' : _firstTicket.status %></span>
+          </div>
+          <div class="ps-inbox-peer-sub">
+            <span id="inboxPeerPresence" class="<%= _firstTicket.clientOnline ? 'is-online' : '' %>"><%= _firstTicket.clientOnline ? 'Online' : (_firstTicket.clientLastSeenFormatted || 'Offline') %></span>
+            <span class="ps-inbox-sep">·</span>
+            <span id="inboxSubject"><%= _firstTicket.subject %></span>
+          </div>
+        </div>
+        <div class="ps-inbox-head-actions">
+          <button
+            type="button"
+            class="cm-chat-icon-btn js-chat-mute-toggle"
+            aria-label="Toggle notification chime"
+            title="Mute / Unmute chime"
+          >
+            <i class="fa fa-volume-up" aria-hidden="true"></i>
+          </button>
+          <a
+            href="<%= _firstOwner._id ? `/admin/clients/${_firstOwner._id}` : '#' %>"
+            class="doc-link ps-inbox-action-link"
+            id="inboxInspectClientBtn"
+            <%= _firstOwner._id ? '' : 'hidden' %>
+          >Inspect Client →</a>
+          <form
+            action="/admin/support/<%= encodeURIComponent(_firstTicket._id) %>/resolve"
+            method="POST"
+            id="inboxResolveForm"
+            style="margin:0;"
+            <%= (_firstTicket.status === 'resolved' || _firstTicket.status === 'closed') ? 'hidden' : '' %>
+          >
+            <button type="submit" class="mini-btn ok">Mark Resolved</button>
+          </form>
+          <form
+            action="/admin/support/<%= encodeURIComponent(_firstTicket._id) %>/close"
+            method="POST"
+            id="inboxCloseForm"
+            style="margin:0;"
+            <%= _firstTicket.status === 'closed' ? 'hidden' : '' %>
+          >
+            <button type="submit" class="mini-btn">Close Ticket</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="ps-inbox-thread js-inbox-thread" id="inboxMessageThread" role="log" aria-live="polite">
+        <% (_firstTicket.messages || []).forEach((msg) => { %>
+          <%
+            const _isAdmin = msg.senderRole === 'admin';
+            const _mDt = (typeof formatPortalDateTime === 'function' && msg.createdAt) ? formatPortalDateTime(msg.createdAt) : '—';
+            const _attUrl = msg.attachmentFilename ? `/admin/private-file/${encodeURIComponent(msg.attachmentFilename)}` : '';
+            const _isImg = _attUrl && /\.(png|jpe?g|webp)$/i.test(msg.attachmentFilename);
+          %>
+          <div class="ps-msg-bubble ps-chat-bubble <%= _isAdmin ? 'ps-msg-bubble--admin ps-chat-bubble--mine' : 'ps-msg-bubble--user ps-chat-bubble--theirs' %>" data-msg-id="<%= msg._id || '' %>">
+            <div class="ps-msg-meta">
+              <strong><%= _isAdmin ? `${msg.senderName} (You)` : msg.senderName %></strong>
+              <span class="ps-mono ps-time-cell"><%= _mDt %></span>
+            </div>
+            <p class="ps-msg-text"><%= msg.body %></p>
+            <% if (_attUrl) { %>
+              <div class="ps-msg-att">
+                <% if (_isImg) { %>
+                  <a href="<%= _attUrl %>" class="cm-chat-thumb-link js-proof-preview" data-proof-url="<%= _attUrl %>" data-proof-title="Screenshot — <%= _firstTicket.ticketCode %>">
+                    <img src="<%= _attUrl %>" alt="Screenshot attachment" class="cm-chat-thumb" loading="lazy">
+                  </a>
+                <% } else { %>
+                  <a href="<%= _attUrl %>" class="ps-doc-chip js-proof-preview" data-proof-url="<%= _attUrl %>" data-proof-title="Attachment — <%= _firstTicket.ticketCode %>">View Attachment</a>
                 <% } %>
               </div>
-              <strong class="ps-ticket-subject"><%= ticket.subject %></strong>
-              <div class="ps-ticket-client"><%= _ownerLabel %></div>
-            </div>
-            <div class="ps-ticket-head-right ps-mono ps-time-cell">
-              Updated: <%= _lastDt %>
-            </div>
-          </summary>
-
-          <div class="ps-ticket-body">
-            <div class="ps-ticket-client-bar">
-              <span>Client: <strong><%= _ownerLabel %></strong></span>
-              <div class="ps-ticket-head-actions">
-                <% if (_owner._id) { %>
-                  <a href="/admin/clients/<%= _owner._id %>" class="doc-link">Inspect Client →</a>
-                <% } %>
-                <% if (ticket.status !== 'resolved' && ticket.status !== 'closed') { %>
-                  <form action="/admin/support/<%= encodeURIComponent(ticket._id) %>/resolve" method="POST" style="margin:0;" class="js-ticket-resolve-form">
-                    <button type="submit" class="mini-btn ok">Mark Resolved</button>
-                  </form>
-                <% } else if (ticket.status === 'resolved') { %>
-                  <span class="status-pill status-resolved">RESOLVED</span>
-                <% } %>
-              </div>
-            </div>
-
-            <div class="ps-ticket-thread ps-chat-thread js-chat-thread">
-              <% (ticket.messages || []).forEach((msg) => { %>
-                <%
-                  const _isAdmin = msg.senderRole === 'admin';
-                  const _mDt = (typeof formatPortalDateTime === 'function' && msg.createdAt) ? formatPortalDateTime(msg.createdAt) : '—';
-                  const _attUrl = msg.attachmentFilename
-                    ? `/admin/private-file/${encodeURIComponent(msg.attachmentFilename)}`
-                    : '';
-                %>
-                <div class="ps-msg-bubble ps-chat-bubble <%= _isAdmin ? 'ps-msg-bubble--admin ps-chat-bubble--mine' : 'ps-msg-bubble--user ps-chat-bubble--theirs' %>" data-msg-id="<%= msg._id || '' %>">
-                  <div class="ps-msg-meta">
-                    <strong><%= _isAdmin ? `${msg.senderName} (You)` : msg.senderName %></strong>
-                    <span class="ps-mono ps-time-cell"><%= _mDt %></span>
-                  </div>
-                  <p class="ps-msg-text"><%= msg.body %></p>
-                  <% if (_attUrl) { %>
-                    <div class="ps-msg-att">
-                      <a
-                        href="<%= _attUrl %>"
-                        class="ps-doc-chip js-proof-preview"
-                        data-proof-url="<%= _attUrl %>"
-                        data-proof-title="Attachment — <%= ticket.ticketCode %>"
-                      >View Attachment</a>
-                    </div>
-                  <% } %>
-                </div>
-              <% }) %>
-            </div>
-
-            <form action="/admin/support/<%= ticket._id %>/reply" method="POST" enctype="multipart/form-data" class="ps-ticket-reply-form js-chat-reply-form">
-              <div class="form-group" style="margin-bottom:8px;">
-                <label class="form-label" for="admin-reply-<%= ticket._id %>">Instant Reply to Client <span class="ps-chat-hint">(Enter to send · Shift+Enter for new line)</span></label>
-                <textarea
-                  id="admin-reply-<%= ticket._id %>"
-                  name="body"
-                  rows="2"
-                  minlength="1"
-                  maxlength="2000"
-                  class="form-input js-chat-input"
-                  placeholder="Type your response and press Enter..."
-                  required
-                ></textarea>
-              </div>
-              <div class="ps-ticket-reply-footer">
-                <input type="file" name="attachment" accept=".jpg,.jpeg,.png,.webp,.pdf" class="form-input" style="max-width:300px;" aria-label="Optional reply attachment">
-                <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                  <button type="submit" class="btn-primary">Send Reply &amp; Email Client</button>
-                </div>
-              </div>
-            </form>
-
-            <% if (ticket.status !== 'closed') { %>
-              <form
-                action="/admin/support/<%= ticket._id %>/close"
-                method="POST"
-                style="margin-top:10px;"
-                data-confirm="Close ticket <%= ticket.ticketCode %>? The client will be notified."
-                data-confirm-title="Close Support Ticket"
-                data-confirm-btn="Close Ticket"
-              >
-                <button type="submit" class="mini-btn">Mark Ticket Closed</button>
-              </form>
             <% } %>
           </div>
-        </details>
-      <% }) %>
-    </div>
-  <% } %>
+        <% }) %>
+      </div>
+
+      <div class="cm-chat-typing-bar ps-inbox-typing" id="inboxTypingBar" hidden>
+        <span class="cm-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>Client is typing…</span>
+      </div>
+
+      <div class="cm-chat-file-chip ps-inbox-file-chip" id="inboxFileChip" hidden>
+        <i class="fa fa-image" aria-hidden="true"></i>
+        <span id="inboxFileName">screenshot.png</span>
+        <button type="button" class="cm-chat-file-remove" id="inboxFileRemove" aria-label="Remove screenshot">×</button>
+      </div>
+
+      <div class="cm-chat-error ps-inbox-error" id="inboxErrorBar" role="alert" hidden></div>
+
+      <form
+        action="/admin/support/<%= encodeURIComponent(_firstTicket._id) %>/reply"
+        method="POST"
+        enctype="multipart/form-data"
+        class="ps-inbox-composer"
+        id="inboxReplyForm"
+        autocomplete="off"
+      >
+        <input
+          type="file"
+          id="inboxFileInput"
+          name="attachment"
+          accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+          hidden
+        >
+        <button
+          type="button"
+          class="cm-chat-attach-btn"
+          id="inboxAttachBtn"
+          aria-label="Attach PNG, JPG, or WEBP screenshot"
+          title="Attach screenshot (PNG, JPG, WEBP · max 5MB)"
+        >
+          <i class="fa fa-camera" aria-hidden="true"></i>
+        </button>
+        <textarea
+          id="inboxReplyInput"
+          name="body"
+          rows="1"
+          maxlength="2000"
+          class="form-input ps-inbox-input"
+          placeholder="Reply to client… (Enter to send · Shift+Enter for new line)"
+          aria-label="Type your reply"
+        ></textarea>
+        <button type="submit" class="btn-primary ps-inbox-send-btn" id="inboxSendBtn">
+          <i class="fa fa-paper-plane" aria-hidden="true"></i>
+          <span>Send</span>
+        </button>
+      </form>
+      <div class="ps-inbox-foot">
+        <i class="fa fa-lock" aria-hidden="true"></i> AES-256-GCM encrypted at rest · Screenshots only (PNG, JPG, WEBP · max 5MB)
+      </div>
+    <% } %>
+  </div>
 </div>
 
 <%- include('../partials/portal-shell-end', { portalExtraScripts: ['/js/portal-support.js'] }) %>

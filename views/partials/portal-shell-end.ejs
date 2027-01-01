@@ -165,11 +165,8 @@
 <%
   const _hasSupportScript = (typeof portalExtraScripts !== 'undefined' && Array.isArray(portalExtraScripts))
     && portalExtraScripts.includes('/js/portal-support.js');
-  const _isAdminShell = (typeof portalRole !== 'undefined' && portalRole === 'admin')
-    || (typeof currentPage !== 'undefined' && String(currentPage || '').startsWith('admin-'))
-    || (typeof currentPath !== 'undefined' && String(currentPath || '').startsWith('/admin'));
 %>
-<% if (!_isAdminShell && !_hasSupportScript) { %>
+<% if (!_hasSupportScript) { %>
   <script src="/js/portal-support.js"></script>
 <% } %>
 <% if (typeof portalExtraScripts !== 'undefined' && Array.isArray(portalExtraScripts)) { %>

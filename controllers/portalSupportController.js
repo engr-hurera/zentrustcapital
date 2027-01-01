@@ -6,11 +6,12 @@ const Notification = require("../models/Notification");
 const AuditLog = require("../models/AuditLog");
 const SupportTicket = require("../models/SupportTicket");
 const {
-  uploadToBunnyStorage,
+  uploadScreenshotToBunnyStorage,
   deleteFromBunnyStorage,
   buildBunnyFileUrl,
   SAFE_FILENAME_REGEX,
   MIME_BY_EXT,
+  SCREENSHOT_ERROR_MSG,
 } = require("../middleware/privateUpload");
 const {
   getSiteName,
@@ -25,6 +26,80 @@ const {
   validateObjectIdStrict,
 } = require("../utils/inputSanitizer");
 
+const PRESENCE_ONLINE_MS = 25000;
+const PRESENCE_TOUCH_THROTTLE_MS = 5000;
+const TYPING_TTL_MS = 4000;
+const _lastPresenceTouchMap = new Map();
+
+const PKT_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Karachi",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: true,
+});
+
+function formatLastSeenPkt(value) {
+  if (!value) return "Offline";
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "Offline";
+  const parts = {};
+  for (const p of PKT_TIME_FORMATTER.formatToParts(d)) {
+    parts[p.type] = p.value;
+  }
+  const period = (parts.dayPeriod || "").toUpperCase();
+  return `Last seen ${parts.hour}:${parts.minute} ${period} PKT`;
+}
+
+function computePresence(lastActiveAt) {
+  if (!lastActiveAt) {
+    return { online: false, lastSeenFormatted: "Offline" };
+  }
+  const ts = new Date(lastActiveAt).getTime();
+  if (!Number.isFinite(ts)) {
+    return { online: false, lastSeenFormatted: "Offline" };
+  }
+  const online = Date.now() - ts <= PRESENCE_ONLINE_MS;
+  return {
+    online,
+    lastSeenFormatted: online ? "Online" : formatLastSeenPkt(ts),
+  };
+}
+
+function touchUserPresence(userId) {
+  if (!userId) return;
+  const key = String(userId);
+  const now = Date.now();
+  const prev = _lastPresenceTouchMap.get(key) || 0;
+  if (now - prev < PRESENCE_TOUCH_THROTTLE_MS) return;
+  _lastPresenceTouchMap.set(key, now);
+  if (_lastPresenceTouchMap.size > 2000) {
+    const firstKey = _lastPresenceTouchMap.keys().next().value;
+    if (firstKey) _lastPresenceTouchMap.delete(firstKey);
+  }
+  void User.updateOne(
+    { _id: userId },
+    { $set: { lastActiveAt: new Date(now) } }
+  ).catch(() => {});
+}
+
+async function getAdminPeerPresence() {
+  try {
+    const admin = await User.findOne({ role: "admin" })
+      .sort({ lastActiveAt: -1 })
+      .select("lastActiveAt")
+      .lean();
+    return computePresence(admin && admin.lastActiveAt);
+  } catch {
+    return { online: false, lastSeenFormatted: "Offline" };
+  }
+}
+
+function isTypingActive(typingUntil) {
+  if (!typingUntil) return false;
+  const ts = new Date(typingUntil).getTime();
+  return Number.isFinite(ts) && ts > Date.now();
+}
+
 function wantsJsonResponse(req) {
   const accept = String(req.headers?.accept || "").toLowerCase();
   const xrw = String(req.headers?.["x-requested-with"] || "").toLowerCase();
@@ -38,12 +113,14 @@ function serializeTicketMessage(ticketId, msg, isAdmin) {
       ? `/admin/private-file/${encodeURIComponent(filename)}`
       : `/portal/support/attachment/${encodeURIComponent(String(ticketId))}/${encodeURIComponent(filename)}`
     : "";
+  const isImage = /\.(png|jpe?g|webp)$/i.test(filename);
   return {
     id: msg && msg._id ? String(msg._id) : "",
     senderRole: msg && msg.senderRole === "admin" ? "admin" : "user",
     senderName: String((msg && msg.senderName) || "User"),
     body: SupportTicket.decryptMessageBody((msg && msg.body) || ""),
     attachmentUrl,
+    attachmentIsImage: isImage,
     createdAt: msg && msg.createdAt ? new Date(msg.createdAt).toISOString() : new Date().toISOString(),
     createdAtFormatted: formatPortalDateTime(msg && msg.createdAt),
   };
@@ -150,9 +227,9 @@ function getAppOrigin(req) {
   return `${proto}://${req.get("host")}`;
 }
 
-async function safeUploadAttachment(file) {
+async function safeUploadScreenshot(file) {
   if (!file) return "";
-  return uploadToBunnyStorage(file);
+  return uploadScreenshotToBunnyStorage(file);
 }
 
 // ============================================================
@@ -179,6 +256,8 @@ exports.getClientSupport = async (req, res, next) => {
     }
 
     decryptTicketMessagesLean(tickets);
+    touchUserPresence(req.user._id);
+    const supportPresence = await getAdminPeerPresence();
 
     const successMessage = cleanOptionalText(req.query?.success, 200, false) || null;
     const errorMessage = cleanOptionalText(req.query?.error, 200, false) || null;
@@ -188,6 +267,7 @@ exports.getClientSupport = async (req, res, next) => {
       title: "Support Desk",
       isLoggedIn: req.isLoggedIn,
       tickets,
+      supportPresence,
       categoryLabels: CATEGORY_LABELS,
       successMessage,
       errorMessage,
@@ -228,7 +308,14 @@ exports.postCreateTicket = async (req, res, next) => {
     }
 
     if (req.file) {
-      uploadedFile = await safeUploadAttachment(req.file);
+      try {
+        uploadedFile = await safeUploadScreenshot(req.file);
+      } catch (uploadErr) {
+        const msg = uploadErr && uploadErr.status === 400
+          ? SCREENSHOT_ERROR_MSG
+          : "Unable to upload screenshot right now.";
+        return res.redirect(`/portal/support?error=${encodeURIComponent(msg)}`);
+      }
     }
 
     const ticketCode = await createUniqueTicketCode();
@@ -322,12 +409,17 @@ exports.getClientTicketMessages = async (req, res, next) => {
       return res.status(400).json({ success: false, message: "Invalid ticket ID." });
     }
 
-    const ticket = await SupportTicket.findOne({
-      _id: idCheck.value,
-      user: req.user._id,
-    })
-      .select("_id ticketCode status unreadByClient messages")
-      .lean();
+    touchUserPresence(req.user._id);
+
+    const [ticket, peerPresence] = await Promise.all([
+      SupportTicket.findOne({
+        _id: idCheck.value,
+        user: req.user._id,
+      })
+        .select("_id ticketCode status unreadByClient adminTypingUntil messages")
+        .lean(),
+      getAdminPeerPresence(),
+    ]);
 
     if (!ticket) {
       return res.status(404).json({ success: false, message: "Support ticket not found." });
@@ -348,10 +440,34 @@ exports.getClientTicketMessages = async (req, res, next) => {
       ticketId: String(ticket._id),
       ticketCode: String(ticket.ticketCode || ""),
       status: String(ticket.status || "open"),
+      peerOnline: peerPresence.online,
+      peerLastSeenFormatted: peerPresence.lastSeenFormatted,
+      peerTyping: isTypingActive(ticket.adminTypingUntil),
       messages,
     });
   } catch (error) {
     return next(error);
+  }
+};
+
+exports.postClientTyping = async (req, res) => {
+  try {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    if (!req.user || req.user.role !== "user") {
+      return res.status(403).json({ success: false, message: "Client access required." });
+    }
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.status(400).json({ success: false, message: "Invalid ticket ID." });
+    }
+    touchUserPresence(req.user._id);
+    await SupportTicket.updateOne(
+      { _id: idCheck.value, user: req.user._id, status: { $ne: "closed" } },
+      { $set: { clientTypingUntil: new Date(Date.now() + TYPING_TTL_MS) } }
+    );
+    return res.json({ success: true });
+  } catch {
+    return res.status(500).json({ success: false });
   }
 };
 
@@ -372,14 +488,23 @@ exports.postClientReplyTicket = async (req, res, next) => {
       return sendErr(400, "Invalid ticket ID");
     }
 
-    const bodyCheck = sanitizeStrictText(req.body?.body, {
-      min: 1,
-      max: 2000,
-      label: "Reply",
-      required: true,
-    });
-    if (!bodyCheck.valid) {
-      return sendErr(400, bodyCheck.error || "Please enter a reply.");
+    const rawBody = typeof req.body?.body === "string" ? req.body.body.trim() : "";
+    let cleanBody = "";
+    if (rawBody) {
+      const bodyCheck = sanitizeStrictText(rawBody, {
+        min: 1,
+        max: 2000,
+        label: "Reply",
+        required: true,
+      });
+      if (!bodyCheck.valid) {
+        return sendErr(400, bodyCheck.error || "Please enter a reply.");
+      }
+      cleanBody = bodyCheck.value;
+    } else if (req.file) {
+      cleanBody = "Screenshot attached";
+    } else {
+      return sendErr(400, "Please enter a message or attach a screenshot.");
     }
 
     const ticket = await SupportTicket.findOne({
@@ -397,24 +522,36 @@ exports.postClientReplyTicket = async (req, res, next) => {
     }
 
     if (req.file) {
-      uploadedFile = await safeUploadAttachment(req.file);
+      try {
+        uploadedFile = await safeUploadScreenshot(req.file);
+      } catch (uploadErr) {
+        return sendErr(
+          uploadErr && uploadErr.status === 400 ? 400 : 502,
+          uploadErr && uploadErr.status === 400
+            ? SCREENSHOT_ERROR_MSG
+            : "Unable to upload screenshot right now."
+        );
+      }
     }
 
+    touchUserPresence(req.user._id);
     const senderName = String(req.user.fullName || req.user.email || "Client").trim().slice(0, 120);
     const now = new Date();
     ticket.messages.push({
       senderRole: "user",
       senderName,
-      body: SupportTicket.encryptMessageBody(bodyCheck.value),
+      body: SupportTicket.encryptMessageBody(cleanBody),
       attachmentFilename: uploadedFile,
       createdAt: now,
     });
     ticket.status = "open";
     ticket.unreadByAdmin = true;
     ticket.unreadByClient = false;
+    ticket.clientTypingUntil = null;
     ticket.lastMessageAt = now;
     await ticket.save();
 
+    const bodyCheck = { value: cleanBody };
     const savedMsg = ticket.messages[ticket.messages.length - 1];
     const clientLabel = req.user.clientUid
       ? `${senderName} (UID ${req.user.clientUid})`
@@ -487,13 +624,18 @@ exports.getWidgetChat = async (req, res, next) => {
       return res.status(403).json({ success: false, message: "Client access required." });
     }
 
-    const ticket = await SupportTicket.findOne({
-      user: req.user._id,
-      status: { $ne: "closed" },
-    })
-      .sort({ lastMessageAt: -1, createdAt: -1 })
-      .select("_id ticketCode subject status unreadByClient messages")
-      .lean();
+    touchUserPresence(req.user._id);
+
+    const [ticket, peerPresence] = await Promise.all([
+      SupportTicket.findOne({
+        user: req.user._id,
+        status: { $ne: "closed" },
+      })
+        .sort({ lastMessageAt: -1, createdAt: -1 })
+        .select("_id ticketCode subject status unreadByClient adminTypingUntil messages")
+        .lean(),
+      getAdminPeerPresence(),
+    ]);
 
     if (!ticket) {
       return res.json({
@@ -502,6 +644,9 @@ exports.getWidgetChat = async (req, res, next) => {
         ticketId: "",
         ticketCode: "",
         status: "new",
+        peerOnline: peerPresence.online,
+        peerLastSeenFormatted: peerPresence.lastSeenFormatted,
+        peerTyping: false,
         messages: [],
       });
     }
@@ -522,6 +667,9 @@ exports.getWidgetChat = async (req, res, next) => {
       ticketId: String(ticket._id),
       ticketCode: String(ticket.ticketCode || ""),
       status: String(ticket.status || "open"),
+      peerOnline: peerPresence.online,
+      peerLastSeenFormatted: peerPresence.lastSeenFormatted,
+      peerTyping: isTypingActive(ticket.adminTypingUntil),
       messages,
     });
   } catch (error) {
@@ -530,25 +678,54 @@ exports.getWidgetChat = async (req, res, next) => {
 };
 
 exports.postWidgetChatSend = async (req, res) => {
+  let uploadedFile = "";
   try {
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
     if (!req.user || req.user.role !== "user") {
       return res.status(403).json({ success: false, message: "Client access required." });
     }
 
-    const bodyCheck = sanitizeStrictText(req.body?.body, {
-      min: 1,
-      max: 2000,
-      label: "Message",
-      required: true,
-    });
-    if (!bodyCheck.valid) {
+    const rawBody = typeof req.body?.body === "string" ? req.body.body.trim() : "";
+    let cleanBody = "";
+    if (rawBody) {
+      const bodyCheck = sanitizeStrictText(rawBody, {
+        min: 1,
+        max: 2000,
+        label: "Message",
+        required: true,
+      });
+      if (!bodyCheck.valid) {
+        return res.status(400).json({
+          success: false,
+          message: bodyCheck.error || "Please type a valid message.",
+        });
+      }
+      cleanBody = bodyCheck.value;
+    } else if (req.file) {
+      cleanBody = "Screenshot attached";
+    } else {
       return res.status(400).json({
         success: false,
-        message: bodyCheck.error || "Please type a valid message.",
+        message: "Please type a message or attach a screenshot.",
       });
     }
 
+    if (req.file) {
+      try {
+        uploadedFile = await safeUploadScreenshot(req.file);
+      } catch (uploadErr) {
+        return res.status(uploadErr && uploadErr.status === 400 ? 400 : 502).json({
+          success: false,
+          message:
+            uploadErr && uploadErr.status === 400
+              ? SCREENSHOT_ERROR_MSG
+              : "Unable to upload screenshot right now.",
+        });
+      }
+    }
+
+    touchUserPresence(req.user._id);
+    const bodyCheck = { value: cleanBody };
     const senderName = String(req.user.fullName || req.user.email || "Client")
       .trim()
       .slice(0, 120);
@@ -572,31 +749,34 @@ exports.postWidgetChatSend = async (req, res) => {
         status: "open",
         unreadByAdmin: true,
         unreadByClient: false,
+        clientTypingUntil: null,
         lastMessageAt: now,
         messages: [
           {
             senderRole: "user",
             senderName,
             body: encryptedBody,
-            attachmentFilename: "",
+            attachmentFilename: uploadedFile,
             createdAt: now,
           },
         ],
       });
     } else {
       if (String(ticket.user) !== String(req.user._id)) {
+        if (uploadedFile) void deleteFromBunnyStorage(uploadedFile);
         return res.status(403).json({ success: false, message: "Forbidden." });
       }
       ticket.messages.push({
         senderRole: "user",
         senderName,
         body: encryptedBody,
-        attachmentFilename: "",
+        attachmentFilename: uploadedFile,
         createdAt: now,
       });
       ticket.status = "open";
       ticket.unreadByAdmin = true;
       ticket.unreadByClient = false;
+      ticket.clientTypingUntil = null;
       ticket.lastMessageAt = now;
       await ticket.save();
     }
@@ -653,6 +833,7 @@ exports.postWidgetChatSend = async (req, res) => {
       message: serializeTicketMessage(ticket._id, savedMsg, false),
     });
   } catch (error) {
+    if (uploadedFile) void deleteFromBunnyStorage(uploadedFile);
     console.error("[Widget Chat Send Error]", error.message);
     return res.status(500).json({
       success: false,
@@ -753,6 +934,7 @@ exports.getClientTicketAttachment = async (req, res, next) => {
 
 exports.getAdminSupport = async (req, res, next) => {
   try {
+    touchUserPresence(req.user._id);
     const rawStatus = String(req.query?.status || "all").trim().toLowerCase();
     const statusFilter = ["open", "answered", "resolved", "closed"].includes(rawStatus)
       ? rawStatus
@@ -762,7 +944,7 @@ exports.getAdminSupport = async (req, res, next) => {
     const [tickets, openCount, unreadCount, answeredCount, resolvedCount, closedCount] =
       await Promise.all([
         SupportTicket.find(filter)
-          .populate("user", "fullName email clientUid")
+          .populate("user", "fullName email clientUid lastActiveAt")
           .sort({ unreadByAdmin: -1, lastMessageAt: -1 })
           .limit(120)
           .lean(),
@@ -774,6 +956,19 @@ exports.getAdminSupport = async (req, res, next) => {
       ]);
 
     decryptTicketMessagesLean(tickets);
+    tickets.forEach((t) => {
+      const owner = t && t.user ? t.user : null;
+      const pres = computePresence(owner && owner.lastActiveAt);
+      t.clientOnline = pres.online;
+      t.clientLastSeenFormatted = pres.lastSeenFormatted;
+      t.clientTyping = isTypingActive(t && t.clientTypingUntil);
+      const msgs = Array.isArray(t && t.messages) ? t.messages : [];
+      const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+      t.lastPreview = lastMsg ? String(lastMsg.body || "").slice(0, 72) : "No messages yet";
+      t.unreadCount = t && t.unreadByAdmin
+        ? Math.max(1, msgs.filter((m) => m && m.senderRole === "user").slice(-5).length)
+        : 0;
+    });
 
     const successMessage = cleanOptionalText(req.query?.success, 200, false) || null;
     const errorMessage = cleanOptionalText(req.query?.error, 200, false) || null;
@@ -801,6 +996,73 @@ exports.getAdminSupport = async (req, res, next) => {
   }
 };
 
+exports.getAdminSupportThreads = async (req, res) => {
+  try {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    touchUserPresence(req.user._id);
+
+    const [tickets, openCount, unreadCount, answeredCount, resolvedCount, closedCount] =
+      await Promise.all([
+        SupportTicket.find({})
+          .populate("user", "fullName email clientUid lastActiveAt")
+          .sort({ unreadByAdmin: -1, lastMessageAt: -1 })
+          .limit(100)
+          .select("_id ticketCode user category subject status unreadByAdmin clientTypingUntil lastMessageAt messages")
+          .lean(),
+        SupportTicket.countDocuments({ status: "open" }),
+        SupportTicket.countDocuments({ unreadByAdmin: true }),
+        SupportTicket.countDocuments({ status: "answered" }),
+        SupportTicket.countDocuments({ status: "resolved" }),
+        SupportTicket.countDocuments({ status: "closed" }),
+      ]);
+
+    const threads = tickets.map((t) => {
+      const owner = t && t.user ? t.user : {};
+      const pres = computePresence(owner.lastActiveAt);
+      const msgs = Array.isArray(t.messages) ? t.messages : [];
+      const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+      const preview = lastMsg
+        ? SupportTicket.decryptMessageBody(lastMsg.body || "").slice(0, 72)
+        : "No messages yet";
+      return {
+        id: String(t._id),
+        ticketCode: String(t.ticketCode || ""),
+        subject: String(t.subject || "Support"),
+        category: String(t.category || "general"),
+        categoryLabel: CATEGORY_LABELS[t.category] || "General",
+        status: String(t.status || "open"),
+        unreadByAdmin: Boolean(t.unreadByAdmin),
+        lastMessageAt: t.lastMessageAt ? new Date(t.lastMessageAt).toISOString() : "",
+        lastMessageFormatted: formatPortalDateTime(t.lastMessageAt),
+        preview,
+        clientId: owner._id ? String(owner._id) : "",
+        clientName: String(owner.fullName || owner.email || "Unknown Client"),
+        clientUid: String(owner.clientUid || ""),
+        clientOnline: pres.online,
+        clientLastSeenFormatted: pres.lastSeenFormatted,
+        clientTyping: isTypingActive(t.clientTypingUntil),
+        messageCount: msgs.length,
+      };
+    });
+
+    return res.json({
+      success: true,
+      unreadTotal: unreadCount,
+      counts: {
+        open: openCount,
+        answered: answeredCount,
+        resolved: resolvedCount,
+        closed: closedCount,
+        all: openCount + answeredCount + resolvedCount + closedCount,
+      },
+      threads,
+    });
+  } catch (err) {
+    console.error("[Admin Support Threads Error]", err.message);
+    return res.status(500).json({ success: false, message: "Unable to load threads." });
+  }
+};
+
 exports.getAdminTicketMessages = async (req, res, next) => {
   try {
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
@@ -809,13 +1071,25 @@ exports.getAdminTicketMessages = async (req, res, next) => {
       return res.status(400).json({ success: false, message: "Invalid ticket ID." });
     }
 
+    touchUserPresence(req.user._id);
+
     const ticket = await SupportTicket.findById(idCheck.value)
-      .select("_id ticketCode status messages")
+      .populate("user", "fullName email clientUid lastActiveAt")
+      .select("_id ticketCode subject status user unreadByAdmin clientTypingUntil messages")
       .lean();
     if (!ticket) {
       return res.status(404).json({ success: false, message: "Support ticket not found." });
     }
 
+    if (ticket.unreadByAdmin) {
+      void SupportTicket.updateOne(
+        { _id: ticket._id },
+        { $set: { unreadByAdmin: false } }
+      ).catch(() => {});
+    }
+
+    const owner = ticket.user || {};
+    const pres = computePresence(owner.lastActiveAt);
     const messages = (ticket.messages || []).map((m) =>
       serializeTicketMessage(ticket._id, m, true)
     );
@@ -823,11 +1097,36 @@ exports.getAdminTicketMessages = async (req, res, next) => {
       success: true,
       ticketId: String(ticket._id),
       ticketCode: String(ticket.ticketCode || ""),
+      subject: String(ticket.subject || "Support"),
       status: String(ticket.status || "open"),
+      clientId: owner._id ? String(owner._id) : "",
+      clientName: String(owner.fullName || owner.email || "Unknown Client"),
+      clientUid: String(owner.clientUid || ""),
+      peerOnline: pres.online,
+      peerLastSeenFormatted: pres.lastSeenFormatted,
+      peerTyping: isTypingActive(ticket.clientTypingUntil),
       messages,
     });
   } catch (error) {
     return next(error);
+  }
+};
+
+exports.postAdminTyping = async (req, res) => {
+  try {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    const idCheck = validateObjectIdStrict(req.params?.id);
+    if (!idCheck.valid) {
+      return res.status(400).json({ success: false, message: "Invalid ticket ID." });
+    }
+    touchUserPresence(req.user._id);
+    await SupportTicket.updateOne(
+      { _id: idCheck.value },
+      { $set: { adminTypingUntil: new Date(Date.now() + TYPING_TTL_MS) } }
+    );
+    return res.json({ success: true });
+  } catch {
+    return res.status(500).json({ success: false });
   }
 };
 
@@ -845,14 +1144,23 @@ exports.postAdminReplyTicket = async (req, res, next) => {
       return sendErr(400, "Invalid ticket ID");
     }
 
-    const bodyCheck = sanitizeStrictText(req.body?.body, {
-      min: 1,
-      max: 2000,
-      label: "Reply",
-      required: true,
-    });
-    if (!bodyCheck.valid) {
-      return sendErr(400, bodyCheck.error || "Please enter a reply.");
+    const rawBody = typeof req.body?.body === "string" ? req.body.body.trim() : "";
+    let cleanBody = "";
+    if (rawBody) {
+      const bodyCheck = sanitizeStrictText(rawBody, {
+        min: 1,
+        max: 2000,
+        label: "Reply",
+        required: true,
+      });
+      if (!bodyCheck.valid) {
+        return sendErr(400, bodyCheck.error || "Please enter a reply.");
+      }
+      cleanBody = bodyCheck.value;
+    } else if (req.file) {
+      cleanBody = "Screenshot attached";
+    } else {
+      return sendErr(400, "Please enter a message or attach a screenshot.");
     }
 
     const ticket = await SupportTicket.findById(idCheck.value).populate(
@@ -864,9 +1172,20 @@ exports.postAdminReplyTicket = async (req, res, next) => {
     }
 
     if (req.file) {
-      uploadedFile = await safeUploadAttachment(req.file);
+      try {
+        uploadedFile = await safeUploadScreenshot(req.file);
+      } catch (uploadErr) {
+        return sendErr(
+          uploadErr && uploadErr.status === 400 ? 400 : 502,
+          uploadErr && uploadErr.status === 400
+            ? SCREENSHOT_ERROR_MSG
+            : "Unable to upload screenshot right now."
+        );
+      }
     }
 
+    touchUserPresence(req.user._id);
+    const bodyCheck = { value: cleanBody };
     const adminName = String(req.user.fullName || "Support Team").trim().slice(0, 120);
     const now = new Date();
     ticket.messages.push({
@@ -879,6 +1198,7 @@ exports.postAdminReplyTicket = async (req, res, next) => {
     ticket.status = "answered";
     ticket.unreadByAdmin = false;
     ticket.unreadByClient = true;
+    ticket.adminTypingUntil = null;
     ticket.lastMessageAt = now;
     await ticket.save();
 
@@ -997,10 +1317,16 @@ exports.postAdminCloseTicket = async (req, res, next) => {
       }),
     ]);
 
+    if (wantsJsonResponse(req)) {
+      return res.json({ success: true, status: "closed", ticketId: String(ticket._id) });
+    }
     return res.redirect(
       `/admin/support?success=${encodeURIComponent(`Ticket ${ticket.ticketCode} closed.`)}#item-${encodeURIComponent(ticket.ticketCode)}`
     );
   } catch (error) {
+    if (wantsJsonResponse(req)) {
+      return res.status(500).json({ success: false, message: "Unable to close ticket." });
+    }
     return next(error);
   }
 };
@@ -1087,10 +1413,16 @@ exports.postAdminResolveTicket = async (req, res, next) => {
       }),
     ]);
 
+    if (wantsJsonResponse(req)) {
+      return res.json({ success: true, status: "resolved", ticketId: String(ticket._id) });
+    }
     return res.redirect(
       `/admin/support?success=${encodeURIComponent(`Ticket ${ticket.ticketCode} marked as resolved.`)}#item-${encodeURIComponent(ticket.ticketCode)}`
     );
   } catch (error) {
+    if (wantsJsonResponse(req)) {
+      return res.status(500).json({ success: false, message: "Unable to resolve ticket." });
+    }
     return next(error);
   }
 };

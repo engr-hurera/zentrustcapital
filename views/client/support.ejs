@@ -63,8 +63,9 @@
     </div>
 
     <div class="form-group">
-      <label class="form-label" for="ticketAttachment">Screenshot / Attachment (Optional · JPG, PNG, WEBP, PDF · Max 5MB)</label>
-      <input id="ticketAttachment" name="attachment" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" class="form-input">
+      <label class="form-label" for="ticketAttachment">Screenshot Only (Optional · PNG, JPG, WEBP · Max 5MB)</label>
+      <input id="ticketAttachment" name="attachment" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" class="form-input js-screenshot-input">
+      <div class="cm-chat-error js-ticket-file-error" role="alert" hidden></div>
     </div>
 
     <button type="submit" class="btn-primary">Submit Support Ticket</button>
@@ -113,8 +114,21 @@
 
           <div class="ps-ticket-body">
             <div class="ps-ticket-client-bar">
-              <span>Conversation · <strong class="ps-mono"><%= ticket.ticketCode %></strong></span>
+              <span class="ps-client-presence-wrap">
+                <span class="cm-presence-dot<%= (typeof supportPresence !== 'undefined' && supportPresence && supportPresence.online) ? ' is-online' : '' %> js-peer-dot" aria-hidden="true"></span>
+                <span class="js-peer-presence"><%= (typeof supportPresence !== 'undefined' && supportPresence && supportPresence.online) ? 'Support Online' : ((typeof supportPresence !== 'undefined' && supportPresence && supportPresence.lastSeenFormatted) ? supportPresence.lastSeenFormatted : 'Support Team') %></span>
+                <span class="ps-inbox-sep">·</span>
+                <strong class="ps-mono"><%= ticket.ticketCode %></strong>
+              </span>
               <div class="ps-ticket-head-actions">
+                <button
+                  type="button"
+                  class="cm-chat-icon-btn js-chat-mute-toggle"
+                  aria-label="Toggle notification chime"
+                  title="Mute / Unmute chime"
+                >
+                  <i class="fa fa-volume-up" aria-hidden="true"></i>
+                </button>
                 <% if (ticket.status !== 'resolved' && ticket.status !== 'closed') { %>
                   <form action="/portal/support/<%= encodeURIComponent(ticket._id) %>/resolve" method="POST" style="margin:0;" class="js-ticket-resolve-form">
                     <button type="submit" class="mini-btn ok">Mark Resolved</button>
@@ -132,6 +146,7 @@
                   const _attUrl = msg.attachmentFilename
                     ? `/portal/support/attachment/${encodeURIComponent(ticket._id)}/${encodeURIComponent(msg.attachmentFilename)}`
                     : '';
+                  const _isImg = _attUrl && /\.(png|jpe?g|webp)$/i.test(msg.attachmentFilename);
                 %>
                 <div class="ps-msg-bubble ps-chat-bubble <%= _isAdmin ? 'ps-msg-bubble--admin ps-chat-bubble--theirs' : 'ps-msg-bubble--user ps-chat-bubble--mine' %>" data-msg-id="<%= msg._id || '' %>">
                   <div class="ps-msg-meta">
@@ -141,16 +156,31 @@
                   <p class="ps-msg-text"><%= msg.body %></p>
                   <% if (_attUrl) { %>
                     <div class="ps-msg-att">
-                      <a
-                        href="<%= _attUrl %>"
-                        class="ps-doc-chip js-proof-preview"
-                        data-proof-url="<%= _attUrl %>"
-                        data-proof-title="Attachment — <%= ticket.ticketCode %>"
-                      >View Attachment</a>
+                      <% if (_isImg) { %>
+                        <a
+                          href="<%= _attUrl %>"
+                          class="cm-chat-thumb-link js-proof-preview"
+                          data-proof-url="<%= _attUrl %>"
+                          data-proof-title="Screenshot — <%= ticket.ticketCode %>"
+                        >
+                          <img src="<%= _attUrl %>" alt="Screenshot attachment" class="cm-chat-thumb" loading="lazy">
+                        </a>
+                      <% } else { %>
+                        <a
+                          href="<%= _attUrl %>"
+                          class="ps-doc-chip js-proof-preview"
+                          data-proof-url="<%= _attUrl %>"
+                          data-proof-title="Attachment — <%= ticket.ticketCode %>"
+                        >View Attachment</a>
+                      <% } %>
                     </div>
                   <% } %>
                 </div>
               <% }) %>
+            </div>
+            <div class="cm-chat-typing-bar js-chat-typing" hidden>
+              <span class="cm-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+              <span>Support is typing…</span>
             </div>
 
             <% if (ticket.status !== 'closed') { %>
@@ -161,15 +191,13 @@
                     id="reply-<%= ticket._id %>"
                     name="body"
                     rows="2"
-                    minlength="1"
                     maxlength="2000"
                     class="form-input js-chat-input"
-                    placeholder="Type a message and press Enter..."
-                    required
+                    placeholder="Type a message or attach a screenshot…"
                   ></textarea>
                 </div>
                 <div class="ps-ticket-reply-footer">
-                  <input type="file" name="attachment" accept=".jpg,.jpeg,.png,.webp,.pdf" class="form-input" style="max-width:300px;" aria-label="Optional reply attachment">
+                  <input type="file" name="attachment" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" class="form-input js-screenshot-input" style="max-width:300px;" aria-label="Optional PNG, JPG, or WEBP screenshot">
                   <button type="submit" class="btn-primary">Send Reply</button>
                 </div>
               </form>

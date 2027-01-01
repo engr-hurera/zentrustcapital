@@ -1917,6 +1917,12 @@ exports.getLiveStateApi = async (req, res, next) => {
       return res.status(401).json({ success: false, message: "Authentication required." });
     }
 
+    // Keep live online/last-seen presence fresh across portal pages
+    void User.updateOne(
+      { _id: userId },
+      { $set: { lastActiveAt: new Date() } }
+    ).catch(() => {});
+
     const toTs = (doc) => {
       const val = doc && (doc.updatedAt || doc.createdAt || doc.assignedAt);
       if (!val) return 0;

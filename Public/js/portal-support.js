@@ -5,54 +5,228 @@
   window.__cmSupportWidgetInit = true;
 
   const CHAT_POLL_MS = 1500;
-  const pageRoot = document.querySelector("[data-support-role]");
-  if (pageRoot) {
+  const THREADS_POLL_OPEN_MS = 4000;
+  const THREADS_POLL_BG_MS = 6000;
+  const TYPING_PING_INTERVAL_MS = 2500;
+  const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
+  const ALLOWED_SCREENSHOT_MIMES = new Set(["image/png", "image/jpeg", "image/webp"]);
+  const ALLOWED_SCREENSHOT_EXT_RE = /\.(png|jpe?g|webp)$/i;
+  const SCREENSHOT_ERR_MSG = "Only PNG, JPG, or WEBP screenshots up to 5MB are allowed.";
+  const MUTE_KEY = "cm_chat_muted_v1";
 
-  const viewerRole = pageRoot.getAttribute("data-support-role") === "admin" ? "admin" : "user";
-  const inFlightThreads = new Set();
+  // ============================================================
+  // SHARED HELPERS (STRICTLY XSS-SAFE, ZERO innerHTML)
+  // ============================================================
 
-  function buildMessageBubble(msg, ticketCode) {
+  function isMuted() {
+    try {
+      return window.localStorage.getItem(MUTE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+
+  function setMuted(val) {
+    try {
+      window.localStorage.setItem(MUTE_KEY, val ? "1" : "0");
+    } catch {
+      // ignore storage restrictions
+    }
+    syncMuteButtons();
+  }
+
+  function syncMuteButtons() {
+    const muted = isMuted();
+    document.querySelectorAll(".js-chat-mute-toggle").forEach((btn) => {
+      btn.setAttribute("aria-pressed", muted ? "true" : "false");
+      btn.setAttribute("title", muted ? "Unmute notification chime" : "Mute notification chime");
+      const icon = btn.querySelector("i");
+      if (icon) {
+        icon.className = muted ? "fa fa-volume-off" : "fa fa-volume-up";
+      }
+      btn.classList.toggle("is-muted", muted);
+    });
+  }
+
+  let _audioCtx = null;
+  function playChatChime() {
+    if (isMuted()) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!_audioCtx) _audioCtx = new AudioCtx();
+      if (_audioCtx.state === "suspended") {
+        _audioCtx.resume().catch(() => {});
+      }
+      const now = _audioCtx.currentTime;
+      const osc = _audioCtx.createOscillator();
+      const gain = _audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(784, now);
+      osc.frequency.exponentialRampToValueAtTime(1046, now + 0.11);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.08, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.connect(gain);
+      gain.connect(_audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    } catch {
+      // browser autoplay policy may suppress audio until interaction
+    }
+  }
+
+  function getOrCreateToastStack() {
+    let stack = document.getElementById("cmChatToastStack");
+    if (!stack) {
+      stack = document.createElement("div");
+      stack.id = "cmChatToastStack";
+      stack.className = "cm-chat-toast-stack";
+      stack.setAttribute("aria-live", "polite");
+      document.body.appendChild(stack);
+    }
+    return stack;
+  }
+
+  function showChatToast(title, body) {
+    const stack = getOrCreateToastStack();
+    const toast = document.createElement("div");
+    toast.className = "cm-chat-toast";
+    toast.setAttribute("role", "status");
+
+    const titleEl = document.createElement("strong");
+    titleEl.textContent = String(title || "New message");
+    const bodyEl = document.createElement("span");
+    bodyEl.textContent = String(body || "").slice(0, 96);
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "cm-chat-toast-close";
+    closeBtn.setAttribute("aria-label", "Dismiss notification");
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", () => toast.remove());
+
+    const textWrap = document.createElement("div");
+    textWrap.className = "cm-chat-toast-text";
+    textWrap.append(titleEl, bodyEl);
+    toast.append(textWrap, closeBtn);
+    stack.appendChild(toast);
+
+    setTimeout(() => {
+      if (toast.parentNode) toast.remove();
+    }, 4500);
+  }
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest(".js-chat-mute-toggle");
+    if (!btn) return;
+    e.preventDefault();
+    setMuted(!isMuted());
+  });
+  syncMuteButtons();
+
+  function validateScreenshotFile(file) {
+    if (!file) return { valid: true, file: null };
+    const mime = String(file.type || "").toLowerCase();
+    const name = String(file.name || "");
+    if (!ALLOWED_SCREENSHOT_MIMES.has(mime) || !ALLOWED_SCREENSHOT_EXT_RE.test(name)) {
+      return { valid: false, error: SCREENSHOT_ERR_MSG };
+    }
+    if (typeof file.size !== "number" || file.size <= 0 || file.size > MAX_SCREENSHOT_BYTES) {
+      return { valid: false, error: SCREENSHOT_ERR_MSG };
+    }
+    return { valid: true, file };
+  }
+
+  function scrollToBottom(el, smooth) {
+    if (!el) return;
+    try {
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior: smooth ? "smooth" : "auto",
+      });
+    } catch {
+      el.scrollTop = el.scrollHeight;
+    }
+  }
+
+  function isNearBottom(el, px) {
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < (px || 120);
+  }
+
+  function isSafeInternalUrl(url) {
+    return typeof url === "string" && /^\/(?!\/)/.test(url.trim());
+  }
+
+  function buildMessageBubble(msg, viewerRole, ticketCode, compact) {
     const isMine = msg.senderRole === viewerRole;
     const bubble = document.createElement("div");
-    bubble.className =
-      "ps-msg-bubble ps-chat-bubble " +
-      (isMine ? "ps-chat-bubble--mine" : "ps-chat-bubble--theirs") +
-      (msg.senderRole === "admin" ? " ps-msg-bubble--admin" : " ps-msg-bubble--user");
-    if (msg.id) bubble.setAttribute("data-msg-id", String(msg.id));
+    if (compact) {
+      bubble.className = "cm-chat-msg " + (isMine ? "is-mine" : "is-theirs");
+      if (msg.id) bubble.setAttribute("data-wmsg-id", String(msg.id));
+      if (msg.tempId) bubble.setAttribute("data-wmsg-temp", String(msg.tempId));
+    } else {
+      bubble.className =
+        "ps-msg-bubble ps-chat-bubble " +
+        (isMine ? "ps-chat-bubble--mine" : "ps-chat-bubble--theirs") +
+        (msg.senderRole === "admin" ? " ps-msg-bubble--admin" : " ps-msg-bubble--user");
+      if (msg.id) bubble.setAttribute("data-msg-id", String(msg.id));
+    }
 
     const meta = document.createElement("div");
-    meta.className = "ps-msg-meta";
+    meta.className = compact ? "cm-chat-msg-meta" : "ps-msg-meta";
 
     const nameEl = document.createElement("strong");
     if (isMine) {
-      nameEl.textContent = viewerRole === "admin" ? `${msg.senderName || "Support Team"} (You)` : "You";
+      nameEl.textContent = viewerRole === "admin" ? `${msg.senderName || "Support"} (You)` : "You";
     } else if (msg.senderRole === "admin") {
-      nameEl.textContent = `${msg.senderName || "Support Team"} · Support Team`;
+      nameEl.textContent = compact
+        ? String(msg.senderName || "Support Team")
+        : `${msg.senderName || "Support Team"} · Support Team`;
     } else {
-      nameEl.textContent = msg.senderName || "Client";
+      nameEl.textContent = String(msg.senderName || "Client");
     }
 
     const timeEl = document.createElement("span");
-    timeEl.className = "ps-mono ps-time-cell";
-    timeEl.textContent = String(msg.createdAtFormatted || "");
+    if (!compact) timeEl.className = "ps-mono ps-time-cell";
+    timeEl.textContent = String(msg.createdAtFormatted || "Just now");
 
     meta.append(nameEl, timeEl);
     bubble.appendChild(meta);
 
-    const textEl = document.createElement("p");
-    textEl.className = "ps-msg-text";
-    textEl.textContent = String(msg.body || "");
-    bubble.appendChild(textEl);
+    const bodyText = String(msg.body || "");
+    if (bodyText) {
+      const textEl = document.createElement("p");
+      textEl.className = compact ? "cm-chat-msg-text" : "ps-msg-text";
+      textEl.textContent = bodyText;
+      bubble.appendChild(textEl);
+    }
 
-    if (msg.attachmentUrl) {
+    if (msg.attachmentUrl && isSafeInternalUrl(msg.attachmentUrl)) {
       const attWrap = document.createElement("div");
-      attWrap.className = "ps-msg-att";
+      attWrap.className = compact ? "cm-chat-msg-att" : "ps-msg-att";
+      const isImg =
+        msg.attachmentIsImage === true ||
+        /\.(png|jpe?g|webp)(\?|$)/i.test(String(msg.attachmentUrl));
       const link = document.createElement("a");
       link.href = msg.attachmentUrl;
-      link.className = "ps-doc-chip js-proof-preview";
+      link.className = isImg ? "cm-chat-thumb-link js-proof-preview" : "ps-doc-chip js-proof-preview";
       link.setAttribute("data-proof-url", msg.attachmentUrl);
-      link.setAttribute("data-proof-title", `Attachment — ${ticketCode || "Ticket"}`);
-      link.textContent = "View Attachment";
+      link.setAttribute(
+        "data-proof-title",
+        `${isImg ? "Screenshot" : "Attachment"} — ${ticketCode || "Support"}`
+      );
+      if (isImg) {
+        const img = document.createElement("img");
+        img.src = msg.attachmentUrl;
+        img.alt = "Screenshot attachment";
+        img.className = "cm-chat-thumb";
+        img.loading = "lazy";
+        link.appendChild(img);
+      } else {
+        link.textContent = "View Attachment";
+      }
       attWrap.appendChild(link);
       bubble.appendChild(attWrap);
     }
@@ -60,483 +234,1369 @@
     return bubble;
   }
 
-  function scrollThreadToBottom(threadEl, smooth) {
-    if (!threadEl) return;
-    try {
-      threadEl.scrollTo({
-        top: threadEl.scrollHeight,
-        behavior: smooth ? "smooth" : "auto",
-      });
-    } catch {
-      threadEl.scrollTop = threadEl.scrollHeight;
-    }
-  }
-
-  function updateCardStatus(card, nextStatus) {
-    if (!card || !nextStatus) return;
-    const pill = card.querySelector(".js-ticket-status-pill");
-    if (pill) {
-      pill.textContent = nextStatus === "resolved" ? "RESOLVED" : nextStatus;
-      pill.classList.remove("status-approved", "status-pending", "status-disabled", "status-resolved");
-      pill.classList.add(
-        nextStatus === "resolved"
-          ? "status-resolved"
-          : nextStatus === "answered"
-            ? "status-approved"
-            : nextStatus === "closed"
-              ? "status-disabled"
-              : "status-pending"
-      );
-    }
-    if (nextStatus === "resolved" || nextStatus === "closed") {
-      const resolveForm = card.querySelector(".js-ticket-resolve-form");
-      if (resolveForm) resolveForm.hidden = true;
-    }
-    if (nextStatus === "closed" && viewerRole === "user") {
-      const form = card.querySelector(".js-chat-reply-form");
-      if (form) form.hidden = true;
-      let closedNote = card.querySelector(".js-chat-closed-note");
-      if (!closedNote) {
-        closedNote = document.createElement("div");
-        closedNote.className = "ps-ticket-closed-note js-chat-closed-note";
-        closedNote.textContent =
-          "This ticket is closed. Open a new ticket above if you need additional assistance.";
-        card.querySelector(".ps-ticket-body")?.appendChild(closedNote);
-      }
-    }
-  }
-
-  function showInlineChatError(form, text) {
-    let errEl = form.querySelector(".js-chat-error");
-    if (!text) {
-      if (errEl) errEl.remove();
-      return;
-    }
-    if (!errEl) {
-      errEl = document.createElement("div");
-      errEl.className = "ps-chat-error js-chat-error";
-      errEl.setAttribute("role", "alert");
-      form.appendChild(errEl);
-    }
-    errEl.textContent = text;
-  }
-
-  function appendMessageIfMissing(card, msg) {
-    const threadEl = card.querySelector(".js-chat-thread");
-    if (!threadEl || !msg) return false;
-    if (msg.id) {
-      const existing = Array.from(threadEl.querySelectorAll("[data-msg-id]")).some(
-        (node) => node.getAttribute("data-msg-id") === String(msg.id)
-      );
-      if (existing) return false;
-    }
-    const ticketCode = card.getAttribute("data-ticket-code") || "";
-    const bubble = buildMessageBubble(msg, ticketCode);
-    threadEl.appendChild(bubble);
-    return true;
-  }
-
-  async function pollOpenThread(card) {
-    if (document.hidden || !card || !card.open) return;
-    const ticketId = card.getAttribute("data-ticket-id") || "";
-    const messagesUrl = card.getAttribute("data-messages-url") || "";
-    if (!ticketId || !messagesUrl || inFlightThreads.has(ticketId)) return;
-
-    inFlightThreads.add(ticketId);
-    try {
-      const res = await fetch(messagesUrl, {
-        method: "GET",
+  function makeTypingSender(getUrl) {
+    let lastPing = 0;
+    return function ping() {
+      const url = typeof getUrl === "function" ? getUrl() : getUrl;
+      if (!url) return;
+      const now = Date.now();
+      if (now - lastPing < TYPING_PING_INTERVAL_MS) return;
+      lastPing = now;
+      fetch(url, {
+        method: "POST",
         credentials: "same-origin",
-        headers: { Accept: "application/json" },
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!data || !data.success || !Array.isArray(data.messages)) return;
+        headers: { Accept: "application/json", "X-Requested-With": "fetch" },
+      }).catch(() => {});
+    };
+  }
 
-      const threadEl = card.querySelector(".js-chat-thread");
-      if (!threadEl) return;
-      const wasNearBottom =
-        threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight < 120;
-
-      let added = false;
-      data.messages.forEach((msg) => {
-        if (appendMessageIfMissing(card, msg)) added = true;
-      });
-      if (data.status) updateCardStatus(card, data.status);
-
-      if (added) {
-        card.classList.remove("is-unread");
-        const unreadDot = card.querySelector(".js-ticket-unread-dot");
-        if (unreadDot) unreadDot.remove();
-        if (wasNearBottom) scrollThreadToBottom(threadEl, true);
-      }
-    } catch {
-      // Transient network errors ignored until next 1.5s poll cycle
-    } finally {
-      inFlightThreads.delete(ticketId);
+  function bindScreenshotPicker({ fileInput, attachBtn, chipEl, nameEl, removeBtn, onError }) {
+    function clearSelection() {
+      if (fileInput) fileInput.value = "";
+      if (chipEl) chipEl.hidden = true;
+      if (nameEl) nameEl.textContent = "";
     }
+    if (attachBtn && fileInput) {
+      attachBtn.addEventListener("click", () => fileInput.click());
+    }
+    if (removeBtn) {
+      removeBtn.addEventListener("click", () => {
+        clearSelection();
+        if (onError) onError("");
+      });
+    }
+    if (fileInput) {
+      fileInput.addEventListener("change", () => {
+        const picked = fileInput.files && fileInput.files[0];
+        if (!picked) {
+          clearSelection();
+          return;
+        }
+        const check = validateScreenshotFile(picked);
+        if (!check.valid) {
+          clearSelection();
+          if (onError) onError(check.error);
+          return;
+        }
+        if (onError) onError("");
+        if (nameEl) nameEl.textContent = picked.name;
+        if (chipEl) chipEl.hidden = false;
+      });
+    }
+    return { clearSelection };
   }
 
-  function pollAllOpenThreads() {
-    if (document.hidden) return;
-    document.querySelectorAll("details.ps-ticket-card[open]").forEach((card) => {
-      void pollOpenThread(card);
+  // Global pre-validation for standard file inputs (.js-screenshot-input)
+  document.querySelectorAll(".js-screenshot-input").forEach((inp) => {
+    inp.addEventListener("change", () => {
+      const picked = inp.files && inp.files[0];
+      const form = inp.closest("form");
+      let errEl = form ? form.querySelector(".js-ticket-file-error, .js-chat-error") : null;
+      if (!picked) {
+        if (errEl) {
+          errEl.textContent = "";
+          errEl.hidden = true;
+        }
+        return;
+      }
+      const check = validateScreenshotFile(picked);
+      if (!check.valid) {
+        inp.value = "";
+        if (!errEl && form) {
+          errEl = document.createElement("div");
+          errEl.className = "cm-chat-error js-chat-error";
+          errEl.setAttribute("role", "alert");
+          form.appendChild(errEl);
+        }
+        if (errEl) {
+          errEl.textContent = check.error;
+          errEl.hidden = false;
+        }
+      } else if (errEl) {
+        errEl.textContent = "";
+        errEl.hidden = true;
+      }
     });
+  });
+
+  function applyStatusPill(pillEl, status) {
+    if (!pillEl || !status) return;
+    pillEl.textContent = status === "resolved" ? "RESOLVED" : status;
+    pillEl.classList.remove("status-approved", "status-pending", "status-disabled", "status-resolved");
+    pillEl.classList.add(
+      status === "resolved"
+        ? "status-resolved"
+        : status === "answered"
+          ? "status-approved"
+          : status === "closed"
+            ? "status-disabled"
+            : "status-pending"
+    );
   }
 
-  // Wire reply forms for instant zero-reload send + Enter-to-send
-  document.querySelectorAll(".js-chat-reply-form").forEach((form) => {
-    const card = form.closest("details.ps-ticket-card");
-    const textarea = form.querySelector(".js-chat-input");
-    const submitBtn = form.querySelector('button[type="submit"]');
-    const fileInput = form.querySelector('input[type="file"]');
+  // ============================================================
+  // 1. CLIENT SUPPORT DESK (/portal/support)
+  // ============================================================
+  const clientDeskRoot = document.querySelector('[data-support-role="user"]');
+  if (clientDeskRoot) {
+    const inFlight = new Set();
 
-    if (textarea) {
-      textarea.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-          e.preventDefault();
-          if (typeof form.requestSubmit === "function") {
-            form.requestSubmit();
-          } else {
-            form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    function showInlineError(form, text) {
+      let errEl = form.querySelector(".js-chat-error");
+      if (!text) {
+        if (errEl) {
+          errEl.textContent = "";
+          errEl.hidden = true;
+        }
+        return;
+      }
+      if (!errEl) {
+        errEl = document.createElement("div");
+        errEl.className = "ps-chat-error js-chat-error";
+        errEl.setAttribute("role", "alert");
+        form.appendChild(errEl);
+      }
+      errEl.textContent = text;
+      errEl.hidden = false;
+    }
+
+    function appendIfMissing(card, msg) {
+      const threadEl = card.querySelector(".js-chat-thread");
+      if (!threadEl || !msg) return false;
+      if (msg.id) {
+        const exists = Array.from(threadEl.querySelectorAll("[data-msg-id]")).some(
+          (n) => n.getAttribute("data-msg-id") === String(msg.id)
+        );
+        if (exists) return false;
+      }
+      const ticketCode = card.getAttribute("data-ticket-code") || "";
+      threadEl.appendChild(buildMessageBubble(msg, "user", ticketCode, false));
+      return true;
+    }
+
+    async function pollClientCard(card, initial) {
+      if (document.hidden || !card || !card.open) return;
+      const ticketId = card.getAttribute("data-ticket-id") || "";
+      const url = card.getAttribute("data-messages-url") || "";
+      if (!ticketId || !url || inFlight.has(ticketId)) return;
+
+      inFlight.add(ticketId);
+      try {
+        const res = await fetch(url, {
+          method: "GET",
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (!data || !data.success || !Array.isArray(data.messages)) return;
+
+        const dot = card.querySelector(".js-peer-dot");
+        const pres = card.querySelector(".js-peer-presence");
+        if (dot) dot.classList.toggle("is-online", Boolean(data.peerOnline));
+        if (pres) {
+          pres.textContent = data.peerOnline
+            ? "Support Online"
+            : String(data.peerLastSeenFormatted || "Offline");
+        }
+        const typingEl = card.querySelector(".js-chat-typing");
+        if (typingEl) typingEl.hidden = !data.peerTyping;
+
+        const threadEl = card.querySelector(".js-chat-thread");
+        const nearBot = isNearBottom(threadEl, 120);
+        let addedIncoming = null;
+        let added = false;
+        data.messages.forEach((m) => {
+          if (appendIfMissing(card, m)) {
+            added = true;
+            if (!initial && m.senderRole === "admin") addedIncoming = m;
+          }
+        });
+        if (data.status) {
+          applyStatusPill(card.querySelector(".js-ticket-status-pill"), data.status);
+          if (data.status === "closed") {
+            const form = card.querySelector(".js-chat-reply-form");
+            if (form) form.hidden = true;
+          }
+        }
+        if (added && nearBot) scrollToBottom(threadEl, true);
+        if (addedIncoming) {
+          playChatChime();
+          showChatToast("Support Reply", addedIncoming.body || "New screenshot received");
+        }
+      } catch {
+        // retry on next interval
+      } finally {
+        inFlight.delete(ticketId);
+      }
+    }
+
+    document.querySelectorAll("details.ps-ticket-card").forEach((card) => {
+      const ticketId = card.getAttribute("data-ticket-id") || "";
+      const threadEl = card.querySelector(".js-chat-thread");
+      if (card.open) {
+        scrollToBottom(threadEl, false);
+        void pollClientCard(card, true);
+      }
+      card.addEventListener("toggle", () => {
+        if (card.open) {
+          scrollToBottom(threadEl, false);
+          void pollClientCard(card, true);
+        }
+      });
+
+      const form = card.querySelector(".js-chat-reply-form");
+      if (!form) return;
+      const textarea = form.querySelector(".js-chat-input");
+      const fileInput = form.querySelector('input[type="file"]');
+      const submitBtn = form.querySelector('button[type="submit"]');
+      const pingTyping = makeTypingSender(
+        ticketId ? `/portal/support/${encodeURIComponent(ticketId)}/typing` : ""
+      );
+
+      if (textarea) {
+        textarea.addEventListener("input", () => {
+          if (String(textarea.value || "").trim()) pingTyping();
+        });
+        textarea.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+            e.preventDefault();
+            if (typeof form.requestSubmit === "function") form.requestSubmit();
+            else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+          }
+        });
+      }
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const bodyText = textarea ? String(textarea.value || "").trim() : "";
+        const pickedFile = fileInput && fileInput.files ? fileInput.files[0] : null;
+        if (pickedFile) {
+          const check = validateScreenshotFile(pickedFile);
+          if (!check.valid) {
+            fileInput.value = "";
+            showInlineError(form, check.error);
+            return;
+          }
+        }
+        if (!bodyText && !pickedFile) {
+          showInlineError(form, "Please type a message or attach a screenshot.");
+          if (textarea) textarea.focus();
+          return;
+        }
+        showInlineError(form, "");
+        const origText = submitBtn ? submitBtn.textContent : "";
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Sending…";
+        }
+        try {
+          const fd = new FormData(form);
+          const res = await fetch(form.action, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { Accept: "application/json", "X-Requested-With": "fetch" },
+            body: fd,
+          });
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data || !data.success || !data.message) {
+            showInlineError(form, (data && data.message) || "Unable to send reply.");
+            return;
+          }
+          appendIfMissing(card, data.message);
+          if (data.status) applyStatusPill(card.querySelector(".js-ticket-status-pill"), data.status);
+          scrollToBottom(threadEl, true);
+          if (textarea) {
+            textarea.value = "";
+            textarea.focus();
+          }
+          if (fileInput) fileInput.value = "";
+        } catch {
+          showInlineError(form, "Network error while sending. Please try again.");
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = origText;
           }
         }
       });
-    }
-
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (!textarea) return;
-      const bodyText = String(textarea.value || "").trim();
-      if (!bodyText) {
-        showInlineChatError(form, "Please type a message before sending.");
-        textarea.focus();
-        return;
-      }
-
-      showInlineChatError(form, "");
-      const originalBtnText = submitBtn ? submitBtn.textContent : "";
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = "Sending…";
-      }
-
-      try {
-        const formData = new FormData(form);
-        const res = await fetch(form.action, {
-          method: "POST",
-          credentials: "same-origin",
-          headers: {
-            Accept: "application/json",
-            "X-Requested-With": "fetch",
-          },
-          body: formData,
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data || !data.success || !data.message) {
-          showInlineChatError(
-            form,
-            (data && data.message) || "Could not send reply. Please try again."
-          );
-          return;
-        }
-
-        if (card) {
-          appendMessageIfMissing(card, data.message);
-          if (data.status) updateCardStatus(card, data.status);
-          const unreadDot = card.querySelector(".js-ticket-unread-dot");
-          if (unreadDot) unreadDot.remove();
-          card.classList.remove("is-unread");
-          const threadEl = card.querySelector(".js-chat-thread");
-          scrollThreadToBottom(threadEl, true);
-        }
-
-        textarea.value = "";
-        if (fileInput) fileInput.value = "";
-        textarea.focus();
-      } catch {
-        showInlineChatError(form, "Network error while sending. Please try again.");
-      } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = originalBtnText;
-        }
-      }
     });
-  });
 
-  // Auto-scroll open conversations on load and when toggled open
-  document.querySelectorAll("details.ps-ticket-card").forEach((card) => {
-    const threadEl = card.querySelector(".js-chat-thread");
-    if (card.open) scrollThreadToBottom(threadEl, false);
-    card.addEventListener("toggle", () => {
-      if (card.open) {
-        scrollThreadToBottom(threadEl, false);
-        void pollOpenThread(card);
-      }
-    });
-  });
-
-  // Live 1.5-second polling while a conversation thread is open
-  setInterval(pollAllOpenThreads, CHAT_POLL_MS);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) pollAllOpenThreads();
-  });
-  window.addEventListener("focus", () => {
-    if (!document.hidden) pollAllOpenThreads();
-  });
-  }
-
-  // ============================================================
-  // FLOATING LIVE CHAT WIDGET (PUBLIC + CLIENT PORTAL)
-  // ============================================================
-  const widget = document.getElementById("cmLiveChatWidget");
-  if (!widget) return;
-
-  const isAuth = widget.getAttribute("data-chat-auth") === "1";
-  const fab = document.getElementById("cmLiveChatFab");
-  const pill = document.getElementById("cmLiveChatPill");
-  const drawer = document.getElementById("cmLiveChatDrawer");
-  const closeBtn = document.getElementById("cmLiveChatClose");
-  const threadEl = document.getElementById("cmLiveChatThread");
-  const errorEl = document.getElementById("cmLiveChatError");
-  const form = document.getElementById("cmLiveChatForm");
-  const input = document.getElementById("cmLiveChatInput");
-  const sendBtn = document.getElementById("cmLiveChatSend");
-  const subEl = document.getElementById("cmLiveChatSub");
-
-  let isOpen = false;
-  let pollTimer = null;
-  let isPolling = false;
-  let activeTicketCode = "";
-  let tempCounter = 0;
-
-  function showWidgetError(msg) {
-    if (!errorEl) return;
-    if (!msg) {
-      errorEl.hidden = true;
-      errorEl.textContent = "";
-      return;
-    }
-    errorEl.textContent = String(msg);
-    errorEl.hidden = false;
-  }
-
-  function scrollWidgetBottom(smooth) {
-    if (!threadEl) return;
-    try {
-      threadEl.scrollTo({
-        top: threadEl.scrollHeight,
-        behavior: smooth ? "smooth" : "auto",
+    setInterval(() => {
+      if (document.hidden) return;
+      document.querySelectorAll("details.ps-ticket-card[open]").forEach((card) => {
+        void pollClientCard(card, false);
       });
-    } catch {
-      threadEl.scrollTop = threadEl.scrollHeight;
-    }
-  }
-
-  function buildWidgetBubble(msg) {
-    const isMine = msg.senderRole !== "admin";
-    const wrap = document.createElement("div");
-    wrap.className = "cm-chat-msg " + (isMine ? "is-mine" : "is-theirs");
-    if (msg.id) wrap.setAttribute("data-wmsg-id", String(msg.id));
-    if (msg.tempId) wrap.setAttribute("data-wmsg-temp", String(msg.tempId));
-
-    const meta = document.createElement("div");
-    meta.className = "cm-chat-msg-meta";
-    const sender = document.createElement("strong");
-    sender.textContent = isMine ? "You" : `${msg.senderName || "Support Team"}`;
-    const time = document.createElement("span");
-    time.textContent = String(msg.createdAtFormatted || "Just now");
-    meta.append(sender, time);
-
-    const text = document.createElement("p");
-    text.className = "cm-chat-msg-text";
-    text.textContent = String(msg.body || "");
-
-    wrap.append(meta, text);
-    return wrap;
-  }
-
-  function appendWidgetMsg(msg) {
-    if (!threadEl || !msg) return false;
-    if (msg.id) {
-      const exists = Array.from(threadEl.querySelectorAll("[data-wmsg-id]")).some(
-        (el) => el.getAttribute("data-wmsg-id") === String(msg.id)
-      );
-      if (exists) return false;
-    }
-    const bubble = buildWidgetBubble(msg);
-    threadEl.appendChild(bubble);
-    return true;
-  }
-
-  async function fetchWidgetThread() {
-    if (!isAuth || !isOpen || document.hidden || isPolling) return;
-    isPolling = true;
-    try {
-      const res = await fetch("/portal/api/widget-chat", {
-        method: "GET",
-        credentials: "same-origin",
-        headers: { Accept: "application/json" },
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const data = await res.json().catch(() => null);
-      if (!data || !data.success || !Array.isArray(data.messages)) return;
-
-      if (data.ticketCode && data.ticketCode !== activeTicketCode) {
-        activeTicketCode = data.ticketCode;
-        if (subEl) subEl.textContent = `Ticket ${data.ticketCode} · Encrypted live chat`;
-      }
-
-      const wasNearBottom =
-        threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight < 100;
-      let added = false;
-      data.messages.forEach((m) => {
-        if (appendWidgetMsg(m)) added = true;
-      });
-      if (added && wasNearBottom) {
-        scrollWidgetBottom(true);
-      }
-    } catch {
-      // Retry silently on next 1.5s poll cycle
-    } finally {
-      isPolling = false;
-    }
-  }
-
-  function startWidgetPolling() {
-    if (!isAuth || pollTimer) return;
-    void fetchWidgetThread();
-    pollTimer = setInterval(() => {
-      void fetchWidgetThread();
     }, CHAT_POLL_MS);
   }
 
-  function stopWidgetPolling() {
-    if (pollTimer) {
-      clearInterval(pollTimer);
-      pollTimer = null;
-    }
-  }
+  // ============================================================
+  // 2. ADMIN TWO-PANE SPLIT INBOX (/admin/support)
+  // ============================================================
+  const splitInbox = document.getElementById("adminSplitInbox");
+  if (splitInbox) {
+    const threadListEl = document.getElementById("inboxThreadList");
+    const searchInput = document.getElementById("inboxSearchInput");
+    const filterTabs = Array.from(splitInbox.querySelectorAll("[data-inbox-filter]"));
+    const mainPane = document.getElementById("inboxMainPane");
+    const msgThreadEl = document.getElementById("inboxMessageThread");
+    const peerDot = document.getElementById("inboxPeerDot");
+    const peerNameEl = document.getElementById("inboxPeerName");
+    const peerUidEl = document.getElementById("inboxPeerUid");
+    const peerPresEl = document.getElementById("inboxPeerPresence");
+    const ticketCodeEl = document.getElementById("inboxTicketCode");
+    const statusPillEl = document.getElementById("inboxStatusPill");
+    const subjectEl = document.getElementById("inboxSubject");
+    const inspectBtn = document.getElementById("inboxInspectClientBtn");
+    const resolveForm = document.getElementById("inboxResolveForm");
+    const closeForm = document.getElementById("inboxCloseForm");
+    const typingBar = document.getElementById("inboxTypingBar");
+    const errorBar = document.getElementById("inboxErrorBar");
+    const replyForm = document.getElementById("inboxReplyForm");
+    const replyInput = document.getElementById("inboxReplyInput");
+    const sendBtn = document.getElementById("inboxSendBtn");
+    const fileInput = document.getElementById("inboxFileInput");
+    const attachBtn = document.getElementById("inboxAttachBtn");
+    const fileChip = document.getElementById("inboxFileChip");
+    const fileNameEl = document.getElementById("inboxFileName");
+    const fileRemoveBtn = document.getElementById("inboxFileRemove");
 
-  function setDrawerOpen(nextOpen) {
-    isOpen = Boolean(nextOpen);
-    widget.classList.toggle("is-open", isOpen);
-    if (drawer) drawer.hidden = !isOpen;
-    if (fab) fab.setAttribute("aria-expanded", isOpen ? "true" : "false");
-    if (pill) pill.setAttribute("aria-expanded", isOpen ? "true" : "false");
-    if (isOpen) {
-      showWidgetError("");
-      if (isAuth) {
-        startWidgetPolling();
-        scrollWidgetBottom(false);
-        if (input) setTimeout(() => input.focus(), 40);
+    let activeFilter = splitInbox.getAttribute("data-default-filter") || "all";
+    let activeTicketId = splitInbox.getAttribute("data-initial-ticket-id") || "";
+    let activeTicketCode = ticketCodeEl ? ticketCodeEl.textContent : "";
+    let threadsCache = [];
+    let isPollingActive = false;
+    let isPollingThreads = false;
+    const knownMsgCountByTicket = new Map();
+
+    function showInboxError(msg) {
+      if (!errorBar) return;
+      if (!msg) {
+        errorBar.hidden = true;
+        errorBar.textContent = "";
+        return;
       }
-    } else {
-      stopWidgetPolling();
+      errorBar.textContent = String(msg);
+      errorBar.hidden = false;
     }
-  }
 
-  if (fab) {
-    fab.addEventListener("click", () => setDrawerOpen(!isOpen));
-  }
-  if (pill) {
-    pill.addEventListener("click", () => setDrawerOpen(!isOpen));
-  }
-  if (closeBtn) {
-    closeBtn.addEventListener("click", () => setDrawerOpen(false));
-  }
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && isOpen) setDrawerOpen(false);
-  });
-
-  if (isAuth && form && input) {
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-        e.preventDefault();
-        if (typeof form.requestSubmit === "function") {
-          form.requestSubmit();
-        } else {
-          form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
-        }
-      }
+    const inboxPicker = bindScreenshotPicker({
+      fileInput,
+      attachBtn,
+      chipEl: fileChip,
+      nameEl: fileNameEl,
+      removeBtn: fileRemoveBtn,
+      onError: showInboxError,
     });
 
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const bodyText = String(input.value || "").trim();
-      if (!bodyText) {
-        showWidgetError("Please type a message before sending.");
-        input.focus();
+    const pingAdminTyping = makeTypingSender(() =>
+      activeTicketId ? `/admin/support/${encodeURIComponent(activeTicketId)}/typing` : ""
+    );
+
+    function renderThreadList() {
+      if (!threadListEl) return;
+      const query = String((searchInput && searchInput.value) || "").trim().toLowerCase();
+      const filtered = threadsCache.filter((t) => {
+        if (activeFilter !== "all" && t.status !== activeFilter) return false;
+        if (!query) return true;
+        return (
+          String(t.clientName || "").toLowerCase().includes(query) ||
+          String(t.clientUid || "").toLowerCase().includes(query) ||
+          String(t.ticketCode || "").toLowerCase().includes(query) ||
+          String(t.subject || "").toLowerCase().includes(query)
+        );
+      });
+
+      threadListEl.textContent = "";
+      if (filtered.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "ps-inbox-empty-list";
+        empty.textContent = "No conversations match this filter.";
+        threadListEl.appendChild(empty);
         return;
       }
 
-      showWidgetError("");
-      const tempId = `tmp-${Date.now()}-${++tempCounter}`;
-      const optimisticBubble = buildWidgetBubble({
-        tempId,
-        senderRole: "user",
-        senderName: "You",
-        body: bodyText,
-        createdAtFormatted: "Sending…",
+      filtered.forEach((t) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className =
+          "ps-inbox-thread-item" +
+          (t.id === activeTicketId ? " is-active" : "") +
+          (t.unreadByAdmin ? " is-unread" : "");
+        btn.setAttribute("data-ticket-id", t.id);
+
+        const top = document.createElement("div");
+        top.className = "ps-inbox-item-top";
+        const nameWrap = document.createElement("span");
+        nameWrap.className = "ps-inbox-item-name";
+        const dot = document.createElement("span");
+        dot.className = "cm-presence-dot" + (t.clientOnline ? " is-online" : "");
+        const nm = document.createElement("span");
+        nm.textContent = t.clientName || "Client";
+        nameWrap.append(dot, nm);
+        top.appendChild(nameWrap);
+
+        if (t.unreadByAdmin) {
+          const pill = document.createElement("span");
+          pill.className = "ps-inbox-unread-pill";
+          pill.textContent = "NEW";
+          top.appendChild(pill);
+        }
+
+        const meta = document.createElement("div");
+        meta.className = "ps-inbox-item-meta";
+        const uid = document.createElement("span");
+        uid.className = "ps-mono";
+        uid.textContent = t.clientUid ? `UID ${t.clientUid}` : t.ticketCode;
+        const st = document.createElement("span");
+        st.className = `ps-inbox-status-dot ps-inbox-status-dot--${t.status}`;
+        st.textContent = t.status;
+        meta.append(uid, st);
+
+        const prev = document.createElement("div");
+        prev.className = "ps-inbox-item-preview" + (t.clientTyping ? " is-typing" : "");
+        prev.textContent = t.clientTyping ? "Client is typing…" : t.preview || "No messages yet";
+
+        const time = document.createElement("div");
+        time.className = "ps-inbox-item-time ps-mono";
+        time.textContent = t.lastMessageFormatted || "—";
+
+        btn.append(top, meta, prev, time);
+        btn.addEventListener("click", () => selectTicket(t.id, t));
+        threadListEl.appendChild(btn);
       });
-      threadEl.appendChild(optimisticBubble);
-      scrollWidgetBottom(true);
+    }
 
-      input.value = "";
-      input.focus();
-      if (sendBtn) sendBtn.disabled = true;
+    function updateTabCounts(counts) {
+      if (!counts) return;
+      ["open", "answered", "resolved", "all"].forEach((key) => {
+        const el = splitInbox.querySelector(`[data-count-key="${key}"]`);
+        if (el && typeof counts[key] === "number") el.textContent = String(counts[key]);
+      });
+    }
 
+    function populateActiveHeader(meta) {
+      if (peerDot) peerDot.classList.toggle("is-online", Boolean(meta.peerOnline));
+      if (peerNameEl) peerNameEl.textContent = String(meta.clientName || "Client");
+      if (peerUidEl) peerUidEl.textContent = meta.clientUid ? `UID ${meta.clientUid}` : "";
+      if (ticketCodeEl) ticketCodeEl.textContent = String(meta.ticketCode || "");
+      if (subjectEl) subjectEl.textContent = String(meta.subject || "Support");
+      if (peerPresEl) {
+        peerPresEl.textContent = meta.peerOnline
+          ? "Online"
+          : String(meta.peerLastSeenFormatted || "Offline");
+        peerPresEl.classList.toggle("is-online", Boolean(meta.peerOnline));
+      }
+      applyStatusPill(statusPillEl, meta.status);
+      if (inspectBtn) {
+        if (meta.clientId) {
+          inspectBtn.href = `/admin/clients/${encodeURIComponent(meta.clientId)}`;
+          inspectBtn.hidden = false;
+        } else {
+          inspectBtn.hidden = true;
+        }
+      }
+      if (resolveForm) {
+        resolveForm.action = `/admin/support/${encodeURIComponent(meta.ticketId || activeTicketId)}/resolve`;
+        resolveForm.hidden = meta.status === "resolved" || meta.status === "closed";
+      }
+      if (closeForm) {
+        closeForm.action = `/admin/support/${encodeURIComponent(meta.ticketId || activeTicketId)}/close`;
+        closeForm.hidden = meta.status === "closed";
+      }
+      if (replyForm) {
+        replyForm.action = `/admin/support/${encodeURIComponent(meta.ticketId || activeTicketId)}/reply`;
+      }
+    }
+
+    function renderAllMessages(messages, ticketCode) {
+      if (!msgThreadEl) return;
+      msgThreadEl.textContent = "";
+      messages.forEach((m) => {
+        msgThreadEl.appendChild(buildMessageBubble(m, "admin", ticketCode, false));
+      });
+      scrollToBottom(msgThreadEl, false);
+    }
+
+    async function loadActiveTicket(ticketId, replaceAll, notifyOnNew) {
+      if (!ticketId || isPollingActive) return;
+      isPollingActive = true;
       try {
-        const res = await fetch("/portal/api/widget-chat/send", {
-          method: "POST",
+        const res = await fetch(`/admin/support/${encodeURIComponent(ticketId)}/messages`, {
+          method: "GET",
           credentials: "same-origin",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-            "X-Requested-With": "fetch",
-          },
-          body: JSON.stringify({ body: bodyText }),
+          headers: { Accept: "application/json" },
+          cache: "no-store",
         });
+        if (!res.ok) return;
         const data = await res.json().catch(() => null);
-        if (!res.ok || !data || !data.success || !data.message) {
-          optimisticBubble.remove();
-          input.value = bodyText;
-          showWidgetError(
-            (data && data.message) || "Could not send message. Please try again."
-          );
-          return;
-        }
+        if (!data || !data.success || ticketId !== activeTicketId) return;
 
-        if (data.ticketCode) {
-          activeTicketCode = data.ticketCode;
-          if (subEl) subEl.textContent = `Ticket ${data.ticketCode} · Encrypted live chat`;
-        }
+        activeTicketCode = data.ticketCode || activeTicketCode;
+        populateActiveHeader(data);
+        if (typingBar) typingBar.hidden = !data.peerTyping;
 
-        if (data.message.id) {
-          const alreadyExists = Array.from(
-            threadEl.querySelectorAll("[data-wmsg-id]")
-          ).some((el) => el.getAttribute("data-wmsg-id") === String(data.message.id));
-          if (alreadyExists) {
-            optimisticBubble.remove();
-          } else {
-            optimisticBubble.setAttribute("data-wmsg-id", String(data.message.id));
-            const timeNode = optimisticBubble.querySelector(".cm-chat-msg-meta span");
-            if (timeNode) {
-              timeNode.textContent = String(data.message.createdAtFormatted || "Sent");
+        if (replaceAll) {
+          renderAllMessages(data.messages || [], activeTicketCode);
+        } else if (msgThreadEl) {
+          const nearBot = isNearBottom(msgThreadEl, 120);
+          let incoming = null;
+          let added = false;
+          (data.messages || []).forEach((m) => {
+            const exists = m.id
+              ? Array.from(msgThreadEl.querySelectorAll("[data-msg-id]")).some(
+                  (el) => el.getAttribute("data-msg-id") === String(m.id)
+                )
+              : false;
+            if (!exists) {
+              msgThreadEl.appendChild(buildMessageBubble(m, "admin", activeTicketCode, false));
+              added = true;
+              if (notifyOnNew && m.senderRole === "user") incoming = m;
             }
+          });
+          if (added && nearBot) scrollToBottom(msgThreadEl, true);
+          if (incoming) {
+            playChatChime();
+            showChatToast(
+              `${data.clientName || "Client"} · ${activeTicketCode}`,
+              incoming.body || "New screenshot received"
+            );
           }
         }
-        scrollWidgetBottom(true);
+        knownMsgCountByTicket.set(ticketId, (data.messages || []).length);
       } catch {
-        optimisticBubble.remove();
-        input.value = bodyText;
-        showWidgetError("Network error. Please try again.");
+        // retry silently
       } finally {
-        if (sendBtn) sendBtn.disabled = false;
+        isPollingActive = false;
       }
+    }
+
+    function selectTicket(ticketId, metaHint) {
+      if (!ticketId) return;
+      activeTicketId = ticketId;
+      showInboxError("");
+      inboxPicker.clearSelection();
+      if (metaHint) {
+        metaHint.unreadByAdmin = false;
+        activeTicketCode = metaHint.ticketCode || "";
+        populateActiveHeader({
+          ticketId,
+          ticketCode: metaHint.ticketCode,
+          subject: metaHint.subject,
+          status: metaHint.status,
+          clientId: metaHint.clientId,
+          clientName: metaHint.clientName,
+          clientUid: metaHint.clientUid,
+          peerOnline: metaHint.clientOnline,
+          peerLastSeenFormatted: metaHint.clientLastSeenFormatted,
+        });
+      }
+      renderThreadList();
+      if (mainPane) mainPane.classList.add("is-mobile-open");
+      void loadActiveTicket(ticketId, true, false);
+    }
+
+    async function fetchThreads(initial) {
+      if (document.hidden || isPollingThreads) return;
+      isPollingThreads = true;
+      try {
+        const res = await fetch("/admin/api/support/threads", {
+          method: "GET",
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (!data || !data.success || !Array.isArray(data.threads)) return;
+
+        if (!initial) {
+          data.threads.forEach((t) => {
+            const prev = knownMsgCountByTicket.get(t.id);
+            if (typeof prev === "number" && t.messageCount > prev && t.id !== activeTicketId && t.unreadByAdmin) {
+              playChatChime();
+              showChatToast(`${t.clientName} (${t.ticketCode})`, t.preview || "New message");
+            }
+          });
+        }
+        data.threads.forEach((t) => {
+          knownMsgCountByTicket.set(t.id, t.messageCount);
+        });
+
+        threadsCache = data.threads;
+        updateTabCounts(data.counts);
+        renderThreadList();
+      } catch {
+        // retry silently
+      } finally {
+        isPollingThreads = false;
+      }
+    }
+
+    filterTabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        activeFilter = tab.getAttribute("data-inbox-filter") || "all";
+        filterTabs.forEach((t) => {
+          const active = t === tab;
+          t.classList.toggle("is-active", active);
+          t.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        renderThreadList();
+      });
     });
+
+    if (searchInput) {
+      searchInput.addEventListener("input", renderThreadList);
+    }
+
+    // Bind initial SSR buttons before first poll replaces them
+    if (threadListEl) {
+      threadListEl.querySelectorAll(".ps-inbox-thread-item").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const tid = btn.getAttribute("data-ticket-id") || "";
+          selectTicket(tid, {
+            ticketCode: btn.getAttribute("data-ticket-code") || "",
+            status: btn.getAttribute("data-status") || "open",
+            clientName: btn.getAttribute("data-client-name") || "",
+            clientUid: btn.getAttribute("data-client-uid") || "",
+            clientId: btn.getAttribute("data-client-id") || "",
+            clientOnline: btn.getAttribute("data-client-online") === "1",
+            clientLastSeenFormatted: btn.getAttribute("data-client-last-seen") || "Offline",
+            subject: btn.getAttribute("data-subject") || "",
+          });
+        });
+      });
+    }
+
+    if (replyInput && replyForm) {
+      replyInput.addEventListener("input", () => {
+        if (String(replyInput.value || "").trim()) pingAdminTyping();
+      });
+      replyInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          if (typeof replyForm.requestSubmit === "function") replyForm.requestSubmit();
+          else replyForm.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+        }
+      });
+
+      replyForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!activeTicketId) return;
+        const bodyText = String(replyInput.value || "").trim();
+        const pickedFile = fileInput && fileInput.files ? fileInput.files[0] : null;
+        if (pickedFile) {
+          const check = validateScreenshotFile(pickedFile);
+          if (!check.valid) {
+            inboxPicker.clearSelection();
+            showInboxError(check.error);
+            return;
+          }
+        }
+        if (!bodyText && !pickedFile) {
+          showInboxError("Please type a message or attach a screenshot.");
+          replyInput.focus();
+          return;
+        }
+        showInboxError("");
+        if (sendBtn) sendBtn.disabled = true;
+        try {
+          const fd = new FormData(replyForm);
+          const res = await fetch(replyForm.action, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { Accept: "application/json", "X-Requested-With": "fetch" },
+            body: fd,
+          });
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data || !data.success || !data.message) {
+            showInboxError((data && data.message) || "Unable to send reply.");
+            return;
+          }
+          if (msgThreadEl) {
+            msgThreadEl.appendChild(
+              buildMessageBubble(data.message, "admin", activeTicketCode, false)
+            );
+            scrollToBottom(msgThreadEl, true);
+          }
+          if (data.status) applyStatusPill(statusPillEl, data.status);
+          replyInput.value = "";
+          inboxPicker.clearSelection();
+          replyInput.focus();
+          void fetchThreads(true);
+        } catch {
+          showInboxError("Network error while sending reply.");
+        } finally {
+          if (sendBtn) sendBtn.disabled = false;
+        }
+      });
+    }
+
+    [resolveForm, closeForm].forEach((actForm) => {
+      if (!actForm) return;
+      actForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+          const res = await fetch(actForm.action, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { Accept: "application/json", "X-Requested-With": "fetch" },
+          });
+          const data = await res.json().catch(() => null);
+          if (res.ok && data && data.success) {
+            applyStatusPill(statusPillEl, data.status);
+            if (resolveForm) {
+              resolveForm.hidden = data.status === "resolved" || data.status === "closed";
+            }
+            if (closeForm) {
+              closeForm.hidden = data.status === "closed";
+            }
+            showChatToast(`Ticket ${activeTicketCode}`, `Marked as ${data.status}.`);
+            void fetchThreads(true);
+          }
+        } catch {
+          showInboxError("Unable to update ticket status right now.");
+        }
+      });
+    });
+
+    if (msgThreadEl) scrollToBottom(msgThreadEl, false);
+    void fetchThreads(true);
+    if (activeTicketId) void loadActiveTicket(activeTicketId, false, false);
+
+    setInterval(() => {
+      if (!document.hidden && activeTicketId) {
+        void loadActiveTicket(activeTicketId, false, true);
+      }
+    }, CHAT_POLL_MS);
+
+    setInterval(() => {
+      if (!document.hidden) void fetchThreads(false);
+    }, THREADS_POLL_OPEN_MS);
+  }
+
+  // ============================================================
+  // 3. FLOATING CLIENT LIVE CHAT WIDGET (PUBLIC + CLIENT PORTAL)
+  // ============================================================
+  const widget = document.getElementById("cmLiveChatWidget");
+  if (widget) {
+    const isAuth = widget.getAttribute("data-chat-auth") === "1";
+    const fab = document.getElementById("cmLiveChatFab");
+    const pill = document.getElementById("cmLiveChatPill");
+    const drawer = document.getElementById("cmLiveChatDrawer");
+    const closeBtn = document.getElementById("cmLiveChatClose");
+    const threadEl = document.getElementById("cmLiveChatThread");
+    const errorEl = document.getElementById("cmLiveChatError");
+    const form = document.getElementById("cmLiveChatForm");
+    const input = document.getElementById("cmLiveChatInput");
+    const sendBtn = document.getElementById("cmLiveChatSend");
+    const subEl = document.getElementById("cmLiveChatSub");
+    const presDot = document.getElementById("cmLiveChatPresenceDot");
+    const typingEl = document.getElementById("cmLiveChatTyping");
+    const fileInput = document.getElementById("cmLiveChatFile");
+    const attachBtn = document.getElementById("cmLiveChatAttachBtn");
+    const fileChip = document.getElementById("cmLiveChatFileChip");
+    const fileNameEl = document.getElementById("cmLiveChatFileName");
+    const fileRemoveBtn = document.getElementById("cmLiveChatFileRemove");
+
+    let isOpen = false;
+    let pollTimer = null;
+    let isPolling = false;
+    let initialLoadDone = false;
+    let activeTicketId = "";
+    let activeTicketCode = "";
+    let tempCounter = 0;
+
+    function showWidgetError(msg) {
+      if (!errorEl) return;
+      if (!msg) {
+        errorEl.hidden = true;
+        errorEl.textContent = "";
+        return;
+      }
+      errorEl.textContent = String(msg);
+      errorEl.hidden = false;
+    }
+
+    const widgetPicker = bindScreenshotPicker({
+      fileInput,
+      attachBtn,
+      chipEl: fileChip,
+      nameEl: fileNameEl,
+      removeBtn: fileRemoveBtn,
+      onError: showWidgetError,
+    });
+
+    const pingClientTyping = makeTypingSender(() =>
+      activeTicketId ? `/portal/support/${encodeURIComponent(activeTicketId)}/typing` : ""
+    );
+
+    function appendWidgetMsg(msg) {
+      if (!threadEl || !msg) return false;
+      if (msg.id) {
+        const exists = Array.from(threadEl.querySelectorAll("[data-wmsg-id]")).some(
+          (el) => el.getAttribute("data-wmsg-id") === String(msg.id)
+        );
+        if (exists) return false;
+      }
+      threadEl.appendChild(buildMessageBubble(msg, "user", activeTicketCode, true));
+      return true;
+    }
+
+    async function fetchWidgetThread() {
+      if (!isAuth || !isOpen || document.hidden || isPolling) return;
+      isPolling = true;
+      try {
+        const res = await fetch("/portal/api/widget-chat", {
+          method: "GET",
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (!data || !data.success || !Array.isArray(data.messages)) return;
+
+        if (data.ticketId) activeTicketId = data.ticketId;
+        if (data.ticketCode) activeTicketCode = data.ticketCode;
+        if (presDot) presDot.classList.toggle("is-online", Boolean(data.peerOnline));
+        if (subEl) {
+          const presenceText = data.peerOnline
+            ? "Online"
+            : String(data.peerLastSeenFormatted || "Offline");
+          subEl.textContent = activeTicketCode
+            ? `${presenceText} · ${activeTicketCode}`
+            : presenceText;
+        }
+        if (typingEl) typingEl.hidden = !data.peerTyping;
+
+        const nearBot = isNearBottom(threadEl, 100);
+        let added = false;
+        let incoming = null;
+        data.messages.forEach((m) => {
+          if (appendWidgetMsg(m)) {
+            added = true;
+            if (initialLoadDone && m.senderRole === "admin") incoming = m;
+          }
+        });
+        initialLoadDone = true;
+        if (added && nearBot) scrollToBottom(threadEl, true);
+        if (incoming) {
+          playChatChime();
+          showChatToast("Support Team", incoming.body || "New screenshot received");
+        }
+      } catch {
+        // retry silently
+      } finally {
+        isPolling = false;
+      }
+    }
+
+    function startPolling() {
+      if (!isAuth || pollTimer) return;
+      void fetchWidgetThread();
+      pollTimer = setInterval(() => void fetchWidgetThread(), CHAT_POLL_MS);
+    }
+
+    function stopPolling() {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
+
+    function setOpen(next) {
+      isOpen = Boolean(next);
+      widget.classList.toggle("is-open", isOpen);
+      if (drawer) drawer.hidden = !isOpen;
+      if (fab) fab.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      if (pill) pill.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      if (isOpen) {
+        showWidgetError("");
+        if (isAuth) {
+          startPolling();
+          scrollToBottom(threadEl, false);
+          if (input) setTimeout(() => input.focus(), 40);
+        }
+      } else {
+        stopPolling();
+      }
+    }
+
+    if (fab) fab.addEventListener("click", () => setOpen(!isOpen));
+    if (pill) pill.addEventListener("click", () => setOpen(!isOpen));
+    if (closeBtn) closeBtn.addEventListener("click", () => setOpen(false));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && isOpen) setOpen(false);
+    });
+
+    if (isAuth && form && input) {
+      input.addEventListener("input", () => {
+        if (String(input.value || "").trim()) pingClientTyping();
+      });
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          if (typeof form.requestSubmit === "function") form.requestSubmit();
+          else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+        }
+      });
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const bodyText = String(input.value || "").trim();
+        const pickedFile = fileInput && fileInput.files ? fileInput.files[0] : null;
+        if (pickedFile) {
+          const check = validateScreenshotFile(pickedFile);
+          if (!check.valid) {
+            widgetPicker.clearSelection();
+            showWidgetError(check.error);
+            return;
+          }
+        }
+        if (!bodyText && !pickedFile) {
+          showWidgetError("Please type a message or attach a screenshot.");
+          input.focus();
+          return;
+        }
+        showWidgetError("");
+        const tempId = `tmp-${Date.now()}-${++tempCounter}`;
+        const optimistic = buildMessageBubble(
+          {
+            tempId,
+            senderRole: "user",
+            senderName: "You",
+            body: bodyText || "Uploading screenshot…",
+            createdAtFormatted: "Sending…",
+          },
+          "user",
+          activeTicketCode,
+          true
+        );
+        threadEl.appendChild(optimistic);
+        scrollToBottom(threadEl, true);
+
+        input.value = "";
+        input.focus();
+        if (sendBtn) sendBtn.disabled = true;
+
+        try {
+          let fetchOpts;
+          if (pickedFile) {
+            const fd = new FormData();
+            if (bodyText) fd.append("body", bodyText);
+            fd.append("attachment", pickedFile);
+            fetchOpts = {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { Accept: "application/json", "X-Requested-With": "fetch" },
+              body: fd,
+            };
+          } else {
+            fetchOpts = {
+              method: "POST",
+              credentials: "same-origin",
+              headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+                "X-Requested-With": "fetch",
+              },
+              body: JSON.stringify({ body: bodyText }),
+            };
+          }
+
+          const res = await fetch("/portal/api/widget-chat/send", fetchOpts);
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data || !data.success || !data.message) {
+            optimistic.remove();
+            input.value = bodyText;
+            showWidgetError((data && data.message) || "Could not send message.");
+            return;
+          }
+          if (data.ticketId) activeTicketId = data.ticketId;
+          if (data.ticketCode) activeTicketCode = data.ticketCode;
+          widgetPicker.clearSelection();
+          optimistic.remove();
+          appendWidgetMsg(data.message);
+          scrollToBottom(threadEl, true);
+        } catch {
+          optimistic.remove();
+          input.value = bodyText;
+          showWidgetError("Network error. Please try again.");
+        } finally {
+          if (sendBtn) sendBtn.disabled = false;
+        }
+      });
+    }
+  }
+
+  // ============================================================
+  // 4. FLOATING ADMIN QUICK-CHAT DRAWER (/admin/*)
+  // ============================================================
+  const adminWidget = document.getElementById("cmAdminChatWidget");
+  if (adminWidget) {
+    const fab = document.getElementById("cmAdminChatFab");
+    const badgeEl = document.getElementById("cmAdminChatBadge");
+    const drawer = document.getElementById("cmAdminChatDrawer");
+    const closeBtn = document.getElementById("cmAdminChatClose");
+    const backBtn = document.getElementById("cmAdminChatBack");
+    const titleEl = document.getElementById("cmAdminChatTitle");
+    const subEl = document.getElementById("cmAdminChatSub");
+    const presDot = document.getElementById("cmAdminChatPresenceDot");
+    const listView = document.getElementById("cmAdminChatListView");
+    const convView = document.getElementById("cmAdminChatConvView");
+    const searchInput = document.getElementById("cmAdminChatSearch");
+    const listEl = document.getElementById("cmAdminChatThreadList");
+    const inspectLink = document.getElementById("cmAdminChatInspectLink");
+    const threadEl = document.getElementById("cmAdminChatThread");
+    const typingEl = document.getElementById("cmAdminChatTyping");
+    const errorEl = document.getElementById("cmAdminChatError");
+    const form = document.getElementById("cmAdminChatForm");
+    const input = document.getElementById("cmAdminChatInput");
+    const sendBtn = document.getElementById("cmAdminChatSend");
+    const fileInput = document.getElementById("cmAdminChatFile");
+    const attachBtn = document.getElementById("cmAdminChatAttachBtn");
+    const fileChip = document.getElementById("cmAdminChatFileChip");
+    const fileNameEl = document.getElementById("cmAdminChatFileName");
+    const fileRemoveBtn = document.getElementById("cmAdminChatFileRemove");
+
+    let isOpen = false;
+    let activeTicketId = "";
+    let activeTicketCode = "";
+    let threads = [];
+    let isPollingThreads = false;
+    let isPollingConv = false;
+    let convTimer = null;
+    let knownUnreadTotal = null;
+    const knownCounts = new Map();
+
+    function showAdminErr(msg) {
+      if (!errorEl) return;
+      if (!msg) {
+        errorEl.hidden = true;
+        errorEl.textContent = "";
+        return;
+      }
+      errorEl.textContent = String(msg);
+      errorEl.hidden = false;
+    }
+
+    const adminPicker = bindScreenshotPicker({
+      fileInput,
+      attachBtn,
+      chipEl: fileChip,
+      nameEl: fileNameEl,
+      removeBtn: fileRemoveBtn,
+      onError: showAdminErr,
+    });
+
+    const pingAdminQuickTyping = makeTypingSender(() =>
+      activeTicketId ? `/admin/support/${encodeURIComponent(activeTicketId)}/typing` : ""
+    );
+
+    function updateBadge(count) {
+      if (!badgeEl) return;
+      const n = Math.max(0, Number(count || 0));
+      badgeEl.textContent = n > 99 ? "99+" : String(n);
+      badgeEl.hidden = n <= 0;
+    }
+
+    function renderQuickThreads() {
+      if (!listEl) return;
+      const q = String((searchInput && searchInput.value) || "").trim().toLowerCase();
+      const filtered = threads.filter((t) => {
+        if (!q) return true;
+        return (
+          String(t.clientName || "").toLowerCase().includes(q) ||
+          String(t.clientUid || "").toLowerCase().includes(q) ||
+          String(t.ticketCode || "").toLowerCase().includes(q)
+        );
+      });
+      listEl.textContent = "";
+      if (filtered.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "cm-admin-empty";
+        empty.textContent = "No client conversations found.";
+        listEl.appendChild(empty);
+        return;
+      }
+      filtered.forEach((t) => {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "cm-admin-thread-row" + (t.unreadByAdmin ? " is-unread" : "");
+
+        const top = document.createElement("div");
+        top.className = "cm-admin-row-top";
+        const nmWrap = document.createElement("span");
+        nmWrap.className = "cm-admin-row-name";
+        const dot = document.createElement("span");
+        dot.className = "cm-presence-dot" + (t.clientOnline ? " is-online" : "");
+        const nm = document.createElement("span");
+        nm.textContent = t.clientName || "Client";
+        nmWrap.append(dot, nm);
+        top.appendChild(nmWrap);
+        if (t.unreadByAdmin) {
+          const pill = document.createElement("span");
+          pill.className = "ps-inbox-unread-pill";
+          pill.textContent = "NEW";
+          top.appendChild(pill);
+        }
+
+        const prev = document.createElement("div");
+        prev.className = "cm-admin-row-prev" + (t.clientTyping ? " is-typing" : "");
+        prev.textContent = t.clientTyping ? "Client is typing…" : t.preview || "No messages yet";
+
+        const meta = document.createElement("div");
+        meta.className = "cm-admin-row-meta";
+        meta.textContent = `${t.clientUid ? `UID ${t.clientUid} · ` : ""}${t.ticketCode}`;
+
+        row.append(top, prev, meta);
+        row.addEventListener("click", () => openConversation(t));
+        listEl.appendChild(row);
+      });
+    }
+
+    function showListView() {
+      activeTicketId = "";
+      activeTicketCode = "";
+      stopConvPolling();
+      showAdminErr("");
+      adminPicker.clearSelection();
+      if (backBtn) backBtn.hidden = true;
+      if (presDot) presDot.hidden = true;
+      if (titleEl) titleEl.textContent = "Admin Quick-Chat";
+      if (subEl) subEl.textContent = "Active client conversations";
+      if (listView) listView.hidden = false;
+      if (convView) convView.hidden = true;
+      renderQuickThreads();
+    }
+
+    function openConversation(t) {
+      activeTicketId = t.id;
+      activeTicketCode = t.ticketCode || "";
+      t.unreadByAdmin = false;
+      showAdminErr("");
+      adminPicker.clearSelection();
+      if (backBtn) backBtn.hidden = false;
+      if (presDot) {
+        presDot.hidden = false;
+        presDot.classList.toggle("is-online", Boolean(t.clientOnline));
+      }
+      if (titleEl) titleEl.textContent = t.clientName || "Client";
+      if (subEl) {
+        subEl.textContent = t.clientOnline
+          ? `Online · ${activeTicketCode}`
+          : `${t.clientLastSeenFormatted || "Offline"} · ${activeTicketCode}`;
+      }
+      if (inspectLink) {
+        if (t.clientId) {
+          inspectLink.href = `/admin/clients/${encodeURIComponent(t.clientId)}`;
+          inspectLink.hidden = false;
+        } else {
+          inspectLink.hidden = true;
+        }
+      }
+      if (listView) listView.hidden = true;
+      if (convView) convView.hidden = false;
+      if (threadEl) threadEl.textContent = "";
+      void fetchConvMessages(true);
+      startConvPolling();
+      if (input) setTimeout(() => input.focus(), 40);
+    }
+
+    async function fetchConvMessages(replaceAll) {
+      if (!isOpen || !activeTicketId || document.hidden || isPollingConv) return;
+      const tid = activeTicketId;
+      isPollingConv = true;
+      try {
+        const res = await fetch(`/admin/support/${encodeURIComponent(tid)}/messages`, {
+          method: "GET",
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (!data || !data.success || tid !== activeTicketId) return;
+
+        if (presDot) presDot.classList.toggle("is-online", Boolean(data.peerOnline));
+        if (subEl) {
+          subEl.textContent = data.peerOnline
+            ? `Online · ${data.ticketCode}`
+            : `${data.peerLastSeenFormatted || "Offline"} · ${data.ticketCode}`;
+        }
+        if (typingEl) typingEl.hidden = !data.peerTyping;
+
+        if (replaceAll && threadEl) {
+          threadEl.textContent = "";
+          (data.messages || []).forEach((m) => {
+            threadEl.appendChild(buildMessageBubble(m, "admin", data.ticketCode, true));
+          });
+          scrollToBottom(threadEl, false);
+        } else if (threadEl) {
+          const nearBot = isNearBottom(threadEl, 100);
+          let incoming = null;
+          let added = false;
+          (data.messages || []).forEach((m) => {
+            const exists = m.id
+              ? Array.from(threadEl.querySelectorAll("[data-wmsg-id]")).some(
+                  (el) => el.getAttribute("data-wmsg-id") === String(m.id)
+                )
+              : false;
+            if (!exists) {
+              threadEl.appendChild(buildMessageBubble(m, "admin", data.ticketCode, true));
+              added = true;
+              if (m.senderRole === "user") incoming = m;
+            }
+          });
+          if (added && nearBot) scrollToBottom(threadEl, true);
+          if (incoming) {
+            playChatChime();
+            showChatToast(data.clientName || "Client", incoming.body || "New screenshot received");
+          }
+        }
+        knownCounts.set(tid, (data.messages || []).length);
+      } catch {
+        // retry silently
+      } finally {
+        isPollingConv = false;
+      }
+    }
+
+    function startConvPolling() {
+      stopConvPolling();
+      convTimer = setInterval(() => void fetchConvMessages(false), CHAT_POLL_MS);
+    }
+
+    function stopConvPolling() {
+      if (convTimer) {
+        clearInterval(convTimer);
+        convTimer = null;
+      }
+    }
+
+    async function fetchAdminThreads(initial) {
+      if (document.hidden || isPollingThreads) return;
+      isPollingThreads = true;
+      try {
+        const res = await fetch("/admin/api/support/threads", {
+          method: "GET",
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (!data || !data.success || !Array.isArray(data.threads)) return;
+
+        const nextUnread = Number(data.unreadTotal || 0);
+        if (!initial && knownUnreadTotal !== null && nextUnread > knownUnreadTotal) {
+          const newest = data.threads.find((t) => t.unreadByAdmin);
+          if (newest && newest.id !== activeTicketId) {
+            playChatChime();
+            showChatToast(`${newest.clientName} · ${newest.ticketCode}`, newest.preview || "New message");
+          }
+        }
+        knownUnreadTotal = nextUnread;
+        updateBadge(nextUnread);
+        threads = data.threads;
+        if (isOpen && !activeTicketId) renderQuickThreads();
+      } catch {
+        // retry silently
+      } finally {
+        isPollingThreads = false;
+      }
+    }
+
+    function setAdminOpen(next) {
+      isOpen = Boolean(next);
+      adminWidget.classList.toggle("is-open", isOpen);
+      if (drawer) drawer.hidden = !isOpen;
+      if (fab) fab.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      if (isOpen) {
+        void fetchAdminThreads(true);
+        if (!activeTicketId) renderQuickThreads();
+      } else {
+        stopConvPolling();
+      }
+    }
+
+    if (fab) fab.addEventListener("click", () => setAdminOpen(!isOpen));
+    if (closeBtn) closeBtn.addEventListener("click", () => setAdminOpen(false));
+    if (backBtn) backBtn.addEventListener("click", showListView);
+    if (searchInput) searchInput.addEventListener("input", renderQuickThreads);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && isOpen) setAdminOpen(false);
+    });
+
+    if (form && input) {
+      input.addEventListener("input", () => {
+        if (String(input.value || "").trim()) pingAdminQuickTyping();
+      });
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          if (typeof form.requestSubmit === "function") form.requestSubmit();
+          else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+        }
+      });
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!activeTicketId) return;
+        const bodyText = String(input.value || "").trim();
+        const pickedFile = fileInput && fileInput.files ? fileInput.files[0] : null;
+        if (pickedFile) {
+          const check = validateScreenshotFile(pickedFile);
+          if (!check.valid) {
+            adminPicker.clearSelection();
+            showAdminErr(check.error);
+            return;
+          }
+        }
+        if (!bodyText && !pickedFile) {
+          showAdminErr("Please type a reply or attach a screenshot.");
+          input.focus();
+          return;
+        }
+        showAdminErr("");
+        if (sendBtn) sendBtn.disabled = true;
+        try {
+          const fd = new FormData();
+          if (bodyText) fd.append("body", bodyText);
+          if (pickedFile) fd.append("attachment", pickedFile);
+          const res = await fetch(`/admin/support/${encodeURIComponent(activeTicketId)}/reply`, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { Accept: "application/json", "X-Requested-With": "fetch" },
+            body: fd,
+          });
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data || !data.success || !data.message) {
+            showAdminErr((data && data.message) || "Unable to send reply.");
+            return;
+          }
+          if (threadEl) {
+            threadEl.appendChild(
+              buildMessageBubble(data.message, "admin", activeTicketCode, true)
+            );
+            scrollToBottom(threadEl, true);
+          }
+          input.value = "";
+          adminPicker.clearSelection();
+          input.focus();
+          void fetchAdminThreads(true);
+        } catch {
+          showAdminErr("Network error while sending reply.");
+        } finally {
+          if (sendBtn) sendBtn.disabled = false;
+        }
+      });
+    }
+
+    void fetchAdminThreads(true);
+    setInterval(() => {
+      if (!document.hidden) void fetchAdminThreads(false);
+    }, THREADS_POLL_BG_MS);
   }
 })();
