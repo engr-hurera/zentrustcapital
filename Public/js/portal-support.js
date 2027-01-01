@@ -1,9 +1,12 @@
 (function () {
   "use strict";
 
+  if (window.__cmSupportWidgetInit) return;
+  window.__cmSupportWidgetInit = true;
+
   const CHAT_POLL_MS = 1500;
   const pageRoot = document.querySelector("[data-support-role]");
-  if (!pageRoot) return;
+  if (pageRoot) {
 
   const viewerRole = pageRoot.getAttribute("data-support-role") === "admin" ? "admin" : "user";
   const inFlightThreads = new Set();
@@ -283,4 +286,257 @@
   window.addEventListener("focus", () => {
     if (!document.hidden) pollAllOpenThreads();
   });
+  }
+
+  // ============================================================
+  // FLOATING LIVE CHAT WIDGET (PUBLIC + CLIENT PORTAL)
+  // ============================================================
+  const widget = document.getElementById("cmLiveChatWidget");
+  if (!widget) return;
+
+  const isAuth = widget.getAttribute("data-chat-auth") === "1";
+  const fab = document.getElementById("cmLiveChatFab");
+  const pill = document.getElementById("cmLiveChatPill");
+  const drawer = document.getElementById("cmLiveChatDrawer");
+  const closeBtn = document.getElementById("cmLiveChatClose");
+  const threadEl = document.getElementById("cmLiveChatThread");
+  const errorEl = document.getElementById("cmLiveChatError");
+  const form = document.getElementById("cmLiveChatForm");
+  const input = document.getElementById("cmLiveChatInput");
+  const sendBtn = document.getElementById("cmLiveChatSend");
+  const subEl = document.getElementById("cmLiveChatSub");
+
+  let isOpen = false;
+  let pollTimer = null;
+  let isPolling = false;
+  let activeTicketCode = "";
+  let tempCounter = 0;
+
+  function showWidgetError(msg) {
+    if (!errorEl) return;
+    if (!msg) {
+      errorEl.hidden = true;
+      errorEl.textContent = "";
+      return;
+    }
+    errorEl.textContent = String(msg);
+    errorEl.hidden = false;
+  }
+
+  function scrollWidgetBottom(smooth) {
+    if (!threadEl) return;
+    try {
+      threadEl.scrollTo({
+        top: threadEl.scrollHeight,
+        behavior: smooth ? "smooth" : "auto",
+      });
+    } catch {
+      threadEl.scrollTop = threadEl.scrollHeight;
+    }
+  }
+
+  function buildWidgetBubble(msg) {
+    const isMine = msg.senderRole !== "admin";
+    const wrap = document.createElement("div");
+    wrap.className = "cm-chat-msg " + (isMine ? "is-mine" : "is-theirs");
+    if (msg.id) wrap.setAttribute("data-wmsg-id", String(msg.id));
+    if (msg.tempId) wrap.setAttribute("data-wmsg-temp", String(msg.tempId));
+
+    const meta = document.createElement("div");
+    meta.className = "cm-chat-msg-meta";
+    const sender = document.createElement("strong");
+    sender.textContent = isMine ? "You" : `${msg.senderName || "Support Team"}`;
+    const time = document.createElement("span");
+    time.textContent = String(msg.createdAtFormatted || "Just now");
+    meta.append(sender, time);
+
+    const text = document.createElement("p");
+    text.className = "cm-chat-msg-text";
+    text.textContent = String(msg.body || "");
+
+    wrap.append(meta, text);
+    return wrap;
+  }
+
+  function appendWidgetMsg(msg) {
+    if (!threadEl || !msg) return false;
+    if (msg.id) {
+      const exists = Array.from(threadEl.querySelectorAll("[data-wmsg-id]")).some(
+        (el) => el.getAttribute("data-wmsg-id") === String(msg.id)
+      );
+      if (exists) return false;
+    }
+    const bubble = buildWidgetBubble(msg);
+    threadEl.appendChild(bubble);
+    return true;
+  }
+
+  async function fetchWidgetThread() {
+    if (!isAuth || !isOpen || document.hidden || isPolling) return;
+    isPolling = true;
+    try {
+      const res = await fetch("/portal/api/widget-chat", {
+        method: "GET",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      if (!data || !data.success || !Array.isArray(data.messages)) return;
+
+      if (data.ticketCode && data.ticketCode !== activeTicketCode) {
+        activeTicketCode = data.ticketCode;
+        if (subEl) subEl.textContent = `Ticket ${data.ticketCode} · Encrypted live chat`;
+      }
+
+      const wasNearBottom =
+        threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight < 100;
+      let added = false;
+      data.messages.forEach((m) => {
+        if (appendWidgetMsg(m)) added = true;
+      });
+      if (added && wasNearBottom) {
+        scrollWidgetBottom(true);
+      }
+    } catch {
+      // Retry silently on next 1.5s poll cycle
+    } finally {
+      isPolling = false;
+    }
+  }
+
+  function startWidgetPolling() {
+    if (!isAuth || pollTimer) return;
+    void fetchWidgetThread();
+    pollTimer = setInterval(() => {
+      void fetchWidgetThread();
+    }, CHAT_POLL_MS);
+  }
+
+  function stopWidgetPolling() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  function setDrawerOpen(nextOpen) {
+    isOpen = Boolean(nextOpen);
+    widget.classList.toggle("is-open", isOpen);
+    if (drawer) drawer.hidden = !isOpen;
+    if (fab) fab.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    if (pill) pill.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    if (isOpen) {
+      showWidgetError("");
+      if (isAuth) {
+        startWidgetPolling();
+        scrollWidgetBottom(false);
+        if (input) setTimeout(() => input.focus(), 40);
+      }
+    } else {
+      stopWidgetPolling();
+    }
+  }
+
+  if (fab) {
+    fab.addEventListener("click", () => setDrawerOpen(!isOpen));
+  }
+  if (pill) {
+    pill.addEventListener("click", () => setDrawerOpen(!isOpen));
+  }
+  if (closeBtn) {
+    closeBtn.addEventListener("click", () => setDrawerOpen(false));
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && isOpen) setDrawerOpen(false);
+  });
+
+  if (isAuth && form && input) {
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        if (typeof form.requestSubmit === "function") {
+          form.requestSubmit();
+        } else {
+          form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+        }
+      }
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const bodyText = String(input.value || "").trim();
+      if (!bodyText) {
+        showWidgetError("Please type a message before sending.");
+        input.focus();
+        return;
+      }
+
+      showWidgetError("");
+      const tempId = `tmp-${Date.now()}-${++tempCounter}`;
+      const optimisticBubble = buildWidgetBubble({
+        tempId,
+        senderRole: "user",
+        senderName: "You",
+        body: bodyText,
+        createdAtFormatted: "Sending…",
+      });
+      threadEl.appendChild(optimisticBubble);
+      scrollWidgetBottom(true);
+
+      input.value = "";
+      input.focus();
+      if (sendBtn) sendBtn.disabled = true;
+
+      try {
+        const res = await fetch("/portal/api/widget-chat/send", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            "X-Requested-With": "fetch",
+          },
+          body: JSON.stringify({ body: bodyText }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || !data.success || !data.message) {
+          optimisticBubble.remove();
+          input.value = bodyText;
+          showWidgetError(
+            (data && data.message) || "Could not send message. Please try again."
+          );
+          return;
+        }
+
+        if (data.ticketCode) {
+          activeTicketCode = data.ticketCode;
+          if (subEl) subEl.textContent = `Ticket ${data.ticketCode} · Encrypted live chat`;
+        }
+
+        if (data.message.id) {
+          const alreadyExists = Array.from(
+            threadEl.querySelectorAll("[data-wmsg-id]")
+          ).some((el) => el.getAttribute("data-wmsg-id") === String(data.message.id));
+          if (alreadyExists) {
+            optimisticBubble.remove();
+          } else {
+            optimisticBubble.setAttribute("data-wmsg-id", String(data.message.id));
+            const timeNode = optimisticBubble.querySelector(".cm-chat-msg-meta span");
+            if (timeNode) {
+              timeNode.textContent = String(data.message.createdAtFormatted || "Sent");
+            }
+          }
+        }
+        scrollWidgetBottom(true);
+      } catch {
+        optimisticBubble.remove();
+        input.value = bodyText;
+        showWidgetError("Network error. Please try again.");
+      } finally {
+        if (sendBtn) sendBtn.disabled = false;
+      }
+    });
+  }
 })();

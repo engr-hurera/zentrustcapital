@@ -1,0 +1,120 @@
+<%
+  const _cwUser = (typeof portalUser !== 'undefined' && portalUser) || (typeof currentUser !== 'undefined' && currentUser) || (typeof user !== 'undefined' && user) || null;
+  const _cwRole = (typeof portalRole !== 'undefined' && portalRole) ? String(portalRole).toLowerCase() : (_cwUser && _cwUser.role ? String(_cwUser.role).toLowerCase() : '');
+  const _cwPage = (typeof currentPage !== 'undefined' && currentPage) ? String(currentPage).toLowerCase() : '';
+  const _cwPath = (typeof currentPath !== 'undefined' && currentPath) ? String(currentPath).toLowerCase() : '';
+  const _cwIsAdmin = _cwRole === 'admin' || _cwPage.startsWith('admin-') || _cwPath.startsWith('/admin');
+  const _cwSiteName = (typeof siteName !== 'undefined' && siteName) ? String(siteName).trim() : 'Cash Market';
+  const _cwDisplaySite = _cwSiteName || 'Cash Market';
+  const _cwIsClient = Boolean(!_cwIsAdmin && _cwUser && (_cwUser._id || _cwUser.id) && _cwRole !== 'admin');
+  const _cwClientName = _cwIsClient && _cwUser.fullName ? String(_cwUser.fullName).trim() : '';
+%>
+<% if (!_cwIsAdmin) { %>
+<div
+  class="cm-chat-widget"
+  id="cmLiveChatWidget"
+  data-chat-auth="<%= _cwIsClient ? '1' : '0' %>"
+  data-chat-site="<%= _cwDisplaySite %>"
+  data-chat-user-name="<%= _cwClientName %>"
+>
+  <!-- Floating Greeting Pill + Circular Launcher (stacked above WhatsApp) -->
+  <div class="cm-chat-launcher-row">
+    <button
+      type="button"
+      class="cm-chat-greeting-pill"
+      id="cmLiveChatPill"
+      aria-controls="cmLiveChatDrawer"
+      aria-expanded="false"
+    >
+      <span class="cm-chat-online-dot" aria-hidden="true"></span>
+      <span><%= _cwDisplaySite %> · How can I help you?</span>
+    </button>
+    <button
+      type="button"
+      class="cm-chat-fab"
+      id="cmLiveChatFab"
+      aria-label="Open <%= _cwDisplaySite %> Live Chat"
+      aria-controls="cmLiveChatDrawer"
+      aria-expanded="false"
+    >
+      <i class="fa fa-comments cm-chat-fab-open-icon" aria-hidden="true"></i>
+      <i class="fa fa-times cm-chat-fab-close-icon" aria-hidden="true"></i>
+    </button>
+  </div>
+
+  <!-- Floating Live Chat Drawer -->
+  <section
+    class="cm-chat-drawer"
+    id="cmLiveChatDrawer"
+    role="dialog"
+    aria-modal="false"
+    aria-label="<%= _cwDisplaySite %> Live Chat"
+    hidden
+  >
+    <header class="cm-chat-drawer-head">
+      <div class="cm-chat-head-info">
+        <div class="cm-chat-head-title">
+          <span class="cm-chat-online-dot" aria-hidden="true"></span>
+          <span><%= _cwDisplaySite %> Support</span>
+        </div>
+        <div class="cm-chat-head-sub" id="cmLiveChatSub">
+          <%= _cwIsClient ? 'Encrypted live chat · Replies in real time' : 'How can I help you today?' %>
+        </div>
+      </div>
+      <div class="cm-chat-head-actions">
+        <% if (_cwIsClient) { %>
+          <a href="/portal/support" class="cm-chat-desk-link" title="Open Full Support Desk">Full Desk ↗</a>
+        <% } %>
+        <button
+          type="button"
+          class="cm-chat-close-btn"
+          id="cmLiveChatClose"
+          aria-label="Close Live Chat"
+        >
+          <i class="fa fa-times" aria-hidden="true"></i>
+        </button>
+      </div>
+    </header>
+
+    <% if (_cwIsClient) { %>
+      <div class="cm-chat-thread" id="cmLiveChatThread" role="log" aria-live="polite">
+        <div class="cm-chat-welcome-note" id="cmLiveChatWelcome">
+          Hi<%= _cwClientName ? `, ${_cwClientName}` : '' %>! Send a message below and our compliance &amp; support team will reply right here.
+        </div>
+      </div>
+      <div class="cm-chat-error" id="cmLiveChatError" role="alert" hidden></div>
+      <form class="cm-chat-composer" id="cmLiveChatForm" autocomplete="off">
+        <textarea
+          id="cmLiveChatInput"
+          class="cm-chat-input"
+          rows="1"
+          maxlength="2000"
+          placeholder="Type a message… (Enter to send)"
+          aria-label="Type your live chat message"
+          required
+        ></textarea>
+        <button type="submit" class="cm-chat-send-btn" id="cmLiveChatSend" aria-label="Send message">
+          <i class="fa fa-paper-plane" aria-hidden="true"></i>
+        </button>
+      </form>
+      <div class="cm-chat-enc-foot">
+        <i class="fa fa-lock" aria-hidden="true"></i> End-to-storage encrypted · Shift+Enter for new line
+      </div>
+    <% } else { %>
+      <div class="cm-chat-guest-body">
+        <div class="cm-chat-guest-card">
+          <div class="cm-chat-guest-title">Hi! Welcome to <%= _cwDisplaySite %>. How can I help you today?</div>
+          <p class="cm-chat-guest-copy">
+            Sign in to start an encrypted live conversation with our support team, or reach us directly below.
+          </p>
+          <div class="cm-chat-guest-actions">
+            <a href="/login?next=/portal/support" class="cm-chat-btn-primary">Sign In to Live Chat</a>
+            <a href="/sign-up" class="cm-chat-btn-secondary">Create Free Account</a>
+            <a href="/contact" class="cm-chat-btn-ghost">Contact Us</a>
+          </div>
+        </div>
+      </div>
+    <% } %>
+  </section>
+</div>
+<% } %>

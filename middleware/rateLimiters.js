@@ -161,3 +161,29 @@ exports.contactLimiter = rateLimit({
   },
 
 });
+
+// ============================================================
+// LIVE CHAT / SUPPORT RATE LIMITERS
+// ============================================================
+
+exports.supportChatSendLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: {
+    success: false,
+    message: "You are sending messages too quickly. Please wait a moment and try again.",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+exports.supportChatPollLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  message: {
+    success: false,
+    message: "Too many chat refresh requests. Please pause briefly.",
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});

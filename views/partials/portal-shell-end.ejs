@@ -158,9 +158,20 @@
         class="fa fa-whatsapp" aria-hidden="true"></i>
     </a></button>
 <% } %>
+<%- include('live-chat-widget') %>
 
 <script src="/js/theme.js"></script>
 <script src="/js/portal-shell.js"></script>
+<%
+  const _hasSupportScript = (typeof portalExtraScripts !== 'undefined' && Array.isArray(portalExtraScripts))
+    && portalExtraScripts.includes('/js/portal-support.js');
+  const _isAdminShell = (typeof portalRole !== 'undefined' && portalRole === 'admin')
+    || (typeof currentPage !== 'undefined' && String(currentPage || '').startsWith('admin-'))
+    || (typeof currentPath !== 'undefined' && String(currentPath || '').startsWith('/admin'));
+%>
+<% if (!_isAdminShell && !_hasSupportScript) { %>
+  <script src="/js/portal-support.js"></script>
+<% } %>
 <% if (typeof portalExtraScripts !== 'undefined' && Array.isArray(portalExtraScripts)) { %>
   <% portalExtraScripts.forEach((src) => { %>
     <script src="<%= src %>"></script>

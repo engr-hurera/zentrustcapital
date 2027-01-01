@@ -1,7 +1,13 @@
 const express = require("express");
 const { isAuthenticated, isRole } = require("../middleware/authMiddleware");
 const { privateUpload, excelUpload } = require("../middleware/privateUpload");
-const { authLimiter, resendOtpLimiter, revealSecretLimiter } = require("../middleware/rateLimiters");
+const {
+  authLimiter,
+  resendOtpLimiter,
+  revealSecretLimiter,
+  supportChatSendLimiter,
+  supportChatPollLimiter,
+} = require("../middleware/rateLimiters");
 const { attachPortalContext } = require("../middleware/portalContext");
 const portalController = require("../controllers/portalKycMt5Controller");
 const financeController = require("../controllers/portalFinanceController");
@@ -325,13 +331,31 @@ portalRouter.post(
   supportController.postCreateTicket
 );
 portalRouter.get(
+  "/portal/api/widget-chat",
+  isAuthenticated,
+  isRole("user"),
+  supportChatPollLimiter,
+  supportController.getWidgetChat
+);
+portalRouter.post(
+  "/portal/api/widget-chat/send",
+  isAuthenticated,
+  isRole("user"),
+  supportChatSendLimiter,
+  supportController.postWidgetChatSend
+);
+portalRouter.get(
   "/portal/support/:id/messages",
   isAuthenticated,
+  isRole("user"),
+  supportChatPollLimiter,
   supportController.getClientTicketMessages
 );
 portalRouter.post(
   "/portal/support/:id/reply",
   isAuthenticated,
+  isRole("user"),
+  supportChatSendLimiter,
   handleSupportUpload,
   attachPortalContext,
   supportController.postClientReplyTicket
@@ -339,6 +363,7 @@ portalRouter.post(
 portalRouter.post(
   "/portal/support/:id/resolve",
   isAuthenticated,
+  isRole("user"),
   attachPortalContext,
   supportController.postClientResolveTicket
 );

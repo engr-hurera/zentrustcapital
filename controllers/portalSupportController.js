@@ -42,11 +42,22 @@ function serializeTicketMessage(ticketId, msg, isAdmin) {
     id: msg && msg._id ? String(msg._id) : "",
     senderRole: msg && msg.senderRole === "admin" ? "admin" : "user",
     senderName: String((msg && msg.senderName) || "User"),
-    body: String((msg && msg.body) || ""),
+    body: SupportTicket.decryptMessageBody((msg && msg.body) || ""),
     attachmentUrl,
     createdAt: msg && msg.createdAt ? new Date(msg.createdAt).toISOString() : new Date().toISOString(),
     createdAtFormatted: formatPortalDateTime(msg && msg.createdAt),
   };
+}
+
+function decryptTicketMessagesLean(tickets) {
+  if (!Array.isArray(tickets)) return;
+  tickets.forEach((ticket) => {
+    if (ticket && Array.isArray(ticket.messages)) {
+      ticket.messages.forEach((m) => {
+        if (m) m.body = SupportTicket.decryptMessageBody(m.body);
+      });
+    }
+  });
 }
 
 const ALLOWED_CATEGORIES = new Set([
@@ -167,6 +178,8 @@ exports.getClientSupport = async (req, res, next) => {
       });
     }
 
+    decryptTicketMessagesLean(tickets);
+
     const successMessage = cleanOptionalText(req.query?.success, 200, false) || null;
     const errorMessage = cleanOptionalText(req.query?.error, 200, false) || null;
 
@@ -235,7 +248,7 @@ exports.postCreateTicket = async (req, res, next) => {
         {
           senderRole: "user",
           senderName,
-          body: bodyCheck.value,
+          body: SupportTicket.encryptMessageBody(bodyCheck.value),
           attachmentFilename: uploadedFile,
           createdAt: now,
         },
@@ -301,6 +314,9 @@ exports.postCreateTicket = async (req, res, next) => {
 exports.getClientTicketMessages = async (req, res, next) => {
   try {
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    if (!req.user || req.user.role !== "user") {
+      return res.status(403).json({ success: false, message: "Client access required." });
+    }
     const idCheck = validateObjectIdStrict(req.params?.id);
     if (!idCheck.valid) {
       return res.status(400).json({ success: false, message: "Invalid ticket ID." });
@@ -348,6 +364,9 @@ exports.postClientReplyTicket = async (req, res, next) => {
       : res.redirect(`/portal/support?error=${encodeURIComponent(msg)}`);
 
   try {
+    if (!req.user || req.user.role !== "user") {
+      return sendErr(403, "Client access required.");
+    }
     const idCheck = validateObjectIdStrict(req.params?.id);
     if (!idCheck.valid) {
       return sendErr(400, "Invalid ticket ID");
@@ -386,7 +405,7 @@ exports.postClientReplyTicket = async (req, res, next) => {
     ticket.messages.push({
       senderRole: "user",
       senderName,
-      body: bodyCheck.value,
+      body: SupportTicket.encryptMessageBody(bodyCheck.value),
       attachmentFilename: uploadedFile,
       createdAt: now,
     });
@@ -454,6 +473,191 @@ exports.postClientReplyTicket = async (req, res, next) => {
       return res.status(500).json({ success: false, message: "Unable to send reply right now." });
     }
     return next(error);
+  }
+};
+
+// ============================================================
+// FLOATING LIVE CHAT WIDGET API (STRICT RLS + AES-256-GCM)
+// ============================================================
+
+exports.getWidgetChat = async (req, res, next) => {
+  try {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    if (!req.user || req.user.role !== "user") {
+      return res.status(403).json({ success: false, message: "Client access required." });
+    }
+
+    const ticket = await SupportTicket.findOne({
+      user: req.user._id,
+      status: { $ne: "closed" },
+    })
+      .sort({ lastMessageAt: -1, createdAt: -1 })
+      .select("_id ticketCode subject status unreadByClient messages")
+      .lean();
+
+    if (!ticket) {
+      return res.json({
+        success: true,
+        hasTicket: false,
+        ticketId: "",
+        ticketCode: "",
+        status: "new",
+        messages: [],
+      });
+    }
+
+    if (ticket.unreadByClient) {
+      void SupportTicket.updateOne(
+        { _id: ticket._id, user: req.user._id },
+        { $set: { unreadByClient: false } }
+      ).catch(() => {});
+    }
+
+    const messages = (ticket.messages || []).map((m) =>
+      serializeTicketMessage(ticket._id, m, false)
+    );
+    return res.json({
+      success: true,
+      hasTicket: true,
+      ticketId: String(ticket._id),
+      ticketCode: String(ticket.ticketCode || ""),
+      status: String(ticket.status || "open"),
+      messages,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+exports.postWidgetChatSend = async (req, res) => {
+  try {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    if (!req.user || req.user.role !== "user") {
+      return res.status(403).json({ success: false, message: "Client access required." });
+    }
+
+    const bodyCheck = sanitizeStrictText(req.body?.body, {
+      min: 1,
+      max: 2000,
+      label: "Message",
+      required: true,
+    });
+    if (!bodyCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        message: bodyCheck.error || "Please type a valid message.",
+      });
+    }
+
+    const senderName = String(req.user.fullName || req.user.email || "Client")
+      .trim()
+      .slice(0, 120);
+    const now = new Date();
+    const encryptedBody = SupportTicket.encryptMessageBody(bodyCheck.value);
+
+    let ticket = await SupportTicket.findOne({
+      user: req.user._id,
+      status: { $ne: "closed" },
+    }).sort({ lastMessageAt: -1, createdAt: -1 });
+
+    let isNewTicket = false;
+    if (!ticket) {
+      isNewTicket = true;
+      const ticketCode = await createUniqueTicketCode();
+      ticket = await SupportTicket.create({
+        ticketCode,
+        user: req.user._id,
+        category: "general",
+        subject: "Live Chat Support",
+        status: "open",
+        unreadByAdmin: true,
+        unreadByClient: false,
+        lastMessageAt: now,
+        messages: [
+          {
+            senderRole: "user",
+            senderName,
+            body: encryptedBody,
+            attachmentFilename: "",
+            createdAt: now,
+          },
+        ],
+      });
+    } else {
+      if (String(ticket.user) !== String(req.user._id)) {
+        return res.status(403).json({ success: false, message: "Forbidden." });
+      }
+      ticket.messages.push({
+        senderRole: "user",
+        senderName,
+        body: encryptedBody,
+        attachmentFilename: "",
+        createdAt: now,
+      });
+      ticket.status = "open";
+      ticket.unreadByAdmin = true;
+      ticket.unreadByClient = false;
+      ticket.lastMessageAt = now;
+      await ticket.save();
+    }
+
+    const savedMsg = ticket.messages[ticket.messages.length - 1];
+    const clientLabel = req.user.clientUid
+      ? `${senderName} (UID ${req.user.clientUid})`
+      : senderName;
+    const origin = getAppOrigin(req);
+
+    void (async () => {
+      await notifyAdminsSupport({
+        title: isNewTicket
+          ? `New Live Chat — ${ticket.ticketCode}`
+          : `Live Chat Reply — ${ticket.ticketCode}`,
+        message: `${clientLabel} sent a message via Live Chat widget.`,
+        link: `/admin/support#item-${ticket.ticketCode}`,
+      });
+      if (isNewTicket) {
+        await createSafeAuditLog({
+          actor: req.user._id,
+          action: "SUPPORT_TICKET_CREATED",
+          targetId: ticket._id,
+          details: `${ticket.ticketCode} [live-chat] Live Chat Support`,
+        });
+      }
+      try {
+        await sendAdminAlertEmail({
+          subject: `${isNewTicket ? "New Live Chat" : "Live Chat Reply"} ${ticket.ticketCode} — ${getSiteName()}`,
+          html: buildInstitutionalEmail({
+            eyebrow: "Live Chat Widget",
+            heading: `${isNewTicket ? "New Chat" : "New Reply"} on ${ticket.ticketCode}`,
+            intro: `${clientLabel} sent a message using the floating Live Chat widget.`,
+            rows: [
+              { label: "Ticket Code", value: ticket.ticketCode, mono: true },
+              { label: "Message", value: bodyCheck.value.slice(0, 300) },
+            ],
+            ctaLabel: "Open Support Desk →",
+            ctaUrl: `/admin/support#item-${encodeURIComponent(ticket.ticketCode)}`,
+            baseUrl: origin,
+          }),
+        });
+      } catch (mailErr) {
+        console.error("[Widget Chat Admin Email Failed]", mailErr.message);
+      }
+    })().catch((e) => console.error("[Widget Chat BG Error]", e.message));
+
+    return res.json({
+      success: true,
+      hasTicket: true,
+      ticketId: String(ticket._id),
+      ticketCode: String(ticket.ticketCode || ""),
+      status: String(ticket.status || "open"),
+      message: serializeTicketMessage(ticket._id, savedMsg, false),
+    });
+  } catch (error) {
+    console.error("[Widget Chat Send Error]", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Unable to send message right now.",
+    });
   }
 };
 
@@ -569,6 +773,8 @@ exports.getAdminSupport = async (req, res, next) => {
         SupportTicket.countDocuments({ status: "closed" }),
       ]);
 
+    decryptTicketMessagesLean(tickets);
+
     const successMessage = cleanOptionalText(req.query?.success, 200, false) || null;
     const errorMessage = cleanOptionalText(req.query?.error, 200, false) || null;
 
@@ -666,7 +872,7 @@ exports.postAdminReplyTicket = async (req, res, next) => {
     ticket.messages.push({
       senderRole: "admin",
       senderName: adminName,
-      body: bodyCheck.value,
+      body: SupportTicket.encryptMessageBody(bodyCheck.value),
       attachmentFilename: uploadedFile,
       createdAt: now,
     });
