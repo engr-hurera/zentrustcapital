@@ -339,17 +339,19 @@
         <tbody>
           <% kycSubmissions.forEach((sub) => { %>
             <% const docs = [
-              { label: 'ID Front', file: sub.frontImageFile },
-              { label: 'ID Back', file: sub.backImageFile },
-              { label: 'Selfie', file: sub.selfieImageFile },
-              { label: 'Address Proof', file: sub.addressProofFile },
+              { key: 'front', label: 'ID Front', file: sub.frontImageFile },
+              { key: 'back', label: 'ID Back', file: sub.backImageFile },
+              { key: 'selfie', label: 'Selfie with ID', file: sub.selfieImageFile },
+              { key: 'address', label: 'Address Proof', file: sub.addressProofFile },
             ]; %>
             <%
-              const _cdRejMap = { front: 'ID Front', back: 'ID Back', selfie: 'Selfie', address: 'Address Proof' };
+              const _cdSt = String(sub.status || 'pending').toLowerCase();
+              const _cdRejMap = { front: 'ID Front', back: 'ID Back', selfie: 'Selfie with ID', address: 'Address Proof' };
               const _cdRejDocs = Array.isArray(sub.rejectedDocs) ? sub.rejectedDocs.filter((d) => _cdRejMap[d]) : [];
-              const _cdPrevDocs = Array.isArray(sub.previousDocuments)
+              const _cdPrevDocs = (Array.isArray(sub.previousDocuments)
                 ? sub.previousDocuments.filter((p) => p && p.filename && _cdRejMap[p.docType])
-                : [];
+                : []
+              ).slice().sort((a, b) => new Date(b.archivedAt || 0) - new Date(a.archivedAt || 0));
               const _cdFmtPkt = (d) => {
                 if (!d) return '—';
                 const dt = new Date(d);
@@ -385,47 +387,76 @@
               <td style="text-transform:uppercase; font-weight:600;"><%= sub.docType || 'cnic' %></td>
               <td><span class="status-pill status-<%= sub.status %>"><%= sub.status %></span></td>
               <td>
-                <div class="ps-doc-links">
+                <div class="ps-cd-doc-grid">
                   <% docs.forEach((d) => { %>
-                    <% if (d.file) { %>
-                      <% const dUrl = `/admin/private-file/${encodeURIComponent(d.file)}`; %>
-                      <a
-                        href="<%= dUrl %>"
-                        class="ps-doc-chip js-proof-preview"
-                        data-proof-url="<%= dUrl %>"
-                        data-proof-title="<%= `${client.fullName} — ${d.label}` %>"
-                      ><%= d.label %></a>
-                    <% } else if (d.label === 'Selfie' || d.label === 'Address Proof') { %>
-                      <span class="ps-doc-optional-badge">Not provided (Optional)</span>
-                    <% } %>
+                    <%
+                      const _cdIsRejected = Boolean(d.file) && (
+                        _cdRejDocs.includes(d.key) ||
+                        (_cdSt === 'rejected' && _cdRejDocs.length === 0)
+                      );
+                    %>
+                    <div class="ps-doc-preview-card<%= _cdIsRejected ? ' is-doc-rejected' : '' %>" tabindex="<%= _cdIsRejected ? '0' : '-1' %>">
+                      <span class="ps-doc-preview-label"><%= d.label %></span>
+                      <% if (d.file) { %>
+                        <% const dUrl = `/admin/private-file/${encodeURIComponent(d.file)}`; %>
+                        <% const dIsPdf = String(d.file).toLowerCase().endsWith('.pdf'); %>
+                        <% if (!dIsPdf) { %>
+                          <div class="doc-thumb-wrap">
+                            <a href="<%= dUrl %>" class="js-proof-preview" data-proof-url="<%= dUrl %>" data-proof-title="<%= `${client.fullName} — ${d.label}` %>">
+                              <img src="<%= dUrl %>" alt="<%= d.label %>" loading="lazy">
+                            </a>
+                            <% if (_cdIsRejected) { %>
+                              <span class="ps-doc-rejected-overlay" aria-label="REJECTED — Re-upload Requested">REJECTED — Re-upload Requested</span>
+                            <% } %>
+                          </div>
+                        <% } else if (_cdIsRejected) { %>
+                          <div class="doc-thumb-wrap doc-thumb-wrap--pdf">
+                            <span class="ps-pdf-placeholder">PDF</span>
+                            <span class="ps-doc-rejected-overlay" aria-label="REJECTED — Re-upload Requested">REJECTED — Re-upload Requested</span>
+                          </div>
+                        <% } %>
+                        <a
+                          href="<%= dUrl %>"
+                          class="doc-link js-proof-preview"
+                          data-proof-url="<%= dUrl %>"
+                          data-proof-title="<%= `${client.fullName} — ${d.label}` %>"
+                        ><%= dIsPdf ? 'Preview PDF' : 'View Full Size' %></a>
+                      <% } else if (d.key === 'selfie' || d.key === 'address') { %>
+                        <span class="ps-doc-optional-badge">Optional</span>
+                      <% } %>
+                    </div>
                   <% }) %>
                 </div>
                 <% if (_cdPrevDocs.length > 0) { %>
                   <details class="ps-prev-docs-box ps-prev-docs-compact">
-                    <summary>Previous Rejected Documents (<%= _cdPrevDocs.length %>) — Compare With Current</summary>
-                    <div class="ps-prev-docs-grid">
+                    <summary>Previous Document History (<%= _cdPrevDocs.length %>)</summary>
+                    <div class="ps-prev-audit-list">
                       <% _cdPrevDocs.forEach((pDoc) => { %>
-                        <% const _cpLabel = `${_cdRejMap[pDoc.docType]} (Previous)`; %>
+                        <% const _cpBadge = _cdRejMap[pDoc.docType] || pDoc.docType; %>
                         <% const _cpUrl = `/admin/private-file/${encodeURIComponent(pDoc.filename)}`; %>
                         <% const _cpIsPdf = String(pDoc.filename).toLowerCase().endsWith('.pdf'); %>
-                        <% const _cpTitle = `${client.fullName} — ${_cpLabel}`; %>
-                        <div class="ps-prev-doc-card">
-                          <span class="ps-prev-doc-meta"><%= _cpLabel %></span>
-                          <% if (!_cpIsPdf) { %>
-                            <a href="<%= _cpUrl %>" class="js-proof-preview" data-proof-url="<%= _cpUrl %>" data-proof-title="<%= _cpTitle %>">
-                              <img src="<%= _cpUrl %>" alt="<%= _cpLabel %>" loading="lazy">
+                        <% const _cpTitle = `${client.fullName} — ${_cpBadge} (Previous)`; %>
+                        <div class="ps-prev-audit-row ps-prev-audit-row--compact">
+                          <div class="ps-prev-audit-col" data-label="Document">
+                            <span class="ps-prev-audit-badge"><%= _cpBadge %></span>
+                          </div>
+                          <div class="ps-prev-audit-col ps-prev-audit-preview" data-label="Preview">
+                            <% if (!_cpIsPdf) { %>
+                              <a href="<%= _cpUrl %>" class="ps-prev-audit-thumb js-proof-preview" data-proof-url="<%= _cpUrl %>" data-proof-title="<%= _cpTitle %>">
+                                <img src="<%= _cpUrl %>" alt="<%= _cpBadge %> (Previous)" loading="lazy">
+                              </a>
+                            <% } %>
+                            <a href="<%= _cpUrl %>" class="doc-link js-proof-preview" data-proof-url="<%= _cpUrl %>" data-proof-title="<%= _cpTitle %>">
+                              <%= _cpIsPdf ? 'Preview PDF' : 'View Full Size' %>
                             </a>
-                          <% } %>
-                          <div class="ps-prev-doc-time ps-mono"><strong>Archived / Replaced:</strong> <%= _cdFmtPkt(pDoc.archivedAt) %></div>
-                          <% if (pDoc.rejectedByAdminName) { %>
-                            <div class="ps-prev-doc-time"><strong>Rejected By:</strong> <%= pDoc.rejectedByAdminName %></div>
-                          <% } %>
-                          <% if (pDoc.rejectionReason) { %>
-                            <div class="ps-prev-doc-reason"><strong>Reason:</strong> <%= pDoc.rejectionReason %></div>
-                          <% } %>
-                          <a href="<%= _cpUrl %>" class="doc-link js-proof-preview" data-proof-url="<%= _cpUrl %>" data-proof-title="<%= _cpTitle %>">
-                            <%= _cpIsPdf ? 'Preview PDF' : 'View Full Size' %>
-                          </a>
+                          </div>
+                          <div class="ps-prev-audit-col ps-prev-audit-action" data-label="Action / Reason">
+                            <div class="ps-prev-audit-actor">Rejected by <strong><%= pDoc.rejectedByAdminName || 'Admin' %></strong></div>
+                            <div class="ps-prev-audit-reason">Reason: <%= pDoc.rejectionReason || 'Not specified' %></div>
+                          </div>
+                          <div class="ps-prev-audit-col ps-prev-audit-time ps-mono" data-label="Logged At (PKT)">
+                            <%= _cdFmtPkt(pDoc.archivedAt) %>
+                          </div>
                         </div>
                       <% }) %>
                     </div>

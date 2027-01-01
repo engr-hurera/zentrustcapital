@@ -614,7 +614,9 @@ exports.postOpenAdditionalAccount = async (req, res, next) => {
     );
     if (!user || user.kycStatus !== "approved") {
       return res.redirect(
-        "/portal/accounts?error=KYC+verification+must+be+approved+to+open+additional+accounts"
+        `/portal/accounts?error=${encodeURIComponent(
+          "Withdrawals and new MT5 accounts are paused while your KYC verification is pending or rejected. Please complete KYC verification first."
+        )}`
       );
     }
 
@@ -622,10 +624,10 @@ exports.postOpenAdditionalAccount = async (req, res, next) => {
       assignedTo: user._id,
       status: "assigned",
     });
-    if (existingCount >= MAX_ACCOUNTS_PER_USER) {
+    if (existingCount >= MAX_ACCOUNTS_PER_USER || existingCount >= 3) {
       return res.redirect(
         `/portal/accounts?error=${encodeURIComponent(
-          `Maximum of ${MAX_ACCOUNTS_PER_USER} live MT5 accounts reached.`
+          `Maximum of ${Math.min(3, MAX_ACCOUNTS_PER_USER)} live MT5 accounts reached.`
         )}`
       );
     }
@@ -2738,10 +2740,10 @@ exports.postAdminAssignMt5Account = async (req, res, next) => {
       assignedTo: targetUser._id,
       status: "assigned",
     });
-    if (currentAssignedCount >= MAX_ACCOUNTS_PER_USER) {
+    if (currentAssignedCount >= MAX_ACCOUNTS_PER_USER || currentAssignedCount >= 3) {
       return redirectWith(
         "error",
-        `Cannot assign: ${targetUser.fullName} already holds the maximum of ${MAX_ACCOUNTS_PER_USER} active MT5 accounts (3/3 Limit Reached).`
+        `Cannot assign: ${targetUser.fullName} already holds the maximum of ${Math.min(3, MAX_ACCOUNTS_PER_USER)} active MT5 accounts (3/3 Limit Reached).`
       );
     }
 

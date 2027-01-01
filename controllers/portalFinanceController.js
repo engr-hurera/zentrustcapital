@@ -1204,6 +1204,16 @@ exports.postWithdrawRequest = async (req, res, next) => {
   let reservedAmount = 0;
 
   try {
+    const freshUser = await User.findById(req.user._id).select("kycStatus").lean();
+    if (!freshUser || freshUser.kycStatus !== "approved") {
+      return renderWithdrawView(req, res, {
+        statusCode: 403,
+        errorMessage:
+          "Withdrawals and new MT5 accounts are paused while your KYC verification is pending or rejected. Please complete KYC verification first.",
+        formData,
+      });
+    }
+
     const accounts = await getOwnedMt5Accounts(req.user._id);
     if (accounts.length === 0) {
       return renderWithdrawView(req, res, {
