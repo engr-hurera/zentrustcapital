@@ -192,8 +192,43 @@
     if (!compact) timeEl.className = "ps-mono ps-time-cell";
     timeEl.textContent = String(msg.createdAtFormatted || "Just now");
 
-    meta.append(nameEl, timeEl);
+    const metaRight = document.createElement("span");
+    metaRight.className = "ps-msg-meta-right";
+    metaRight.appendChild(timeEl);
+
+    if (msg.id) {
+      const replySender = isMine
+        ? (viewerRole === "admin" ? `${msg.senderName || "Support"} (You)` : "You")
+        : (msg.senderRole === "admin" ? String(msg.senderName || "Support Team") : String(msg.senderName || "Client"));
+      const rawSnippet = String(msg.body || (msg.attachmentUrl ? "Screenshot attachment" : ""))
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 120);
+      const replyBtn = document.createElement("button");
+      replyBtn.type = "button";
+      replyBtn.className = "cm-reply-btn js-reply-msg";
+      replyBtn.setAttribute("data-reply-id", String(msg.id));
+      replyBtn.setAttribute("data-reply-sender", replySender);
+      replyBtn.setAttribute("data-reply-snippet", rawSnippet);
+      replyBtn.setAttribute("aria-label", "Reply to this message");
+      replyBtn.setAttribute("title", "Reply to this message");
+      replyBtn.textContent = "↩";
+      metaRight.appendChild(replyBtn);
+    }
+
+    meta.append(nameEl, metaRight);
     bubble.appendChild(meta);
+
+    if (msg.replyTo && (msg.replyTo.snippet || msg.replyTo.senderName)) {
+      const quoteEl = document.createElement("div");
+      quoteEl.className = "cm-msg-quote";
+      const qSender = document.createElement("strong");
+      qSender.textContent = String(msg.replyTo.senderName || "Message");
+      const qText = document.createElement("span");
+      qText.textContent = String(msg.replyTo.snippet || "Attachment");
+      quoteEl.append(qSender, qText);
+      bubble.appendChild(quoteEl);
+    }
 
     const bodyText = String(msg.body || "");
     if (bodyText) {
@@ -284,6 +319,61 @@
       });
     }
     return { clearSelection };
+  }
+
+  function createReplyController({ barEl, senderEl, snippetEl, cancelBtn, hiddenInput, inputEl }) {
+    let current = null;
+    function clear() {
+      current = null;
+      if (hiddenInput) hiddenInput.value = "";
+      if (senderEl) senderEl.textContent = "Replying to";
+      if (snippetEl) snippetEl.textContent = "";
+      if (barEl) barEl.hidden = true;
+    }
+    function setReply(payload) {
+      const id = payload && payload.id ? String(payload.id).trim() : "";
+      if (!id) {
+        clear();
+        return;
+      }
+      const senderName = String((payload && payload.senderName) || "Message").trim().slice(0, 80);
+      const snippet = String((payload && payload.snippet) || "Attachment")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 120);
+      current = { id, senderName, snippet };
+      if (hiddenInput) hiddenInput.value = id;
+      if (senderEl) senderEl.textContent = `Replying to ${senderName}`;
+      if (snippetEl) snippetEl.textContent = `"${snippet}"`;
+      if (barEl) barEl.hidden = false;
+      if (inputEl && typeof inputEl.focus === "function") inputEl.focus();
+    }
+    if (cancelBtn) {
+      cancelBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        clear();
+      });
+    }
+    return {
+      setReply,
+      clear,
+      getId: () => (current ? current.id : ""),
+      getState: () => (current ? { ...current } : null),
+    };
+  }
+
+  function bindReplyDelegation(containerEl, replyCtrl) {
+    if (!containerEl || !replyCtrl) return;
+    containerEl.addEventListener("click", (e) => {
+      const btn = e.target.closest(".js-reply-msg");
+      if (!btn || !containerEl.contains(btn)) return;
+      e.preventDefault();
+      replyCtrl.setReply({
+        id: btn.getAttribute("data-reply-id") || "",
+        senderName: btn.getAttribute("data-reply-sender") || "Message",
+        snippet: btn.getAttribute("data-reply-snippet") || "Attachment",
+      });
+    });
   }
 
   // Global pre-validation for standard file inputs (.js-screenshot-input)
@@ -451,6 +541,15 @@
       const textarea = form.querySelector(".js-chat-input");
       const fileInput = form.querySelector('input[type="file"]');
       const submitBtn = form.querySelector('button[type="submit"]');
+      const replyCtrl = createReplyController({
+        barEl: form.querySelector(".js-chat-reply-bar"),
+        senderEl: form.querySelector(".js-chat-reply-sender"),
+        snippetEl: form.querySelector(".js-chat-reply-snippet"),
+        cancelBtn: form.querySelector(".js-chat-reply-cancel"),
+        hiddenInput: form.querySelector(".js-reply-to-id"),
+        inputEl: textarea,
+      });
+      bindReplyDelegation(threadEl, replyCtrl);
       const pingTyping = makeTypingSender(
         ticketId ? `/portal/support/${encodeURIComponent(ticketId)}/typing` : ""
       );
@@ -512,6 +611,7 @@
             textarea.focus();
           }
           if (fileInput) fileInput.value = "";
+          replyCtrl.clear();
         } catch {
           showInlineError(form, "Network error while sending. Please try again.");
         } finally {
@@ -561,6 +661,15 @@
     const fileChip = document.getElementById("inboxFileChip");
     const fileNameEl = document.getElementById("inboxFileName");
     const fileRemoveBtn = document.getElementById("inboxFileRemove");
+    const inboxReplyCtrl = createReplyController({
+      barEl: document.getElementById("inboxReplyBar"),
+      senderEl: document.getElementById("inboxReplySender"),
+      snippetEl: document.getElementById("inboxReplySnippet"),
+      cancelBtn: document.getElementById("inboxReplyCancel"),
+      hiddenInput: document.getElementById("inboxReplyToId"),
+      inputEl: replyInput,
+    });
+    bindReplyDelegation(msgThreadEl, inboxReplyCtrl);
 
     let activeFilter = splitInbox.getAttribute("data-default-filter") || "all";
     let activeTicketId = splitInbox.getAttribute("data-initial-ticket-id") || "";
@@ -640,7 +749,8 @@
         if (t.unreadByAdmin) {
           const pill = document.createElement("span");
           pill.className = "ps-inbox-unread-pill";
-          pill.textContent = "NEW";
+          const uc = Number(t.unreadCount || 0);
+          pill.textContent = uc > 0 ? (uc > 99 ? "99+" : String(uc)) : "NEW";
           top.appendChild(pill);
         }
 
@@ -777,6 +887,7 @@
       activeTicketId = ticketId;
       showInboxError("");
       inboxPicker.clearSelection();
+      inboxReplyCtrl.clear();
       if (metaHint) {
         metaHint.unreadByAdmin = false;
         activeTicketCode = metaHint.ticketCode || "";
@@ -923,6 +1034,7 @@
           if (data.status) applyStatusPill(statusPillEl, data.status);
           replyInput.value = "";
           inboxPicker.clearSelection();
+          inboxReplyCtrl.clear();
           replyInput.focus();
           void fetchThreads(true);
         } catch {
@@ -999,6 +1111,15 @@
     const fileChip = document.getElementById("cmLiveChatFileChip");
     const fileNameEl = document.getElementById("cmLiveChatFileName");
     const fileRemoveBtn = document.getElementById("cmLiveChatFileRemove");
+    const widgetReplyCtrl = createReplyController({
+      barEl: document.getElementById("cmLiveChatReplyBar"),
+      senderEl: document.getElementById("cmLiveChatReplySender"),
+      snippetEl: document.getElementById("cmLiveChatReplySnippet"),
+      cancelBtn: document.getElementById("cmLiveChatReplyCancel"),
+      hiddenInput: document.getElementById("cmLiveChatReplyId"),
+      inputEl: input,
+    });
+    bindReplyDelegation(threadEl, widgetReplyCtrl);
 
     let isOpen = false;
     let pollTimer = null;
@@ -1161,6 +1282,8 @@
           return;
         }
         showWidgetError("");
+        const replyState = widgetReplyCtrl.getState();
+        const replyToMessageId = replyState ? replyState.id : "";
         const tempId = `tmp-${Date.now()}-${++tempCounter}`;
         const optimistic = buildMessageBubble(
           {
@@ -1168,6 +1291,7 @@
             senderRole: "user",
             senderName: "You",
             body: bodyText || "Uploading screenshot…",
+            replyTo: replyState ? { senderName: replyState.senderName, snippet: replyState.snippet } : null,
             createdAtFormatted: "Sending…",
           },
           "user",
@@ -1178,6 +1302,7 @@
         scrollToBottom(threadEl, true);
 
         input.value = "";
+        widgetReplyCtrl.clear();
         input.focus();
         if (sendBtn) sendBtn.disabled = true;
 
@@ -1186,6 +1311,7 @@
           if (pickedFile) {
             const fd = new FormData();
             if (bodyText) fd.append("body", bodyText);
+            if (replyToMessageId) fd.append("replyToMessageId", replyToMessageId);
             fd.append("attachment", pickedFile);
             fetchOpts = {
               method: "POST",
@@ -1194,6 +1320,8 @@
               body: fd,
             };
           } else {
+            const payload = { body: bodyText };
+            if (replyToMessageId) payload.replyToMessageId = replyToMessageId;
             fetchOpts = {
               method: "POST",
               credentials: "same-origin",
@@ -1202,7 +1330,7 @@
                 Accept: "application/json",
                 "X-Requested-With": "fetch",
               },
-              body: JSON.stringify({ body: bodyText }),
+              body: JSON.stringify(payload),
             };
           }
 
@@ -1211,6 +1339,7 @@
           if (!res.ok || !data || !data.success || !data.message) {
             optimistic.remove();
             input.value = bodyText;
+            if (replyState) widgetReplyCtrl.setReply(replyState);
             showWidgetError((data && data.message) || "Could not send message.");
             return;
           }
@@ -1223,6 +1352,7 @@
         } catch {
           optimistic.remove();
           input.value = bodyText;
+          if (replyState) widgetReplyCtrl.setReply(replyState);
           showWidgetError("Network error. Please try again.");
         } finally {
           if (sendBtn) sendBtn.disabled = false;
@@ -1260,6 +1390,15 @@
     const fileChip = document.getElementById("cmAdminChatFileChip");
     const fileNameEl = document.getElementById("cmAdminChatFileName");
     const fileRemoveBtn = document.getElementById("cmAdminChatFileRemove");
+    const adminReplyCtrl = createReplyController({
+      barEl: document.getElementById("cmAdminChatReplyBar"),
+      senderEl: document.getElementById("cmAdminChatReplySender"),
+      snippetEl: document.getElementById("cmAdminChatReplySnippet"),
+      cancelBtn: document.getElementById("cmAdminChatReplyCancel"),
+      hiddenInput: document.getElementById("cmAdminChatReplyId"),
+      inputEl: input,
+    });
+    bindReplyDelegation(threadEl, adminReplyCtrl);
 
     let isOpen = false;
     let activeTicketId = "";
@@ -1339,7 +1478,8 @@
         if (t.unreadByAdmin) {
           const pill = document.createElement("span");
           pill.className = "ps-inbox-unread-pill";
-          pill.textContent = "NEW";
+          const uc = Number(t.unreadCount || 0);
+          pill.textContent = uc > 0 ? (uc > 99 ? "99+" : String(uc)) : "NEW";
           top.appendChild(pill);
         }
 
@@ -1363,6 +1503,7 @@
       stopConvPolling();
       showAdminErr("");
       adminPicker.clearSelection();
+      adminReplyCtrl.clear();
       if (backBtn) backBtn.hidden = true;
       if (presDot) presDot.hidden = true;
       if (titleEl) titleEl.textContent = "Admin Quick-Chat";
@@ -1378,6 +1519,7 @@
       t.unreadByAdmin = false;
       showAdminErr("");
       adminPicker.clearSelection();
+      adminReplyCtrl.clear();
       if (backBtn) backBtn.hidden = false;
       if (presDot) {
         presDot.hidden = false;
@@ -1562,8 +1704,10 @@
         showAdminErr("");
         if (sendBtn) sendBtn.disabled = true;
         try {
+          const replyToMessageId = adminReplyCtrl.getId();
           const fd = new FormData();
           if (bodyText) fd.append("body", bodyText);
+          if (replyToMessageId) fd.append("replyToMessageId", replyToMessageId);
           if (pickedFile) fd.append("attachment", pickedFile);
           const res = await fetch(`/admin/support/${encodeURIComponent(activeTicketId)}/reply`, {
             method: "POST",
@@ -1584,6 +1728,7 @@
           }
           input.value = "";
           adminPicker.clearSelection();
+          adminReplyCtrl.clear();
           input.focus();
           void fetchAdminThreads(true);
         } catch {

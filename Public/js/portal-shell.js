@@ -1563,7 +1563,11 @@
     (document.body && document.body.getAttribute("data-portal-role") === "admin") ||
     currentPath.startsWith("/admin");
   const LIVE_SYNC_EXCLUDED = new Set(["/portal/support", "/admin/support"]);
-  const shouldAutoSyncPage = isPortalArea && !LIVE_SYNC_EXCLUDED.has(currentPath);
+  const isSupportPath =
+    LIVE_SYNC_EXCLUDED.has(currentPath) ||
+    currentPath.startsWith("/portal/support/") ||
+    currentPath.startsWith("/admin/support/");
+  const shouldAutoSyncPage = isPortalArea && !isSupportPath;
 
   let liveStateInFlight = false;
   let liveStateInitialized = false;
@@ -1641,7 +1645,10 @@
   function triggerLivePageRefresh(reason) {
     if (!shouldAutoSyncPage) return;
     if (liveReloadTimer) return;
-    if (isUserBusy()) {
+    const chatDrawerOpen = Boolean(
+      document.querySelector("#cmLiveChatDrawer:not([hidden]), #cmAdminChatDrawer:not([hidden])")
+    );
+    if (isUserBusy() || chatDrawerOpen) {
       pendingAutoReload = true;
       pendingReloadReason = reason || "Status updated";
       showLiveSyncBanner(`${pendingReloadReason} — will refresh automatically when done`, false);
@@ -1822,9 +1829,6 @@
                 data.adminBadges.mt5Syncs,
                 data.adminBadges.changeRequests,
                 data.adminBadges.securityAlerts,
-                data.adminBadges.openTickets != null
-                  ? data.adminBadges.openTickets
-                  : data.adminBadges.supportTickets,
                 data.adminBadges.contactMessages || 0,
                 data.latestAssignedLogin || "",
               ].join("|")
@@ -1837,7 +1841,6 @@
                 Number(data.pendingDeposits || 0),
                 Number(data.pendingWithdrawals || 0),
                 Number(data.pendingTransfers || 0),
-                Number(data.clientBadges?.unreadTickets || 0),
                 Number(data.clientBadges?.unreadSecurityEvents || 0),
                 String(data.latestSignalId || ""),
               ].join("|");

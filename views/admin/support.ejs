@@ -179,12 +179,38 @@
             const _attUrl = msg.attachmentFilename ? `/admin/private-file/${encodeURIComponent(msg.attachmentFilename)}` : '';
             const _isImg = _attUrl && /\.(png|jpe?g|webp)$/i.test(msg.attachmentFilename);
           %>
+          <%
+            const _senderDisplay = _isAdmin ? `${msg.senderName || 'Support'} (You)` : (msg.senderName || 'Client');
+            const _replySnippet = String(msg.body || (msg.attachmentFilename ? 'Screenshot attachment' : '')).replace(/\s+/g, ' ').trim().slice(0, 120);
+            const _replyTo = msg.replyTo && (msg.replyTo.snippet || msg.replyTo.senderName) ? msg.replyTo : null;
+          %>
           <div class="ps-msg-bubble ps-chat-bubble <%= _isAdmin ? 'ps-msg-bubble--admin ps-chat-bubble--mine' : 'ps-msg-bubble--user ps-chat-bubble--theirs' %>" data-msg-id="<%= msg._id || '' %>">
             <div class="ps-msg-meta">
               <strong><%= _isAdmin ? `${msg.senderName} (You)` : msg.senderName %></strong>
-              <span class="ps-mono ps-time-cell"><%= _mDt %></span>
+              <span class="ps-msg-meta-right">
+                <span class="ps-mono ps-time-cell"><%= _mDt %></span>
+                <% if (msg._id) { %>
+                  <button
+                    type="button"
+                    class="cm-reply-btn js-reply-msg"
+                    data-reply-id="<%= msg._id %>"
+                    data-reply-sender="<%= _senderDisplay %>"
+                    data-reply-snippet="<%= _replySnippet %>"
+                    aria-label="Reply to this message"
+                    title="Reply to this message"
+                  >↩</button>
+                <% } %>
+              </span>
             </div>
-            <p class="ps-msg-text"><%= msg.body %></p>
+            <% if (_replyTo) { %>
+              <div class="cm-msg-quote">
+                <strong><%= _replyTo.senderName || 'Message' %></strong>
+                <span><%= _replyTo.snippet || 'Attachment' %></span>
+              </div>
+            <% } %>
+            <% if (msg.body) { %>
+              <p class="ps-msg-text"><%= msg.body %></p>
+            <% } %>
             <% if (_attUrl) { %>
               <div class="ps-msg-att">
                 <% if (_isImg) { %>
@@ -213,6 +239,14 @@
 
       <div class="cm-chat-error ps-inbox-error" id="inboxErrorBar" role="alert" hidden></div>
 
+      <div class="cm-reply-preview-bar ps-inbox-reply-bar" id="inboxReplyBar" hidden>
+        <div class="cm-reply-preview-text">
+          <strong id="inboxReplySender">Replying to</strong>
+          <span id="inboxReplySnippet"></span>
+        </div>
+        <button type="button" class="cm-reply-cancel" id="inboxReplyCancel" aria-label="Cancel reply">×</button>
+      </div>
+
       <form
         action="/admin/support/<%= encodeURIComponent(_firstTicket._id) %>/reply"
         method="POST"
@@ -221,6 +255,7 @@
         id="inboxReplyForm"
         autocomplete="off"
       >
+        <input type="hidden" name="replyToMessageId" id="inboxReplyToId" value="">
         <input
           type="file"
           id="inboxFileInput"

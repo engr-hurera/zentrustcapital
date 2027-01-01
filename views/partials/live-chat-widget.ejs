@@ -102,7 +102,15 @@
         <button type="button" class="cm-chat-file-remove" id="cmLiveChatFileRemove" aria-label="Remove screenshot">×</button>
       </div>
       <div class="cm-chat-error" id="cmLiveChatError" role="alert" hidden></div>
+      <div class="cm-reply-preview-bar" id="cmLiveChatReplyBar" hidden>
+        <div class="cm-reply-preview-text">
+          <strong id="cmLiveChatReplySender">Replying to</strong>
+          <span id="cmLiveChatReplySnippet"></span>
+        </div>
+        <button type="button" class="cm-reply-cancel" id="cmLiveChatReplyCancel" aria-label="Cancel reply">×</button>
+      </div>
       <form class="cm-chat-composer" id="cmLiveChatForm" autocomplete="off" enctype="multipart/form-data">
+        <input type="hidden" id="cmLiveChatReplyId" name="replyToMessageId" value="">
         <input
           type="file"
           id="cmLiveChatFile"
@@ -235,7 +243,15 @@
         <button type="button" class="cm-chat-file-remove" id="cmAdminChatFileRemove" aria-label="Remove screenshot">×</button>
       </div>
       <div class="cm-chat-error" id="cmAdminChatError" role="alert" hidden></div>
+      <div class="cm-reply-preview-bar" id="cmAdminChatReplyBar" hidden>
+        <div class="cm-reply-preview-text">
+          <strong id="cmAdminChatReplySender">Replying to</strong>
+          <span id="cmAdminChatReplySnippet"></span>
+        </div>
+        <button type="button" class="cm-reply-cancel" id="cmAdminChatReplyCancel" aria-label="Cancel reply">×</button>
+      </div>
       <form class="cm-chat-composer" id="cmAdminChatForm" autocomplete="off" enctype="multipart/form-data">
+        <input type="hidden" id="cmAdminChatReplyId" name="replyToMessageId" value="">
         <input
           type="file"
           id="cmAdminChatFile"

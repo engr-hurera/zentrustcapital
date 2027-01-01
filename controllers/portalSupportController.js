@@ -78,7 +78,8 @@ function touchUserPresence(userId) {
   }
   void User.updateOne(
     { _id: userId },
-    { $set: { lastActiveAt: new Date(now) } }
+    { $set: { lastActiveAt: new Date(now) } },
+    { timestamps: false }
   ).catch(() => {});
 }
 
@@ -106,6 +107,26 @@ function wantsJsonResponse(req) {
   return accept.includes("application/json") || xrw === "fetch" || xrw === "xmlhttprequest";
 }
 
+function buildEncryptedReplyTo(ticket, rawReplyToId) {
+  if (!ticket || !Array.isArray(ticket.messages)) return null;
+  const idStr = typeof rawReplyToId === "string" ? rawReplyToId.trim() : "";
+  if (!idStr) return null;
+  const idCheck = validateObjectIdStrict(idStr);
+  if (!idCheck.valid) return null;
+  const target = ticket.messages.find((m) => m && String(m._id) === idCheck.value);
+  if (!target) return null;
+  const plainBody = SupportTicket.decryptMessageBody(target.body || "").trim();
+  const rawSnippet = (plainBody || (target.attachmentFilename ? "Screenshot" : "")).slice(0, 120);
+  if (!rawSnippet) return null;
+  return {
+    messageId: String(target._id),
+    senderName: String(target.senderName || (target.senderRole === "admin" ? "Support Team" : "Client"))
+      .trim()
+      .slice(0, 120),
+    snippet: SupportTicket.encryptMessageBody(rawSnippet),
+  };
+}
+
 function serializeTicketMessage(ticketId, msg, isAdmin) {
   const filename = msg && msg.attachmentFilename ? String(msg.attachmentFilename) : "";
   const attachmentUrl = filename
@@ -114,6 +135,15 @@ function serializeTicketMessage(ticketId, msg, isAdmin) {
       : `/portal/support/attachment/${encodeURIComponent(String(ticketId))}/${encodeURIComponent(filename)}`
     : "";
   const isImage = /\.(png|jpe?g|webp)$/i.test(filename);
+  const rawReply = msg && msg.replyTo;
+  const replyTo =
+    rawReply && (rawReply.messageId || rawReply.snippet)
+      ? {
+          messageId: String(rawReply.messageId || ""),
+          senderName: String(rawReply.senderName || ""),
+          snippet: SupportTicket.decryptMessageBody(rawReply.snippet || ""),
+        }
+      : null;
   return {
     id: msg && msg._id ? String(msg._id) : "",
     senderRole: msg && msg.senderRole === "admin" ? "admin" : "user",
@@ -121,6 +151,7 @@ function serializeTicketMessage(ticketId, msg, isAdmin) {
     body: SupportTicket.decryptMessageBody((msg && msg.body) || ""),
     attachmentUrl,
     attachmentIsImage: isImage,
+    replyTo,
     createdAt: msg && msg.createdAt ? new Date(msg.createdAt).toISOString() : new Date().toISOString(),
     createdAtFormatted: formatPortalDateTime(msg && msg.createdAt),
   };
@@ -131,7 +162,11 @@ function decryptTicketMessagesLean(tickets) {
   tickets.forEach((ticket) => {
     if (ticket && Array.isArray(ticket.messages)) {
       ticket.messages.forEach((m) => {
-        if (m) m.body = SupportTicket.decryptMessageBody(m.body);
+        if (!m) return;
+        m.body = SupportTicket.decryptMessageBody(m.body);
+        if (m.replyTo && m.replyTo.snippet) {
+          m.replyTo.snippet = SupportTicket.decryptMessageBody(m.replyTo.snippet);
+        }
       });
     }
   });
@@ -536,14 +571,17 @@ exports.postClientReplyTicket = async (req, res, next) => {
 
     touchUserPresence(req.user._id);
     const senderName = String(req.user.fullName || req.user.email || "Client").trim().slice(0, 120);
+    const replyTo = buildEncryptedReplyTo(ticket, req.body?.replyToMessageId);
     const now = new Date();
-    ticket.messages.push({
+    const newMsg = {
       senderRole: "user",
       senderName,
       body: SupportTicket.encryptMessageBody(cleanBody),
       attachmentFilename: uploadedFile,
       createdAt: now,
-    });
+    };
+    if (replyTo) newMsg.replyTo = replyTo;
+    ticket.messages.push(newMsg);
     ticket.status = "open";
     ticket.unreadByAdmin = true;
     ticket.unreadByClient = false;
@@ -629,7 +667,7 @@ exports.getWidgetChat = async (req, res, next) => {
     const [ticket, peerPresence] = await Promise.all([
       SupportTicket.findOne({
         user: req.user._id,
-        status: { $ne: "closed" },
+        status: { $in: ["open", "answered"] },
       })
         .sort({ lastMessageAt: -1, createdAt: -1 })
         .select("_id ticketCode subject status unreadByClient adminTypingUntil messages")
@@ -732,9 +770,10 @@ exports.postWidgetChatSend = async (req, res) => {
     const now = new Date();
     const encryptedBody = SupportTicket.encryptMessageBody(bodyCheck.value);
 
+    // Reuse client's single active/open ticket instead of creating duplicates
     let ticket = await SupportTicket.findOne({
       user: req.user._id,
-      status: { $ne: "closed" },
+      status: { $in: ["open", "answered"] },
     }).sort({ lastMessageAt: -1, createdAt: -1 });
 
     let isNewTicket = false;
@@ -766,13 +805,16 @@ exports.postWidgetChatSend = async (req, res) => {
         if (uploadedFile) void deleteFromBunnyStorage(uploadedFile);
         return res.status(403).json({ success: false, message: "Forbidden." });
       }
-      ticket.messages.push({
+      const replyTo = buildEncryptedReplyTo(ticket, req.body?.replyToMessageId);
+      const newMsg = {
         senderRole: "user",
         senderName,
         body: encryptedBody,
         attachmentFilename: uploadedFile,
         createdAt: now,
-      });
+      };
+      if (replyTo) newMsg.replyTo = replyTo;
+      ticket.messages.push(newMsg);
       ticket.status = "open";
       ticket.unreadByAdmin = true;
       ticket.unreadByClient = false;
@@ -1016,34 +1058,75 @@ exports.getAdminSupportThreads = async (req, res) => {
         SupportTicket.countDocuments({ status: "closed" }),
       ]);
 
-    const threads = tickets.map((t) => {
+    // Deduplicate/group by client (user) so each client appears only once in Admin Quick-Chat
+    const byClient = new Map();
+    tickets.forEach((t) => {
       const owner = t && t.user ? t.user : {};
+      const clientKey = owner._id ? String(owner._id) : `ticket:${String(t._id)}`;
       const pres = computePresence(owner.lastActiveAt);
       const msgs = Array.isArray(t.messages) ? t.messages : [];
       const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
       const preview = lastMsg
         ? SupportTicket.decryptMessageBody(lastMsg.body || "").slice(0, 72)
         : "No messages yet";
-      return {
-        id: String(t._id),
-        ticketCode: String(t.ticketCode || ""),
-        subject: String(t.subject || "Support"),
-        category: String(t.category || "general"),
-        categoryLabel: CATEGORY_LABELS[t.category] || "General",
-        status: String(t.status || "open"),
-        unreadByAdmin: Boolean(t.unreadByAdmin),
-        lastMessageAt: t.lastMessageAt ? new Date(t.lastMessageAt).toISOString() : "",
-        lastMessageFormatted: formatPortalDateTime(t.lastMessageAt),
-        preview,
-        clientId: owner._id ? String(owner._id) : "",
-        clientName: String(owner.fullName || owner.email || "Unknown Client"),
-        clientUid: String(owner.clientUid || ""),
-        clientOnline: pres.online,
-        clientLastSeenFormatted: pres.lastSeenFormatted,
-        clientTyping: isTypingActive(t.clientTypingUntil),
-        messageCount: msgs.length,
-      };
+      const lastTs = t.lastMessageAt ? new Date(t.lastMessageAt).getTime() : 0;
+      const isUnread = Boolean(t.unreadByAdmin);
+      const typingNow = isTypingActive(t.clientTypingUntil);
+
+      const existing = byClient.get(clientKey);
+      if (!existing) {
+        byClient.set(clientKey, {
+          id: String(t._id),
+          ticketCode: String(t.ticketCode || ""),
+          subject: String(t.subject || "Support"),
+          category: String(t.category || "general"),
+          categoryLabel: CATEGORY_LABELS[t.category] || "General",
+          status: String(t.status || "open"),
+          unreadByAdmin: isUnread,
+          unreadCount: isUnread ? 1 : 0,
+          lastMessageAt: t.lastMessageAt ? new Date(t.lastMessageAt).toISOString() : "",
+          lastMessageTs: lastTs,
+          lastMessageFormatted: formatPortalDateTime(t.lastMessageAt),
+          preview,
+          clientId: owner._id ? String(owner._id) : "",
+          clientName: String(owner.fullName || owner.email || "Unknown Client"),
+          clientUid: String(owner.clientUid || ""),
+          clientOnline: pres.online,
+          clientLastSeenFormatted: pres.lastSeenFormatted,
+          clientTyping: typingNow,
+          messageCount: msgs.length,
+        });
+      } else {
+        existing.unreadCount += isUnread ? 1 : 0;
+        existing.unreadByAdmin = existing.unreadByAdmin || isUnread;
+        existing.clientTyping = existing.clientTyping || typingNow;
+        existing.messageCount += msgs.length;
+        const currentIsActive = existing.status === "open" || existing.status === "answered";
+        const candidateIsActive = t.status === "open" || t.status === "answered";
+        const shouldPrefer =
+          (candidateIsActive && !currentIsActive) ||
+          (candidateIsActive === currentIsActive && lastTs > existing.lastMessageTs);
+        if (shouldPrefer) {
+          existing.id = String(t._id);
+          existing.ticketCode = String(t.ticketCode || "");
+          existing.subject = String(t.subject || "Support");
+          existing.category = String(t.category || "general");
+          existing.categoryLabel = CATEGORY_LABELS[t.category] || "General";
+          existing.status = String(t.status || "open");
+          existing.lastMessageAt = t.lastMessageAt ? new Date(t.lastMessageAt).toISOString() : "";
+          existing.lastMessageTs = lastTs;
+          existing.lastMessageFormatted = formatPortalDateTime(t.lastMessageAt);
+          existing.preview = preview;
+        }
+      }
     });
+
+    const threads = Array.from(byClient.values())
+      .sort((a, b) => {
+        if (a.unreadByAdmin !== b.unreadByAdmin) return a.unreadByAdmin ? -1 : 1;
+        return (b.lastMessageTs || 0) - (a.lastMessageTs || 0);
+      })
+      .map(({ lastMessageTs: _ts, ...rest }) => rest);
 
     return res.json({
       success: true,
@@ -1187,14 +1270,17 @@ exports.postAdminReplyTicket = async (req, res, next) => {
     touchUserPresence(req.user._id);
     const bodyCheck = { value: cleanBody };
     const adminName = String(req.user.fullName || "Support Team").trim().slice(0, 120);
+    const replyTo = buildEncryptedReplyTo(ticket, req.body?.replyToMessageId);
     const now = new Date();
-    ticket.messages.push({
+    const newMsg = {
       senderRole: "admin",
       senderName: adminName,
       body: SupportTicket.encryptMessageBody(bodyCheck.value),
       attachmentFilename: uploadedFile,
       createdAt: now,
-    });
+    };
+    if (replyTo) newMsg.replyTo = replyTo;
+    ticket.messages.push(newMsg);
     ticket.status = "answered";
     ticket.unreadByAdmin = false;
     ticket.unreadByClient = true;

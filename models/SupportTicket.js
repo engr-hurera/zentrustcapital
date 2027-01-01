@@ -91,6 +91,26 @@ const ticketMessageSchema = new mongoose.Schema(
       trim: true,
       maxlength: 240,
     },
+    replyTo: {
+      messageId: {
+        type: String,
+        default: "",
+        trim: true,
+        maxlength: 64,
+      },
+      senderName: {
+        type: String,
+        default: "",
+        trim: true,
+        maxlength: 120,
+      },
+      snippet: {
+        type: String,
+        default: "",
+        trim: true,
+        maxlength: 4000,
+      },
+    },
     createdAt: {
       type: Date,
       default: Date.now,

@@ -1917,10 +1917,11 @@ exports.getLiveStateApi = async (req, res, next) => {
       return res.status(401).json({ success: false, message: "Authentication required." });
     }
 
-    // Keep live online/last-seen presence fresh across portal pages
+    // Keep live online/last-seen presence fresh without bumping updatedAt
     void User.updateOne(
       { _id: userId },
-      { $set: { lastActiveAt: new Date() } }
+      { $set: { lastActiveAt: new Date() } },
+      { timestamps: false }
     ).catch(() => {});
 
     const toTs = (doc) => {
@@ -1970,7 +1971,6 @@ exports.getLiveStateApi = async (req, res, next) => {
         latestUser,
         latestCr,
         latestSecAlert,
-        latestTicket,
         latestContactMsg,
         latestSignal,
         latestCopyMaster,
@@ -1994,7 +1994,6 @@ exports.getLiveStateApi = async (req, res, next) => {
         User.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
         ProfileChangeRequest.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
         SecurityAlert.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
-        SupportTicket.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
         ContactMessage.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
         Signal.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
         MasterTrader.findOne().sort({ updatedAt: -1 }).select("updatedAt createdAt").lean(),
@@ -2006,6 +2005,7 @@ exports.getLiveStateApi = async (req, res, next) => {
       const latestAssignedLogin = latestAssignedDoc
         ? String(latestAssignedDoc.loginNumber || "")
         : "";
+      // Note: SupportTicket / openTickets intentionally excluded so chat activity updates badges via AJAX without page reload
       const stateSignature = [
         // Queue counts
         adminBadges.deposits,
@@ -2015,7 +2015,6 @@ exports.getLiveStateApi = async (req, res, next) => {
         adminBadges.mt5Syncs,
         adminBadges.changeRequests,
         adminBadges.securityAlerts,
-        adminBadges.openTickets,
         adminBadges.contactMessages,
         // Collection counts & latest timestamps
         mt5AssignedCount,
@@ -2030,7 +2029,6 @@ exports.getLiveStateApi = async (req, res, next) => {
         toTs(latestUser),
         toTs(latestCr),
         toTs(latestSecAlert),
-        toTs(latestTicket),
         toTs(latestContactMsg),
         toTs(latestSignal),
         toTs(latestCopyMaster),
@@ -2043,6 +2041,7 @@ exports.getLiveStateApi = async (req, res, next) => {
         success: true,
         role: "admin",
         unreadNotificationsCount: Number(unreadNotificationsCount || 0),
+        openTickets: Number(adminBadges.openTickets || 0),
         latestNotifications,
         adminBadges,
         latestAssignedLogin,
@@ -2181,10 +2180,9 @@ exports.getLiveStateApi = async (req, res, next) => {
           .join(",")}`
       : "none";
 
+    // Note: unreadTickets & unreadNotificationsCount intentionally excluded so chat messages update badges/bell via AJAX without reloading
     const alertsAndSocialState = [
-      clientBadges.unreadNotificationsCount,
       clientBadges.unreadSecurityEvents,
-      clientBadges.unreadTickets,
       clientBadges.mt5SyncPendingCount,
       clientBadges.kycPendingCount,
       clientBadges.activeSignalsCount,
@@ -2204,6 +2202,7 @@ exports.getLiveStateApi = async (req, res, next) => {
       success: true,
       role: "user",
       unreadNotificationsCount: Number(unreadNotificationsCount || 0),
+      unreadTickets: Number(clientBadges.unreadTickets || 0),
       latestNotifications,
       clientBadges,
       kycStatus,
