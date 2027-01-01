@@ -145,14 +145,69 @@
     <% } else { %>
       <div class="cm-chat-guest-body">
         <div class="cm-chat-guest-card">
-          <div class="cm-chat-guest-title">Welcome to <%= _cwDisplaySite %>. How can I help you today?</div>
           <p class="cm-chat-guest-copy">
-            Sign in to start an encrypted live conversation with our support team, or reach us directly below.
+            Welcome to <%= _cwDisplaySite %>! Please share your name and email below—our support team will contact you shortly if you need any help.
           </p>
-          <div class="cm-chat-guest-actions">
-            <a href="/login?next=/portal/support" class="cm-chat-btn-primary">Sign In to Live Chat</a>
-            <a href="/sign-up" class="cm-chat-btn-secondary">Create Free Account</a>
-            <a href="/contact" class="cm-chat-btn-ghost">Contact Us</a>
+          <form
+            id="cmGuestInquiryForm"
+            class="cm-chat-guest-form"
+            action="/contact"
+            method="POST"
+            novalidate
+            autocomplete="on"
+          >
+            <div class="cm-chat-guest-field">
+              <label for="cmGuestName" class="cm-chat-guest-label">Your Name</label>
+              <input
+                type="text"
+                id="cmGuestName"
+                name="fullName"
+                class="cm-chat-guest-input"
+                maxlength="80"
+                required
+                placeholder="e.g. Ali Hassan"
+                autocomplete="name"
+                aria-describedby="cmGuestNameError"
+              >
+              <small class="field-error cm-chat-guest-error" id="cmGuestNameError" data-field="fullName" hidden></small>
+            </div>
+            <div class="cm-chat-guest-field">
+              <label for="cmGuestEmail" class="cm-chat-guest-label">Email Address</label>
+              <input
+                type="email"
+                id="cmGuestEmail"
+                name="email"
+                class="cm-chat-guest-input"
+                maxlength="254"
+                required
+                placeholder="you@example.com"
+                autocomplete="email"
+                aria-describedby="cmGuestEmailError"
+              >
+              <small class="field-error cm-chat-guest-error" id="cmGuestEmailError" data-field="email" hidden></small>
+            </div>
+            <div class="cm-chat-guest-field">
+              <label for="cmGuestMessage" class="cm-chat-guest-label">How can we help?</label>
+              <textarea
+                id="cmGuestMessage"
+                name="message"
+                class="cm-chat-guest-textarea"
+                rows="2"
+                maxlength="1000"
+                required
+                placeholder="Tell us briefly how our team can assist you…"
+                aria-describedby="cmGuestMessageError"
+              ></textarea>
+              <small class="field-error cm-chat-guest-error" id="cmGuestMessageError" data-field="message" hidden></small>
+            </div>
+            <div class="cm-chat-error cm-chat-guest-alert" id="cmGuestFormError" role="alert" hidden></div>
+            <button type="submit" class="cm-chat-btn-primary cm-chat-guest-submit" id="cmGuestSubmitBtn">
+              Send to Support
+            </button>
+          </form>
+          <div class="cm-chat-guest-success" id="cmGuestSuccessCard" role="status" aria-live="polite" hidden></div>
+          <div class="cm-chat-guest-signin">
+            Already have an account? <a href="/login?next=/portal/support">Sign In</a>
           </div>
         </div>
       </div>

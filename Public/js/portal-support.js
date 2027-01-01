@@ -1392,6 +1392,14 @@
       }
     }
 
+    const guestForm = document.getElementById("cmGuestInquiryForm");
+    const guestNameInput = document.getElementById("cmGuestName");
+    const guestEmailInput = document.getElementById("cmGuestEmail");
+    const guestMessageInput = document.getElementById("cmGuestMessage");
+    const guestSubmitBtn = document.getElementById("cmGuestSubmitBtn");
+    const guestFormError = document.getElementById("cmGuestFormError");
+    const guestSuccessCard = document.getElementById("cmGuestSuccessCard");
+
     function setOpen(next) {
       isOpen = Boolean(next);
       chatActiveState.clientDrawerOpen = isOpen;
@@ -1405,6 +1413,8 @@
           startPolling();
           scrollToBottom(threadEl, false);
           if (input) setTimeout(() => input.focus(), 40);
+        } else if (guestForm && !guestForm.hidden && guestNameInput) {
+          setTimeout(() => guestNameInput.focus(), 40);
         }
       } else {
         stopPolling();
@@ -1417,6 +1427,209 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && isOpen) setOpen(false);
     });
+
+    if (!isAuth && guestForm && guestNameInput && guestEmailInput && guestMessageInput) {
+      const guestErrorEls = {
+        fullName: document.getElementById("cmGuestNameError"),
+        email: document.getElementById("cmGuestEmailError"),
+        message: document.getElementById("cmGuestMessageError"),
+      };
+      const guestInputs = {
+        fullName: guestNameInput,
+        email: guestEmailInput,
+        message: guestMessageInput,
+      };
+      const GUEST_NAME_DISALLOWED_RE = /[^\p{L}\p{M} .'-]/gu;
+      const GUEST_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+      function setGuestFieldError(field, msg) {
+        const el = guestErrorEls[field];
+        const inp = guestInputs[field];
+        if (el) {
+          if (msg) {
+            el.textContent = String(msg);
+            el.hidden = false;
+          } else {
+            el.textContent = "";
+            el.hidden = true;
+          }
+        }
+        if (inp) {
+          inp.classList.toggle("is-invalid", Boolean(msg));
+          if (msg) inp.setAttribute("aria-invalid", "true");
+          else inp.removeAttribute("aria-invalid");
+        }
+      }
+
+      function clearGuestFieldErrors() {
+        setGuestFieldError("fullName", "");
+        setGuestFieldError("email", "");
+        setGuestFieldError("message", "");
+        if (guestFormError) {
+          guestFormError.textContent = "";
+          guestFormError.hidden = true;
+        }
+      }
+
+      function showGuestFormAlert(msg) {
+        if (!guestFormError) return;
+        if (!msg) {
+          guestFormError.textContent = "";
+          guestFormError.hidden = true;
+          return;
+        }
+        guestFormError.textContent = String(msg);
+        guestFormError.hidden = false;
+      }
+
+      function renderGuestSuccess(referenceCode, email) {
+        if (!guestSuccessCard) return;
+        while (guestSuccessCard.firstChild) {
+          guestSuccessCard.removeChild(guestSuccessCard.firstChild);
+        }
+
+        const iconWrap = document.createElement("div");
+        iconWrap.className = "cm-chat-guest-success-icon";
+        iconWrap.setAttribute("aria-hidden", "true");
+        const icon = document.createElement("i");
+        icon.className = "fa fa-check-circle";
+        iconWrap.appendChild(icon);
+
+        const title = document.createElement("div");
+        title.className = "cm-chat-guest-success-title";
+        title.textContent = "Inquiry Received";
+
+        const body = document.createElement("p");
+        body.className = "cm-chat-guest-success-copy";
+        body.textContent = `Thank you! Reference #${referenceCode} received. We will contact you at ${email} shortly.`;
+
+        const resetBtn = document.createElement("button");
+        resetBtn.type = "button";
+        resetBtn.className = "cm-chat-btn-secondary cm-chat-guest-another";
+        resetBtn.textContent = "Send Another Message";
+        resetBtn.addEventListener("click", () => {
+          guestSuccessCard.hidden = true;
+          guestForm.hidden = false;
+          guestForm.reset();
+          clearGuestFieldErrors();
+          guestNameInput.focus();
+        });
+
+        guestSuccessCard.appendChild(iconWrap);
+        guestSuccessCard.appendChild(title);
+        guestSuccessCard.appendChild(body);
+        guestSuccessCard.appendChild(resetBtn);
+        guestForm.hidden = true;
+        guestSuccessCard.hidden = false;
+      }
+
+      guestNameInput.addEventListener("input", () => {
+        const cleaned = String(guestNameInput.value || "")
+          .replace(GUEST_NAME_DISALLOWED_RE, "")
+          .replace(/^\s+/, "")
+          .replace(/\s{2,}/g, " ")
+          .slice(0, 80);
+        if (guestNameInput.value !== cleaned) {
+          guestNameInput.value = cleaned;
+        }
+        setGuestFieldError("fullName", "");
+        showGuestFormAlert("");
+      });
+
+      guestEmailInput.addEventListener("input", () => {
+        const cleaned = String(guestEmailInput.value || "").replace(/\s+/g, "").slice(0, 254);
+        if (guestEmailInput.value !== cleaned) {
+          guestEmailInput.value = cleaned;
+        }
+        setGuestFieldError("email", "");
+        showGuestFormAlert("");
+      });
+
+      guestMessageInput.addEventListener("input", () => {
+        if (guestMessageInput.value.length > 1000) {
+          guestMessageInput.value = guestMessageInput.value.slice(0, 1000);
+        }
+        setGuestFieldError("message", "");
+        showGuestFormAlert("");
+      });
+
+      guestForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        clearGuestFieldErrors();
+
+        const fullName = String(guestNameInput.value || "").trim();
+        const email = String(guestEmailInput.value || "").trim();
+        const message = String(guestMessageInput.value || "").trim();
+
+        let hasClientError = false;
+        if (fullName.length < 2 || fullName.length > 80) {
+          setGuestFieldError("fullName", "Please enter your name (2–80 letters).");
+          hasClientError = true;
+        }
+        if (!GUEST_EMAIL_RE.test(email) || email.length > 254) {
+          setGuestFieldError("email", "Please enter a valid email address.");
+          hasClientError = true;
+        }
+        if (message.length < 5 || message.length > 1000) {
+          setGuestFieldError("message", "Please enter a brief message (5–1000 characters).");
+          hasClientError = true;
+        }
+        if (hasClientError) {
+          const firstInvalid = [guestNameInput, guestEmailInput, guestMessageInput].find((el) =>
+            el.classList.contains("is-invalid")
+          );
+          if (firstInvalid) firstInvalid.focus();
+          return;
+        }
+
+        const originalBtnText = guestSubmitBtn ? guestSubmitBtn.textContent : "Send to Support";
+        if (guestSubmitBtn) {
+          guestSubmitBtn.disabled = true;
+          guestSubmitBtn.textContent = "Sending…";
+        }
+
+        try {
+          const res = await fetch("/contact", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              "X-Requested-With": "fetch",
+            },
+            body: JSON.stringify({
+              fullName,
+              email,
+              message,
+              source: "live_chat_widget",
+            }),
+          });
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data || !data.success) {
+            const errs = data && data.fieldErrors ? data.fieldErrors : null;
+            if (errs && typeof errs === "object") {
+              if (errs.fullName || errs.name) setGuestFieldError("fullName", errs.fullName || errs.name);
+              if (errs.email) setGuestFieldError("email", errs.email);
+              if (errs.message) setGuestFieldError("message", errs.message);
+            }
+            showGuestFormAlert(
+              (data && data.message) ||
+                "Please check your details and try again."
+            );
+            return;
+          }
+
+          renderGuestSuccess(String(data.referenceCode || "RECEIVED"), email);
+        } catch {
+          showGuestFormAlert("Network error. Please try again in a moment.");
+        } finally {
+          if (guestSubmitBtn) {
+            guestSubmitBtn.disabled = false;
+            guestSubmitBtn.textContent = originalBtnText;
+          }
+        }
+      });
+    }
 
     if (isAuth && form && input) {
       input.addEventListener("input", () => {
