@@ -223,27 +223,35 @@
           const _iReset = Boolean(acc.investorPasswordResetAt);
           const _iBadge = acc.investorSourceLabel || (_iReset && typeof formatPortalDateTime === 'function' ? 'Reset · ' + formatPortalDateTime(acc.investorPasswordResetAt) : 'Original · Imported');
         %>
-        <div class="cred-row">
-          <div class="cred-label-stack">
+        <div class="cred-row ps-secret-row">
+          <div class="cred-label-stack ps-secret-label-col">
             <span class="cred-label">Master Password</span>
-            <span class="ps-source-badge <%= _mReset ? 'ps-source-badge--reset' : '' %>" id="master-source-<%= acc._id %>"><%= _mBadge %></span>
           </div>
-          <div class="cred-value-group">
-            <span class="cred-val" id="master-pw-<%= acc._id %>">••••••••••••</span>
-            <button type="button" class="mini-btn js-toggle-secret" data-account-id="<%= acc._id %>" data-field="masterPassword" data-target="master-pw-<%= acc._id %>" data-source-target="master-source-<%= acc._id %>" aria-pressed="false">Show</button>
-            <button type="button" class="mini-btn js-copy-secret" data-account-id="<%= acc._id %>" data-field="masterPassword" data-source-target="master-source-<%= acc._id %>">Copy</button>
+          <div class="cred-value-group ps-secret-value-group">
+            <span class="cred-val ps-secret-value" id="master-pw-<%= acc._id %>">••••••••••••</span>
+            <div class="ps-secret-actions">
+              <button type="button" class="mini-btn js-toggle-secret" data-account-id="<%= acc._id %>" data-field="masterPassword" data-target="master-pw-<%= acc._id %>" data-source-target="master-source-<%= acc._id %>" aria-pressed="false">Show</button>
+              <button type="button" class="mini-btn js-copy-secret" data-account-id="<%= acc._id %>" data-field="masterPassword" data-source-target="master-source-<%= acc._id %>">Copy</button>
+            </div>
+          </div>
+          <div class="ps-secret-badge-wrap">
+            <span class="ps-source-badge <%= _mReset ? 'ps-source-badge--reset' : '' %>" id="master-source-<%= acc._id %>"><%= _mBadge %></span>
           </div>
         </div>
 
-        <div class="cred-row">
-          <div class="cred-label-stack">
+        <div class="cred-row ps-secret-row">
+          <div class="cred-label-stack ps-secret-label-col">
             <span class="cred-label">Investor Password</span>
-            <span class="ps-source-badge <%= _iReset ? 'ps-source-badge--reset' : '' %>" id="investor-source-<%= acc._id %>"><%= _iBadge %></span>
           </div>
-          <div class="cred-value-group">
-            <span class="cred-val" id="investor-pw-<%= acc._id %>">••••••••••••</span>
-            <button type="button" class="mini-btn js-toggle-secret" data-account-id="<%= acc._id %>" data-field="investorPassword" data-target="investor-pw-<%= acc._id %>" data-source-target="investor-source-<%= acc._id %>" aria-pressed="false">Show</button>
-            <button type="button" class="mini-btn js-copy-secret" data-account-id="<%= acc._id %>" data-field="investorPassword" data-source-target="investor-source-<%= acc._id %>">Copy</button>
+          <div class="cred-value-group ps-secret-value-group">
+            <span class="cred-val ps-secret-value" id="investor-pw-<%= acc._id %>">••••••••••••</span>
+            <div class="ps-secret-actions">
+              <button type="button" class="mini-btn js-toggle-secret" data-account-id="<%= acc._id %>" data-field="investorPassword" data-target="investor-pw-<%= acc._id %>" data-source-target="investor-source-<%= acc._id %>" aria-pressed="false">Show</button>
+              <button type="button" class="mini-btn js-copy-secret" data-account-id="<%= acc._id %>" data-field="investorPassword" data-source-target="investor-source-<%= acc._id %>">Copy</button>
+            </div>
+          </div>
+          <div class="ps-secret-badge-wrap">
+            <span class="ps-source-badge <%= _iReset ? 'ps-source-badge--reset' : '' %>" id="investor-source-<%= acc._id %>"><%= _iBadge %></span>
           </div>
         </div>
 

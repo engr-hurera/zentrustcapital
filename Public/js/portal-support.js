@@ -76,6 +76,98 @@
     }
   }
 
+  const TOAST_DEDUPE_MS = 10000;
+  const recentToasts =
+    window.__cmRecentToasts instanceof Map ? window.__cmRecentToasts : new Map();
+  window.__cmRecentToasts = recentToasts;
+
+  const chatActiveState = window.__cmChatActiveState || {
+    clientDrawerOpen: false,
+    clientTicketId: "",
+    clientTicketCode: "",
+    adminDrawerOpen: false,
+    adminConvOpen: false,
+    adminTicketId: "",
+    adminTicketCode: "",
+    adminDeskOpen: false,
+    adminDeskTicketId: "",
+    adminDeskTicketCode: "",
+  };
+  window.__cmChatActiveState = chatActiveState;
+
+  function pruneRecentToasts(now) {
+    recentToasts.forEach((ts, key) => {
+      if (now - ts > TOAST_DEDUPE_MS) recentToasts.delete(key);
+    });
+  }
+
+  function markOrCheckToastDuplicate(title, body, ticketCode) {
+    const now = Date.now();
+    pruneRecentToasts(now);
+    const normTitle = String(title || "").trim().toLowerCase();
+    const normBody = String(body || "").trim().toLowerCase();
+    const normCode = String(ticketCode || "").trim().toLowerCase();
+    const exactKey = `${normTitle}::${normBody}`;
+    const codeKey = normCode ? `ticket::${normCode}` : "";
+    if (recentToasts.has(exactKey)) return true;
+    if (codeKey && recentToasts.has(codeKey)) return true;
+    recentToasts.set(exactKey, now);
+    if (codeKey) recentToasts.set(codeKey, now);
+    return false;
+  }
+
+  function isTicketCurrentlyOpenOnScreen({ ticketId, ticketCode, viewerRole }) {
+    if (document.hidden === true) return false;
+    const tid = String(ticketId || "").trim();
+    const tcode = String(ticketCode || "").trim().toUpperCase();
+
+    if (viewerRole === "user") {
+      const cDrawer = document.getElementById("cmLiveChatDrawer");
+      if (cDrawer && !cDrawer.hidden) {
+        const curId = String(chatActiveState.clientTicketId || "").trim();
+        const curCode = String(chatActiveState.clientTicketCode || "").trim().toUpperCase();
+        if ((!tid && !tcode) || (tid && curId && tid === curId) || (tcode && curCode && tcode === curCode)) {
+          return true;
+        }
+      }
+      if (tid) {
+        const openCards = document.querySelectorAll("details.ps-ticket-card[open]");
+        for (const card of openCards) {
+          if (card.getAttribute("data-ticket-id") === tid) return true;
+        }
+      }
+      return false;
+    }
+
+    if (viewerRole === "admin") {
+      const aDrawer = document.getElementById("cmAdminChatDrawer");
+      const aConv = document.getElementById("cmAdminChatConvView");
+      if (aDrawer && !aDrawer.hidden && aConv && !aConv.hidden) {
+        const curId = String(chatActiveState.adminTicketId || "").trim();
+        const curCode = String(chatActiveState.adminTicketCode || "").trim().toUpperCase();
+        if ((tid && curId && tid === curId) || (tcode && curCode && tcode === curCode)) {
+          return true;
+        }
+      }
+      if (chatActiveState.adminDeskOpen) {
+        const curId = String(chatActiveState.adminDeskTicketId || "").trim();
+        const curCode = String(chatActiveState.adminDeskTicketCode || "").trim().toUpperCase();
+        if ((tid && curId && tid === curId) || (tcode && curCode && tcode === curCode)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function shouldNotifyForTicket({ ticketId, ticketCode, senderRole, viewerRole }) {
+    if (senderRole && viewerRole && String(senderRole) === String(viewerRole)) {
+      return false;
+    }
+    if (document.hidden === true) return true;
+    return !isTicketCurrentlyOpenOnScreen({ ticketId, ticketCode, viewerRole });
+  }
+
   function getOrCreateToastStack() {
     let stack = document.getElementById("cmChatToastStack");
     if (!stack) {
@@ -88,16 +180,23 @@
     return stack;
   }
 
-  function showChatToast(title, body) {
+  function showChatToast(title, body, opts) {
+    const cleanTitle = String(title || "New message").trim();
+    const cleanBody = String(body || "").slice(0, 96).trim();
+    const ticketCode = (opts && opts.ticketCode) || "";
+    if (!(opts && opts.skipDedupe)) {
+      if (markOrCheckToastDuplicate(cleanTitle, cleanBody, ticketCode)) return false;
+    }
+
     const stack = getOrCreateToastStack();
     const toast = document.createElement("div");
     toast.className = "cm-chat-toast";
     toast.setAttribute("role", "status");
 
     const titleEl = document.createElement("strong");
-    titleEl.textContent = String(title || "New message");
+    titleEl.textContent = cleanTitle;
     const bodyEl = document.createElement("span");
-    bodyEl.textContent = String(body || "").slice(0, 96);
+    bodyEl.textContent = cleanBody;
 
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
@@ -115,6 +214,7 @@
     setTimeout(() => {
       if (toast.parentNode) toast.remove();
     }, 4500);
+    return true;
   }
 
   document.addEventListener("click", (e) => {
@@ -511,9 +611,22 @@
           }
         }
         if (added && nearBot) scrollToBottom(threadEl, true);
-        if (addedIncoming) {
-          playChatChime();
-          showChatToast("Support Reply", addedIncoming.body || "New screenshot received");
+        if (
+          addedIncoming &&
+          shouldNotifyForTicket({
+            ticketId,
+            ticketCode: card.getAttribute("data-ticket-code") || "",
+            senderRole: addedIncoming.senderRole,
+            viewerRole: "user",
+          })
+        ) {
+          if (
+            showChatToast("Support Reply", addedIncoming.body || "New screenshot received", {
+              ticketCode: card.getAttribute("data-ticket-code") || "",
+            })
+          ) {
+            playChatChime();
+          }
         }
       } catch {
         // retry on next interval
@@ -866,12 +979,24 @@
             }
           });
           if (added && nearBot) scrollToBottom(msgThreadEl, true);
-          if (incoming) {
-            playChatChime();
-            showChatToast(
-              `${data.clientName || "Client"} · ${activeTicketCode}`,
-              incoming.body || "New screenshot received"
-            );
+          if (
+            incoming &&
+            shouldNotifyForTicket({
+              ticketId,
+              ticketCode: activeTicketCode,
+              senderRole: incoming.senderRole,
+              viewerRole: "admin",
+            })
+          ) {
+            if (
+              showChatToast(
+                `${data.clientName || "Client"} · ${activeTicketCode}`,
+                incoming.body || "New screenshot received",
+                { ticketCode: activeTicketCode }
+              )
+            ) {
+              playChatChime();
+            }
           }
         }
         knownMsgCountByTicket.set(ticketId, (data.messages || []).length);
@@ -885,12 +1010,15 @@
     function selectTicket(ticketId, metaHint) {
       if (!ticketId) return;
       activeTicketId = ticketId;
+      chatActiveState.adminDeskOpen = true;
+      chatActiveState.adminDeskTicketId = ticketId;
       showInboxError("");
       inboxPicker.clearSelection();
       inboxReplyCtrl.clear();
       if (metaHint) {
         metaHint.unreadByAdmin = false;
         activeTicketCode = metaHint.ticketCode || "";
+        chatActiveState.adminDeskTicketCode = activeTicketCode;
         populateActiveHeader({
           ticketId,
           ticketCode: metaHint.ticketCode,
@@ -925,9 +1053,24 @@
         if (!initial) {
           data.threads.forEach((t) => {
             const prev = knownMsgCountByTicket.get(t.id);
-            if (typeof prev === "number" && t.messageCount > prev && t.id !== activeTicketId && t.unreadByAdmin) {
-              playChatChime();
-              showChatToast(`${t.clientName} (${t.ticketCode})`, t.preview || "New message");
+            if (
+              typeof prev === "number" &&
+              t.messageCount > prev &&
+              t.unreadByAdmin &&
+              shouldNotifyForTicket({
+                ticketId: t.id,
+                ticketCode: t.ticketCode,
+                senderRole: "user",
+                viewerRole: "admin",
+              })
+            ) {
+              if (
+                showChatToast(`${t.clientName} (${t.ticketCode})`, t.preview || "New message", {
+                  ticketCode: t.ticketCode,
+                })
+              ) {
+                playChatChime();
+              }
             }
           });
         }
@@ -1073,6 +1216,9 @@
       });
     });
 
+    chatActiveState.adminDeskOpen = true;
+    chatActiveState.adminDeskTicketId = activeTicketId;
+    chatActiveState.adminDeskTicketCode = activeTicketCode;
     if (msgThreadEl) scrollToBottom(msgThreadEl, false);
     void fetchThreads(true);
     if (activeTicketId) void loadActiveTicket(activeTicketId, false, false);
@@ -1179,8 +1325,14 @@
         const data = await res.json().catch(() => null);
         if (!data || !data.success || !Array.isArray(data.messages)) return;
 
-        if (data.ticketId) activeTicketId = data.ticketId;
-        if (data.ticketCode) activeTicketCode = data.ticketCode;
+        if (data.ticketId) {
+          activeTicketId = data.ticketId;
+          chatActiveState.clientTicketId = data.ticketId;
+        }
+        if (data.ticketCode) {
+          activeTicketCode = data.ticketCode;
+          chatActiveState.clientTicketCode = data.ticketCode;
+        }
         if (presDot) presDot.classList.toggle("is-online", Boolean(data.peerOnline));
         if (subEl) {
           const presenceText = data.peerOnline
@@ -1203,9 +1355,22 @@
         });
         initialLoadDone = true;
         if (added && nearBot) scrollToBottom(threadEl, true);
-        if (incoming) {
-          playChatChime();
-          showChatToast("Support Team", incoming.body || "New screenshot received");
+        if (
+          incoming &&
+          shouldNotifyForTicket({
+            ticketId: activeTicketId,
+            ticketCode: activeTicketCode,
+            senderRole: incoming.senderRole,
+            viewerRole: "user",
+          })
+        ) {
+          if (
+            showChatToast("Support Team", incoming.body || "New screenshot received", {
+              ticketCode: activeTicketCode,
+            })
+          ) {
+            playChatChime();
+          }
         }
       } catch {
         // retry silently
@@ -1229,6 +1394,7 @@
 
     function setOpen(next) {
       isOpen = Boolean(next);
+      chatActiveState.clientDrawerOpen = isOpen;
       widget.classList.toggle("is-open", isOpen);
       if (drawer) drawer.hidden = !isOpen;
       if (fab) fab.setAttribute("aria-expanded", isOpen ? "true" : "false");
@@ -1500,6 +1666,9 @@
     function showListView() {
       activeTicketId = "";
       activeTicketCode = "";
+      chatActiveState.adminConvOpen = false;
+      chatActiveState.adminTicketId = "";
+      chatActiveState.adminTicketCode = "";
       stopConvPolling();
       showAdminErr("");
       adminPicker.clearSelection();
@@ -1516,6 +1685,9 @@
     function openConversation(t) {
       activeTicketId = t.id;
       activeTicketCode = t.ticketCode || "";
+      chatActiveState.adminConvOpen = true;
+      chatActiveState.adminTicketId = activeTicketId;
+      chatActiveState.adminTicketCode = activeTicketCode;
       t.unreadByAdmin = false;
       showAdminErr("");
       adminPicker.clearSelection();
@@ -1593,9 +1765,24 @@
             }
           });
           if (added && nearBot) scrollToBottom(threadEl, true);
-          if (incoming) {
-            playChatChime();
-            showChatToast(data.clientName || "Client", incoming.body || "New screenshot received");
+          if (
+            incoming &&
+            shouldNotifyForTicket({
+              ticketId: tid,
+              ticketCode: data.ticketCode,
+              senderRole: incoming.senderRole,
+              viewerRole: "admin",
+            })
+          ) {
+            if (
+              showChatToast(
+                data.clientName || "Client",
+                incoming.body || "New screenshot received",
+                { ticketCode: data.ticketCode }
+              )
+            ) {
+              playChatChime();
+            }
           }
         }
         knownCounts.set(tid, (data.messages || []).length);
@@ -1635,9 +1822,24 @@
         const nextUnread = Number(data.unreadTotal || 0);
         if (!initial && knownUnreadTotal !== null && nextUnread > knownUnreadTotal) {
           const newest = data.threads.find((t) => t.unreadByAdmin);
-          if (newest && newest.id !== activeTicketId) {
-            playChatChime();
-            showChatToast(`${newest.clientName} · ${newest.ticketCode}`, newest.preview || "New message");
+          if (
+            newest &&
+            shouldNotifyForTicket({
+              ticketId: newest.id,
+              ticketCode: newest.ticketCode,
+              senderRole: "user",
+              viewerRole: "admin",
+            })
+          ) {
+            if (
+              showChatToast(
+                `${newest.clientName} · ${newest.ticketCode}`,
+                newest.preview || "New message",
+                { ticketCode: newest.ticketCode }
+              )
+            ) {
+              playChatChime();
+            }
           }
         }
         knownUnreadTotal = nextUnread;
@@ -1653,6 +1855,7 @@
 
     function setAdminOpen(next) {
       isOpen = Boolean(next);
+      chatActiveState.adminDrawerOpen = isOpen;
       adminWidget.classList.toggle("is-open", isOpen);
       if (drawer) drawer.hidden = !isOpen;
       if (fab) fab.setAttribute("aria-expanded", isOpen ? "true" : "false");

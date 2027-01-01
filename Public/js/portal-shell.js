@@ -137,8 +137,12 @@
       spinner.className = "btn-spinner";
       spinner.setAttribute("aria-hidden", "true");
 
-      const textNode = document.createTextNode(labelText);
-      btn.replaceChildren(spinner, textNode);
+      if (btn.classList.contains("ps-logout-btn")) {
+        btn.replaceChildren(spinner);
+      } else {
+        const textNode = document.createTextNode(labelText);
+        btn.replaceChildren(spinner, textNode);
+      }
       btn.classList.add("is-loading");
       btn.setAttribute("aria-busy", "true");
 
@@ -823,9 +827,31 @@
     return stack;
   }
 
+  const TOAST_DEDUPE_MS = 10000;
+  const recentCornerToasts =
+    window.__cmRecentToasts instanceof Map ? window.__cmRecentToasts : new Map();
+  window.__cmRecentToasts = recentCornerToasts;
+
+  function extractTicketCode(text) {
+    const m = String(text || "").match(/\b(?:TKT|CM)-\d+\b/i);
+    return m ? m[0].toLowerCase() : "";
+  }
+
   function showCornerToast(messageText, variant) {
     const cleanText = String(messageText || "").trim();
     if (!cleanText) return;
+    const now = Date.now();
+    recentCornerToasts.forEach((ts, k) => {
+      if (now - ts > TOAST_DEDUPE_MS) recentCornerToasts.delete(k);
+    });
+    const exactKey = `${cleanText.toLowerCase()}::`;
+    const ticketKey = extractTicketCode(cleanText) ? `ticket::${extractTicketCode(cleanText)}` : "";
+    if (recentCornerToasts.has(exactKey) || (ticketKey && recentCornerToasts.has(ticketKey))) {
+      return;
+    }
+    recentCornerToasts.set(exactKey, now);
+    if (ticketKey) recentCornerToasts.set(ticketKey, now);
+
     const stack = getToastStack();
     const toast = document.createElement("div");
     const isErr = variant === "error";
@@ -1865,15 +1891,67 @@
         knownNotifIds = new Set(Array.from(knownNotifIds).slice(-60));
       }
 
+      function isSupportNotif(n) {
+        if (!n) return false;
+        const type = String(n.type || "").toLowerCase();
+        const href = String(n.href || "").toLowerCase();
+        const title = String(n.title || "");
+        return (
+          type === "support" ||
+          href.includes("/portal/support") ||
+          href.includes("/admin/support") ||
+          /live chat|support reply|support ticket/i.test(title)
+        );
+      }
+
+      function isSupportChatOpenForNotif(n) {
+        if (document.hidden === true) return false;
+        const state = window.__cmChatActiveState || {};
+        const combined = `${n ? n.title || "" : ""} ${n ? n.message || "" : ""} ${n ? n.href || "" : ""}`;
+        const codeMatch = combined.match(/\b(?:TKT|CM)-\d+\b/i);
+        const notifCode = codeMatch ? codeMatch[0].toUpperCase() : "";
+
+        if (isAdminArea) {
+          const aDrawer = document.getElementById("cmAdminChatDrawer");
+          const aConv = document.getElementById("cmAdminChatConvView");
+          if (aDrawer && !aDrawer.hidden && aConv && !aConv.hidden) {
+            const activeCode = String(state.adminTicketCode || "").toUpperCase();
+            if (!notifCode || !activeCode || notifCode === activeCode) return true;
+          }
+          if (isSupportPath) {
+            const deskCode = String(state.adminDeskTicketCode || "").toUpperCase();
+            if (!notifCode || !deskCode || notifCode === deskCode) return true;
+          }
+          return false;
+        }
+
+        const cDrawer = document.getElementById("cmLiveChatDrawer");
+        if (cDrawer && !cDrawer.hidden) return true;
+        if (isSupportPath) return true;
+        return false;
+      }
+
       let toasted = false;
       brandNewUnread.slice(0, 3).reverse().forEach((n) => {
+        if (isSupportNotif(n) && isSupportChatOpenForNotif(n)) {
+          const markUrl =
+            n.openHref || `/portal/notifications/${encodeURIComponent(String(n.id))}/open`;
+          fetch(markUrl, {
+            method: "GET",
+            credentials: "same-origin",
+            redirect: "manual",
+          }).catch(() => {});
+          return;
+        }
         const label = n.title ? `${n.title}` : "New notification received";
         showCornerToast(label, classifyNotificationToastVariant(n));
         toasted = true;
       });
 
       if (!toasted && activeBadges && previousBadgeCounts) {
+        const chatOpenGeneric = isSupportChatOpenForNotif(null);
         for (const [k, meta] of Object.entries(BADGE_INCREASE_LABELS)) {
+          if ((k === "openTickets" || k === "unreadTickets") && chatOpenGeneric) continue;
           const prev = Number(previousBadgeCounts[k] || 0);
           const curr = Number(activeBadges[k] || 0);
           if (curr > prev) {

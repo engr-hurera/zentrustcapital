@@ -395,33 +395,47 @@
                       : 'Original · Imported';
                   %>
                   <div class="admin-secret-drawer" id="admin-secrets-<%= acc._id %>" hidden>
-                    <div class="admin-secret-line">
-                      <div class="admin-secret-meta">
+                    <div class="admin-secret-line ps-secret-row">
+                      <div class="admin-secret-meta ps-secret-label-col">
                         <span class="admin-secret-label" id="admin-master-label-<%= acc._id %>"><%= _mReset ? 'Master · Current (New)' : 'Master' %></span>
+                      </div>
+                      <span class="admin-secret-val ps-secret-value" id="admin-master-pw-<%= acc._id %>">••••••••••••</span>
+                      <div class="ps-secret-actions">
+                        <button type="button" class="mini-btn js-admin-copy-secret" data-account-id="<%= acc._id %>" data-field="masterPassword">Copy</button>
+                      </div>
+                      <div class="ps-secret-badge-wrap">
                         <span class="ps-source-badge <%= _mReset ? 'ps-source-badge--reset' : '' %>" id="admin-master-source-<%= acc._id %>"><%= _mSource %></span>
                       </div>
-                      <span class="admin-secret-val" id="admin-master-pw-<%= acc._id %>">••••••••••••</span>
-                      <button type="button" class="mini-btn js-admin-copy-secret" data-account-id="<%= acc._id %>" data-field="masterPassword">Copy</button>
                     </div>
-                    <div class="admin-secret-line admin-secret-line--prev" id="admin-master-prev-row-<%= acc._id %>" hidden>
-                      <div class="admin-secret-meta">
+                    <div class="admin-secret-line admin-secret-line--prev ps-secret-row" id="admin-master-prev-row-<%= acc._id %>" hidden>
+                      <div class="admin-secret-meta ps-secret-label-col">
                         <span class="admin-secret-label admin-secret-label--prev">Master · Previous (Old)</span>
                       </div>
-                      <span class="admin-secret-val admin-secret-val--prev" id="admin-master-prev-pw-<%= acc._id %>">••••••••••••</span>
+                      <span class="admin-secret-val admin-secret-val--prev ps-secret-value" id="admin-master-prev-pw-<%= acc._id %>">••••••••••••</span>
+                      <div class="ps-secret-badge-wrap">
+                        <span class="ps-source-badge">Previous</span>
+                      </div>
                     </div>
-                    <div class="admin-secret-line">
-                      <div class="admin-secret-meta">
+                    <div class="admin-secret-line ps-secret-row">
+                      <div class="admin-secret-meta ps-secret-label-col">
                         <span class="admin-secret-label" id="admin-investor-label-<%= acc._id %>"><%= _iReset ? 'Investor · Current (New)' : 'Investor' %></span>
+                      </div>
+                      <span class="admin-secret-val ps-secret-value" id="admin-investor-pw-<%= acc._id %>">••••••••••••</span>
+                      <div class="ps-secret-actions">
+                        <button type="button" class="mini-btn js-admin-copy-secret" data-account-id="<%= acc._id %>" data-field="investorPassword">Copy</button>
+                      </div>
+                      <div class="ps-secret-badge-wrap">
                         <span class="ps-source-badge <%= _iReset ? 'ps-source-badge--reset' : '' %>" id="admin-investor-source-<%= acc._id %>"><%= _iSource %></span>
                       </div>
-                      <span class="admin-secret-val" id="admin-investor-pw-<%= acc._id %>">••••••••••••</span>
-                      <button type="button" class="mini-btn js-admin-copy-secret" data-account-id="<%= acc._id %>" data-field="investorPassword">Copy</button>
                     </div>
-                    <div class="admin-secret-line admin-secret-line--prev" id="admin-investor-prev-row-<%= acc._id %>" hidden>
-                      <div class="admin-secret-meta">
+                    <div class="admin-secret-line admin-secret-line--prev ps-secret-row" id="admin-investor-prev-row-<%= acc._id %>" hidden>
+                      <div class="admin-secret-meta ps-secret-label-col">
                         <span class="admin-secret-label admin-secret-label--prev">Investor · Previous (Old)</span>
                       </div>
-                      <span class="admin-secret-val admin-secret-val--prev" id="admin-investor-prev-pw-<%= acc._id %>">••••••••••••</span>
+                      <span class="admin-secret-val admin-secret-val--prev ps-secret-value" id="admin-investor-prev-pw-<%= acc._id %>">••••••••••••</span>
+                      <div class="ps-secret-badge-wrap">
+                        <span class="ps-source-badge">Previous</span>
+                      </div>
                     </div>
                     <div class="admin-secret-note">Auto-masks in 20 seconds · Access is audited.</div>
                   </div>
